@@ -7,9 +7,8 @@ rebuilt whenever a scenario file is newer than it.
 JSON is canonical because a case is not flat: it carries a step table and a list
 of pass criteria. In CSV those either become one row per step, which loses the
 case as a unit, or a newline-stuffed cell, which no spreadsheet round-trips
-safely. A flat CSV is still the right shape for a spreadsheet, so `/api/cases.csv`
-renders one — but from the JSON, on request, and never onto disk. A second file
-holding the same catalogue is a second thing to keep true.
+safely. A flat CSV is still useful for a spreadsheet, so `console build` writes
+one beside the JSON and `/api/qa/cases.csv` renders the same projection.
 """
 
 from __future__ import annotations
@@ -22,6 +21,7 @@ from pathlib import Path
 from cases import ENVIRONMENTS, FLOWS, REPO, SURFACES, load
 
 CASES_JSON = FLOWS / "cases.json"
+CASES_CSV = FLOWS / "cases.csv"
 
 
 def sources() -> list[Path]:
@@ -45,13 +45,14 @@ def build() -> dict:
         "cases": [c.dict() for c in catalogue],
     }
     CASES_JSON.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    CASES_CSV.write_bytes(csv_bytes(payload))
     return payload
 
 
 def csv_bytes(catalogue: dict) -> bytes:
     """The catalogue flattened for a spreadsheet — one row per case, no nesting."""
     out = io.StringIO()
-    writer = csv.writer(out)
+    writer = csv.writer(out, lineterminator="\n")
     writer.writerow([
         "id", "surface", "group", "title", "lane", "priority", "type",
         "requirement", "matrix", "steps", "objective", "source",

@@ -30,7 +30,7 @@ Deterministic thresholds: **PASS**.
 
 Guest daily quota was reset once via the documented local-test procedure
 (`UPDATE app.user_guest_usage SET fresh_lite_searches_used=0, ... WHERE usage_date >= date_trunc('month', CURRENT_DATE)`,
-per `docs/test-flows/search/plan.md`) after query 6 hit `DAILY_SEARCH_LIMIT_REACHED` on the first
+per `tools/console/qa/search/plan.md`) after query 6 hit `DAILY_SEARCH_LIMIT_REACHED` on the first
 attempt — this is a local-only guest-usage row (IP `::1`), not production data.
 
 | # | Query | Lang | Category routed | Providers dispatched | Providers incomplete | Candidates (raw) | SSE latency | Best-deal latency | Winner | Winner price | New? |
@@ -116,7 +116,7 @@ in the persisted `scraped_candidates` for the request until `/best-deal` is call
 
 ### Finding 2 — `CANDIDATE_RANKING` audit rows are phantom-FAILED for every empty per-provider batch (pre-existing D10 bug, still live)
 
-`docs/test-flows/search/plan.md` item **D10** already documents this as a known historical bug
+`tools/console/qa/search/plan.md` item **D10** already documents this as a known historical bug
 ("1,449 FAILED / 0 SUCCESS ever ... genuine failures logged loudly"). It reproduced on **100% of
 today's 6 live queries**: every single `CANDIDATE_RANKING` audit row created during this run is
 `status=FAILED`, `error_message='Relevance service returned empty results'` — total now **1,527

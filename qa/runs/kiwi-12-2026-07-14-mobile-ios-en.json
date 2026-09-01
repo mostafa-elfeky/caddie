@@ -25,7 +25,7 @@
     "QA-MOBILE-003": {
       "Mobile EN — iOS": {
         "status": "PASS",
-        "note": "PASS 2026-07-16 (iOS EN): controlled search-stream harness (apps/mobile/test/qa_mobile_003_search_stream_test.dart) — batched partial-provider merge/ranking, blocked provider handling, duplicate taps -> exactly one navigation; all 6 declared steps pass. Evidence: docs/test-flows/mobile/reports/2026-07-16-ios-integration-blockers.md",
+        "note": "PASS 2026-07-16 (iOS EN): controlled search-stream harness (apps/mobile/test/qa_mobile_003_search_stream_test.dart) — batched partial-provider merge/ranking, blocked provider handling, duplicate taps -> exactly one navigation; all 6 declared steps pass. Evidence: tools/console/qa/mobile/reports/2026-07-16-ios-integration-blockers.md",
         "by": "kiwi:admin",
         "at": "2026-07-16T07:16:01Z",
         "fingerprint": ""
@@ -205,7 +205,7 @@
     "QA-MOBILE-023": {
       "Mobile EN — iOS": {
         "status": "PASS",
-        "note": "PASS 2026-07-16 (iOS EN): live-driven on iPhone 13 QA sim via CGEvent synthesizer. Tap->panel; 600ms long-press->radial ring; all 5 actions route correctly (full_chat->/chat, search->/search, reviews->/shorts, hot_deals->/hot-deals, compare->/compare) in BOTH slide-release and lift-then-tap modes; center close present; drag->edge-snap->persists; head hidden on /chat. Evidence: docs/test-flows/mobile/reports/2026-07-16-ios-live-blockers.md.",
+        "note": "PASS 2026-07-16 (iOS EN): live-driven on iPhone 13 QA sim via CGEvent synthesizer. Tap->panel; 600ms long-press->radial ring; all 5 actions route correctly (full_chat->/chat, search->/search, reviews->/shorts, hot_deals->/hot-deals, compare->/compare) in BOTH slide-release and lift-then-tap modes; center close present; drag->edge-snap->persists; head hidden on /chat. Evidence: tools/console/qa/mobile/reports/2026-07-16-ios-live-blockers.md.",
         "by": "kiwi:admin",
         "at": "2026-07-16T11:35:34Z",
         "fingerprint": ""

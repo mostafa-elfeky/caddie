@@ -5,7 +5,7 @@ QA-MOBILE-005's `integration_test/`), backend localhost:8080 (live, Docker
 `basetah-postgres`), Flutter via `/Users/mostafa/fvm/versions/stable/bin/flutter`, repo
 `apps/mobile`. QA-MOBILE-002/003/006 are plain `flutter test` (no device needed — controlled
 fixtures at the repository/network boundary, real presenter + real widgets per the declared
-lane in `docs/test-flows/2026-07-14-unblock-plan.md`).
+lane in `tools/console/qa/2026-07-14-unblock-plan.md`).
 
 New/changed files:
 - `apps/mobile/test/support/qa_fixtures.dart` — shared SSE-stream + repository fixtures

@@ -115,7 +115,7 @@
     "QA-PLATFORM-001": {
       "Service — deterministic": {
         "status": "PASS",
-        "note": "PASS 2026-07-16: production build (vite build, tsc clean, bundle budget ok) served via vite preview; all 5 lazy-route groups loaded fresh+direct (/pricing, /coupons, /plans auth, /product/5 w/ 31-row price history chart, /edit-profile auth w/ map). Lazy isolation verified: charts-vendor chunk ONLY on product route, maps-vendor ONLY on edit-profile; neither on pricing/coupons/plans. Zero failed JS/CSS requests, no ErrorBoundary on any route. Substitution: live local backend (real data) instead of intercepted fixtures (per brief). Evidence: docs/test-flows/platform/reports/2026-07-16-platform-blockers.md.",
+        "note": "PASS 2026-07-16: production build (vite build, tsc clean, bundle budget ok) served via vite preview; all 5 lazy-route groups loaded fresh+direct (/pricing, /coupons, /plans auth, /product/5 w/ 31-row price history chart, /edit-profile auth w/ map). Lazy isolation verified: charts-vendor chunk ONLY on product route, maps-vendor ONLY on edit-profile; neither on pricing/coupons/plans. Zero failed JS/CSS requests, no ErrorBoundary on any route. Substitution: live local backend (real data) instead of intercepted fixtures (per brief). Evidence: tools/console/qa/platform/reports/2026-07-16-platform-blockers.md.",
         "by": "kiwi:admin",
         "at": "2026-07-16T11:23:43Z",
         "fingerprint": ""
@@ -124,7 +124,7 @@
     "QA-PLATFORM-002": {
       "Service — deterministic": {
         "status": "PASS",
-        "note": "[Pass 2 — 2026-07-14] PASS. Exact FastAPI lifespan lifecycle passed all three no-DB/configured-DB/init-failure branches, with correct initialize/close counts and health 200. Evidence: docs/test-flows/platform/reports/2026-07-14-api-part2.md",
+        "note": "[Pass 2 — 2026-07-14] PASS. Exact FastAPI lifespan lifecycle passed all three no-DB/configured-DB/init-failure branches, with correct initialize/close counts and health 200. Evidence: tools/console/qa/platform/reports/2026-07-14-api-part2.md",
         "by": "kiwi:admin",
         "at": "2026-07-14T17:00:59Z",
         "fingerprint": ""

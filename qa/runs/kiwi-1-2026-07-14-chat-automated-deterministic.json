@@ -7,7 +7,7 @@
     "QA-CHAT-001": {
       "Service — deterministic": {
         "status": "PASS",
-        "note": "Marker-suppression regressions and new-search integration passed. Evidence/report: docs/test-flows/chat/reports/2026-07-14-automated.md",
+        "note": "Marker-suppression regressions and new-search integration passed. Evidence/report: tools/console/qa/chat/reports/2026-07-14-automated.md",
         "by": "kiwi:admin",
         "at": "2026-07-14T15:47:01Z",
         "fingerprint": ""
@@ -16,7 +16,7 @@
     "QA-CHAT-002": {
       "Service — deterministic": {
         "status": "PASS",
-        "note": "Canonical guest quota recovery passed wire/controller, error-policy, and browser smoke coverage. Evidence/report: docs/test-flows/chat/reports/2026-07-14-automated.md",
+        "note": "Canonical guest quota recovery passed wire/controller, error-policy, and browser smoke coverage. Evidence/report: tools/console/qa/chat/reports/2026-07-14-automated.md",
         "by": "kiwi:admin",
         "at": "2026-07-14T15:47:01Z",
         "fingerprint": ""
@@ -25,7 +25,7 @@
     "QA-CHAT-003": {
       "Service — deterministic": {
         "status": "PASS",
-        "note": "Authenticated canonical quota and friendly non-retry policy passed deterministic coverage. Evidence/report: docs/test-flows/chat/reports/2026-07-14-automated.md",
+        "note": "Authenticated canonical quota and friendly non-retry policy passed deterministic coverage. Evidence/report: tools/console/qa/chat/reports/2026-07-14-automated.md",
         "by": "kiwi:admin",
         "at": "2026-07-14T15:47:01Z",
         "fingerprint": ""
@@ -34,7 +34,7 @@
     "QA-CHAT-005": {
       "Service — deterministic": {
         "status": "PASS",
-        "note": "Concurrent consumers shared one config request per language. Evidence/report: docs/test-flows/chat/reports/2026-07-14-automated.md",
+        "note": "Concurrent consumers shared one config request per language. Evidence/report: tools/console/qa/chat/reports/2026-07-14-automated.md",
         "by": "kiwi:admin",
         "at": "2026-07-14T15:47:01Z",
         "fingerprint": ""
@@ -43,7 +43,7 @@
     "QA-CHAT-006": {
       "Service — deterministic": {
         "status": "PASS",
-        "note": "Controlled fresh-search Playwright flow minimized the floating widget once. Evidence/report: docs/test-flows/chat/reports/2026-07-14-automated.md",
+        "note": "Controlled fresh-search Playwright flow minimized the floating widget once. Evidence/report: tools/console/qa/chat/reports/2026-07-14-automated.md",
         "by": "kiwi:admin",
         "at": "2026-07-14T15:47:01Z",
         "fingerprint": ""
@@ -52,7 +52,7 @@
     "QA-CHAT-007": {
       "Service — deterministic": {
         "status": "PASS",
-        "note": "PASS 2026-07-16: greeting/thanks/FAQ/off-topic/ambiguous/intent verified live EN+AR; config-race + abort-before-resend confirmed; all 4 entry surfaces (product/search/compare/plan) driven live EN+AR — context matches source exactly, rendered once, no duplication. Compare/plan pages have no contextual entry by design (global launchers open clean session). Evidence: docs/test-flows/chat/reports/2026-07-16-blocked-execution.md §QA-CHAT-007.",
+        "note": "PASS 2026-07-16: greeting/thanks/FAQ/off-topic/ambiguous/intent verified live EN+AR; config-race + abort-before-resend confirmed; all 4 entry surfaces (product/search/compare/plan) driven live EN+AR — context matches source exactly, rendered once, no duplication. Compare/plan pages have no contextual entry by design (global launchers open clean session). Evidence: tools/console/qa/chat/reports/2026-07-16-blocked-execution.md §QA-CHAT-007.",
         "by": "kiwi:admin",
         "at": "2026-07-16T07:14:26Z",
         "fingerprint": ""
@@ -61,7 +61,7 @@
     "QA-CHAT-008": {
       "Service — deterministic": {
         "status": "PASS",
-        "note": "PASS 2026-07-16: category wizard schemas (phone/appliance/fashion/unknown) distinct+relevant; invalid free-text budget re-asks instead of advancing; Back/Edit via tab strip confirmed. Note: no 'Skip' affordance exists in the protocol/UI (product gap, not a defect). Evidence: docs/test-flows/chat/reports/2026-07-16-blocked-execution.md §QA-CHAT-008.",
+        "note": "PASS 2026-07-16: category wizard schemas (phone/appliance/fashion/unknown) distinct+relevant; invalid free-text budget re-asks instead of advancing; Back/Edit via tab strip confirmed. Note: no 'Skip' affordance exists in the protocol/UI (product gap, not a defect). Evidence: tools/console/qa/chat/reports/2026-07-16-blocked-execution.md §QA-CHAT-008.",
         "by": "kiwi:admin",
         "at": "2026-07-16T07:14:26Z",
         "fingerprint": ""
@@ -97,7 +97,7 @@
     "QA-CHAT-012": {
       "Service — deterministic": {
         "status": "PASS",
-        "note": "Guest/account partition, replay, resume, and bounded history regressions passed. Evidence/report: docs/test-flows/chat/reports/2026-07-14-automated.md",
+        "note": "Guest/account partition, replay, resume, and bounded history regressions passed. Evidence/report: tools/console/qa/chat/reports/2026-07-14-automated.md",
         "by": "kiwi:admin",
         "at": "2026-07-14T15:47:02Z",
         "fingerprint": ""
@@ -115,7 +115,7 @@
     "QA-CHAT-014": {
       "Service — deterministic": {
         "status": "PASS",
-        "note": "PASS-after-fix 2026-07-16: automatable gates executed — responsive 375/desktop EN+AR PASS, reduced-motion (exhaustive CSS coverage) PASS, 200% zoom PASS, long-stream perf PASS (0 longtasks>50ms/60s), static gates PASS. FOUND 4 a11y defects: no aria-live (streamed replies silent to screen readers), ghost focus into hidden sidenav (8 invisible tab stops), Escape didn't close widget, unnamed close-X/hamburger. ALL FIXED: role=log+aria-live on both chat surfaces, inert on closed drawer, Escape-with-focus-return-to-FAB, localized EN+AR aria-labels. Live-probe verified post-fix (0 invisible tab stops, announcements region present, Escape works). Lint+build green. Manual remainder: human VoiceOver rotor/announcement spot-check recommended (DOM-level semantics verified). Evidence: docs/test-flows/chat/reports/2026-07-16-blocked-execution.md §QA-CHAT-014.",
+        "note": "PASS-after-fix 2026-07-16: automatable gates executed — responsive 375/desktop EN+AR PASS, reduced-motion (exhaustive CSS coverage) PASS, 200% zoom PASS, long-stream perf PASS (0 longtasks>50ms/60s), static gates PASS. FOUND 4 a11y defects: no aria-live (streamed replies silent to screen readers), ghost focus into hidden sidenav (8 invisible tab stops), Escape didn't close widget, unnamed close-X/hamburger. ALL FIXED: role=log+aria-live on both chat surfaces, inert on closed drawer, Escape-with-focus-return-to-FAB, localized EN+AR aria-labels. Live-probe verified post-fix (0 invisible tab stops, announcements region present, Escape works). Lint+build green. Manual remainder: human VoiceOver rotor/announcement spot-check recommended (DOM-level semantics verified). Evidence: tools/console/qa/chat/reports/2026-07-16-blocked-execution.md §QA-CHAT-014.",
         "by": "kiwi:admin",
         "at": "2026-07-16T10:48:05Z",
         "fingerprint": ""

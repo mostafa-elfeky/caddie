@@ -25,7 +25,7 @@
     "QA-MOBILE-003": {
       "Mobile AR — iOS": {
         "status": "PASS",
-        "note": "PASS 2026-07-16 (iOS AR): controlled search-stream harness (apps/mobile/test/qa_mobile_003_search_stream_test.dart) — batched partial-provider merge/ranking, blocked provider handling, duplicate taps -> exactly one navigation; all 6 declared steps pass. Evidence: docs/test-flows/mobile/reports/2026-07-16-ios-integration-blockers.md",
+        "note": "PASS 2026-07-16 (iOS AR): controlled search-stream harness (apps/mobile/test/qa_mobile_003_search_stream_test.dart) — batched partial-provider merge/ranking, blocked provider handling, duplicate taps -> exactly one navigation; all 6 declared steps pass. Evidence: tools/console/qa/mobile/reports/2026-07-16-ios-integration-blockers.md",
         "by": "kiwi:admin",
         "at": "2026-07-16T07:16:01Z",
         "fingerprint": ""

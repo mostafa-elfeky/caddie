@@ -403,6 +403,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error(404, "no such screenshot")
                 return self._send(200, shot.read_bytes(), tasks.IMAGE_TYPES[shot.suffix.lower()])
 
+            if path.startswith("/api/tasks/"):
+                task_id = path[len("/api/tasks/"):]
+                task = next((t for t in tasks.payload()["tasks"]
+                             if t.get("id") == task_id), None)
+                if not task:
+                    return self._error(404, f"no task named {task_id}")
+                return self._json(task)
+
             return self._error(404, f"no route for {path}")
         except Exception as exc:  # keep the server up; the message is the point
             return self._error(500, f"{type(exc).__name__}: {exc}")
@@ -520,7 +528,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
         self.send_header("Cache-Control", "no-cache")
-        self.send_header("Connection", "keep-alive")
+        # There is no Content-Length on a live stream, so EOF is what tells an
+        # HTTP/1.1 client the final `end` event was the final frame.
+        self.send_header("Connection", "close")
         self.send_header("X-Accel-Buffering", "no")
         self.end_headers()
 

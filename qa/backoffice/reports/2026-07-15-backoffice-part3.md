@@ -40,7 +40,7 @@ Totals: **14 PASS, 7 FAIL, 2 BLOCKED**. Both BLOCKED cases carry a concrete Lane
 comment. No case is BLOCKED without a bypass. Of the 7 FAILs, 3 are pre-existing known defects
 (008 lint/bundle, 019 + 023 route-01) and 4 are new product defects found this pass (006, 017, 018, 022).
 
-## New defects filed this pass (`docs/test-flows/issues.md`)
+## New defects filed this pass (`tools/console/qa/issues.md`)
 
 | ID | Severity | Status | Summary |
 |---|---|---|---|

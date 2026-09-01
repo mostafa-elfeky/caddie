@@ -323,7 +323,7 @@ Statuses:
   an integration test that asserts `403` for a rentals token against a representative admin-only
   endpoint (e.g. `/api/admin/users`, `/api/admin/ai-settings`).
 - **Evidence:** login/GET/POST/DELETE transcript captured during 2026-07-15 QA-BACKOFFICE execution
-  (see `docs/test-flows/backoffice/reports/2026-07-15-backoffice-part3.md`).
+  (see `tools/console/qa/backoffice/reports/2026-07-15-backoffice-part3.md`).
 - **Fix + live re-verification (2026-07-15, same session):** after the fix landed mid-execution
   (see the "Fix log" note at the top of this file), the backend was restarted locally with
   `RENTALS_USERNAME=rentals`/`RENTALS_PASSWORD=qa-rentals-dev-password` and both tokens were decoded:
@@ -361,7 +361,7 @@ Statuses:
   the Options tab until `ChatUiOptionEntity`/`ChatWizardQuestionEntity` (or their request DTOs) enforce
   required fields server-side and the controllers add `@Valid`, with a `400` returned for a blank
   required label.
-- **Evidence:** `docs/test-flows/backoffice/reports/2026-07-15-backoffice-part3.md`.
+- **Evidence:** `tools/console/qa/backoffice/reports/2026-07-15-backoffice-part3.md`.
 
 ### BACKOFFICE-REVIEW-MODERATION-NULL-USER-01 — Video review moderation 400s when the review has no user_id
 
@@ -389,7 +389,7 @@ Statuses:
 - **Regression contract:** add a null check (`saved.getUserId() != null ? userRepository.findById(...) :
   Optional.empty()`) before the lookup, plus a regression test with a null-user fixture, before treating
   the review-videos queue moderation path as fully hardened.
-- **Evidence:** `docs/test-flows/backoffice/reports/2026-07-15-backoffice-part3.md`.
+- **Evidence:** `tools/console/qa/backoffice/reports/2026-07-15-backoffice-part3.md`.
 
 ### BACKOFFICE-RENTAL-DETAIL-404-SPIN-01 — A nonexistent rental spins forever instead of showing not-found
 
@@ -414,7 +414,7 @@ Statuses:
 - **Regression contract:** `QA-BACKOFFICE-006` step 5 ("same detail restores or returns explicit
   not-found; no blank shell") must stay failing for the rental detail route until the query surfaces
   `isError`/`error` and renders an explicit not-found/error state instead of an indefinite skeleton.
-- **Evidence:** `docs/test-flows/backoffice/reports/2026-07-15-backoffice-part3.md`.
+- **Evidence:** `tools/console/qa/backoffice/reports/2026-07-15-backoffice-part3.md`.
 
 ### COUPON-ANON-WRITE-01 — Coupon create/edit/delete has no authentication at all
 
@@ -447,7 +447,7 @@ Statuses:
   `SecurityConfig` adds `hasRole("ADMIN")` for `POST`/`PUT`/`DELETE /api/coupons/**` (matching the
   pattern already used for `/api/products/**` and `/api/stores/**"`), with a regression test asserting
   `401`/`403` for an anonymous coupon mutation.
-- **Evidence:** `docs/test-flows/backoffice/reports/2026-07-15-backoffice-part3.md`.
+- **Evidence:** `tools/console/qa/backoffice/reports/2026-07-15-backoffice-part3.md`.
 
 ### PENDING-PRICE-REFRESH-JSONB-01 — Pending price-refresh create/approve/reject always fails
 
@@ -479,7 +479,7 @@ Statuses:
 - **Regression contract:** `QA-BACKOFFICE-017`'s price-refresh queue/idempotency assertions must stay
   failing until `offersPayload` gets a working JSON type mapping (e.g. `@JdbcTypeCode(SqlTypes.JSON)`)
   and an integration test creates, approves, and rejects a pending refresh without a persistence error.
-- **Evidence:** `docs/test-flows/backoffice/reports/2026-07-15-backoffice-part3.md`.
+- **Evidence:** `tools/console/qa/backoffice/reports/2026-07-15-backoffice-part3.md`.
 
 ### STORE-DUPLICATE-CODE-500-01 — Duplicate store providerCode returns a bare 500, not a specific conflict
 
@@ -508,7 +508,7 @@ Statuses:
   persists") must stay failing on the specificity half until `create()` returns a `400`/`409` with a
   duplicate-code message (pattern already used by `AdminProductTagController`/
   `SearchCategoryAdminController`).
-- **Evidence:** `docs/test-flows/backoffice/reports/2026-07-15-backoffice-part3.md`.
+- **Evidence:** `tools/console/qa/backoffice/reports/2026-07-15-backoffice-part3.md`.
 
 ### FILE-UPLOAD-ADMIN-FK-01 — Every backoffice file upload 500s on an uploaded_by FK violation
 
@@ -545,7 +545,7 @@ Statuses:
   admin `sub=0` to `NULL` `uploaded_by` (the column is already nullable, `ON DELETE SET NULL`), seed a
   real admin user row, or only stamp `uploaded_by` when the id references an existing user. Add a
   regression test that uploads a valid file as the backoffice admin token and asserts `200`.
-- **Evidence:** `docs/test-flows/backoffice/reports/2026-07-15-backoffice-part3.md`.
+- **Evidence:** `tools/console/qa/backoffice/reports/2026-07-15-backoffice-part3.md`.
 
 ### BACKOFFICE-LINT-01 — Backoffice lint command has no ESLint flat configuration
 

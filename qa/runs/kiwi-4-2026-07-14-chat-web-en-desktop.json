@@ -7,7 +7,7 @@
     "QA-CHAT-004": {
       "Web EN — Desktop": {
         "status": "PASS",
-        "note": "Live FAQ returned configured Free-tier limits: 30 chat and 23 searches. Evidence/report: docs/test-flows/chat/reports/2026-07-14-web-en-desktop.md",
+        "note": "Live FAQ returned configured Free-tier limits: 30 chat and 23 searches. Evidence/report: tools/console/qa/chat/reports/2026-07-14-web-en-desktop.md",
         "by": "kiwi:admin",
         "at": "2026-07-14T15:47:03Z",
         "fingerprint": ""
