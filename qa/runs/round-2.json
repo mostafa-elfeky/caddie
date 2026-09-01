@@ -770,9 +770,9 @@
     "QA-CHAT-016": {
       "Service — deterministic": {
         "status": "PASS",
-        "note": "ChatCompareQuotaIntegrationTest passed 5 of 5 with 0 failures and 0 errors in 13.543 s: authenticated success charged AI_COMPARISON exactly 1 time; authenticated and guest denials each returned plain HTTP 429 with DAILY_AI_COMPARISON_LIMIT_REACHED and produced 0 comparisons; 2 malformed branches returned 400 with 0 quota interactions. Paid live compare calls 0.",
-        "by": "sanad",
-        "at": "2026-09-01T13:00:44Z",
+        "note": "Re-executed locally by qaid, not taken from the Sanad round-I report. Gradle ran com.rafeeqy.domain.chat.ChatCompareQuotaIntegrationTest as a focused suite: tests 5, failures 0, errors 0, skipped 0, in 43.502s (BUILD SUCCESSFUL). The five methods cover every declared boundary of this case: the authenticated success path charges AI_COMPARISON exactly once and returns a comparison; the authenticated over-limit path returns plain HTTP 429 DAILY_AI_COMPARISON_LIMIT_REACHED and runs no comparison; the guest path takes the same 429 on an IP-scoped counter; and both malformed bodies (authenticated and guest) return HTTP 400 having made zero quota interactions. Test class is tracked in git at commit 9bd3862e, not a disposable fixture. Round I asserted this PASS at 16:01 EEST but the verdict was never written to the board, so the case stood on a verdict from 2026-07-15; this row closes that gap with a fresh local execution.",
+        "by": "qaid",
+        "at": "2026-09-01T17:46:30Z",
         "fingerprint": "a5d6123dd327"
       }
     },

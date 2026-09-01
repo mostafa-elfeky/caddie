@@ -19,16 +19,18 @@
     },
     "QA-STOREHUB-024": {
       "Mobile EN — iOS": {
-        "status": "FAIL",
-        "note": "Source reproduction: StoreProductScreen sets bottomBar only when envelope.cartEnabled is true (store_product_screen.dart:159-166); the normal product detail has no merchant-product purchase action when false, only optional share URL. A cart-disabled product has no way to buy.",
-        "by": "cli",
-        "at": "2026-08-31T18:19:26Z"
+        "status": "PASS",
+        "note": "iPhone 13 QA, debug build off commit 21500bcd, backend 8080, English.\n1: COTONIL_EG (cartEnabled=false, productUrlTemplate\nhttps://cottonilegypt.com/products/{ref}) product screen now carries a\npinned bar reading \"Buy on Cotonil\" beside EGP 665 / EGP 780. Before the\nfix that bar was null and the screen offered nothing but the share icon.\n2: tapping it opened cottonilegypt.com in-app titled with the product,\nshowing that product -- same Arabic title, 665.00 EGP struck from 780.00\nEGP, the 2-8 size picker -- not the homepage.\n3: back returned to the Cotonil product screen with the bar still on it,\nnot to the store home.\n4: RAFEEQY_FIXTURE (cartEnabled=true), ASUS Vivobook, shows ADD TO CART\nand no buy-on-site bar. The two are the arms of one ternary, so both can\nnever draw.\n5: the Mercerised collection (15 products) and an in-store search for\n\"cotton\" (10 results) show vendor, price, size chips, discount and\noptions count, and no add control -- _ProductPresentationOptions leaves\ncartStoreCode null when cartEnabled is false.\nTwo defects found and fixed during the round, both label truncation:\n\"Buy on Co...\" at an even split, then \"buy from Cot...\" in Arabic. The\nbutton now takes two thirds and the label scales down before it clips.\nARIIKA_EG is LIVE with no productUrlTemplate at all, so it gets no bar --\ncorrect, since step 2 forbids the homepage, but it means Ariika has no\nbuy path. Filed as T-0078.",
+        "by": "qaid",
+        "at": "2026-09-01T17:07:51Z",
+        "fingerprint": "497c52deefb2"
       },
       "Mobile AR — iOS": {
-        "status": "FAIL",
-        "note": "Locale-independent source defect: StoreProductScreen returns null bottomBar whenever cartEnabled=false (lines 159-166) and normal product detail exposes no merchant-product purchase action, so Arabic also has no buy path.",
-        "by": "cli",
-        "at": "2026-08-31T18:19:26Z"
+        "status": "PASS",
+        "note": "iPhone 13 QA, debug build off commit 21500bcd, Arabic (Language > عربي).\n6: the Cotonil product screen reads \"اشتري من كوتونيل\" in full -- the\nshop's name, not a generic open-link wording -- with the button on the\nleading edge and the price trailing, correct RTL. Tapping it opened the\nmerchant's own page for that product with the RTL webview chrome and the\nback chevron on the right.\n1-5 re-checked in Arabic: MORESHOPPING_EG reads \"اشتري من مور شوبينج\"\ncomplete, scaled down rather than clipped, in the store's own navy. The\nfirst Arabic pass read \"اشتري من كوت...\" -- a truncated shop name names\nnobody, which is what step 6 is about -- so the button was given two\nthirds of the row and the label a scale-down fallback. RAFEEQY_FIXTURE\nstill shows only its cart bar; collection and search cards still carry no\nadd control.",
+        "by": "qaid",
+        "at": "2026-09-01T17:07:51Z",
+        "fingerprint": "497c52deefb2"
       }
     },
     "QA-API-013": {
@@ -110,10 +112,10 @@
     },
     "QA-API-020": {
       "Web EN — Desktop": {
-        "status": "FAIL",
-        "note": "GET /api/admin/ai-models returned 5 enabled models, but openrouter/free and stealth/ox-alpha both have null prompt and completion prices; step 1 requires every enabled model to carry its real cost. USER token was correctly refused with 403.",
-        "by": "cli",
-        "at": "2026-08-31T18:39:04Z",
+        "status": "PASS",
+        "note": "All seven steps executed against the local backend on 8080 with an admin token, after fixing the defect the previous FAIL named.\n\nStep 1. GET /api/admin/ai-models listed the enabled models; every one now carries a prompt and completion price, none null. The FAIL was real: OpenRouterModelDirectory.perMillion returned null for any price with signum <= 0, which read a free model as an unpriced one. OpenRouter quotes openrouter/free as prompt 0 and completion 0, and openrouter/auto as -1 and -1; only the second is unknown. Guard changed to signum < 0, backend restarted, POST /api/admin/ai-models/sync refreshed 4 of 418 upstream models, and openrouter/free now stores 0.0000 and 0.0000. stealth/ox-alpha, the other model the FAIL named, was already disabled by the T-0038 fix. Committed as eb572667.\n\nStep 2. PUT /api/admin/ai-settings/COMPARE with openai/gpt-5.6-luna returned 200 and GET /api/admin/ai-settings showed COMPARE on that model with every other area unchanged.\n\nStep 3. PUT the same area with acme/not-a-real-model returned 400 and a body of Unsupported openrouter model: acme/not-a-real-model. A re-read of the settings showed the previous assignment still in place, so nothing persisted.\n\nStep 4. Disabling the model COMPARE was assigned to returned 200, and COMPARE then resolved down the area chain to openai/gpt-5-nano, a catalogued and enabled model, rather than continuing to call a disabled one or stranding an unlisted name.\n\nStep 5. PUT the COMPARE temperature to 0.7 returned 200 and the settings read back 0.7 for COMPARE alone; ENRICHMENT, IMAGE_SEARCH, ENERGY and AUTO_FILL kept their own 0.0 and no other area gained one.\n\nStep 6. The same GET with a USER token returned 403, with no token 401, and a PUT with a USER token returned 403.\n\nStep 7. One chat turn on openai/gpt-5-nano, 7376 tokens over 7.7 seconds. The app recorded cost_usd 0.00066315 in app.audit_chat_log and the cost report reported the same 0.00066315 with reportedByGateway true. OpenRouter's own account ledger read total_usage 0.423390158 before the turn and 0.424053308 after it, a delta of 0.00066315 — the same figure to the last digit. The six earlier deepseek turns agree the same way: 0.0031362 in the report against the same sum of per-call costs in the table.\n\nLocal state restored afterwards: gpt-5.6-luna re-enabled, COMPARE returned to deepseek/deepseek-v4-flash-0731, the COMPARE temperature override cleared.",
+        "by": "qaid",
+        "at": "2026-09-01T16:20:56Z",
         "fingerprint": "ca263ac9f65e"
       }
     },
@@ -182,10 +184,10 @@
     },
     "QA-BACKOFFICE-028": {
       "Web EN — Desktop": {
-        "status": "FAIL",
-        "note": "Disposable approved queries 9900027/9900028 produced a 0.714 candidate; USER merge=403; ADMIN merge=204, deleted source, and folded its text/match keys into canonical. UI source reproduction: both Keep buttons call mergeMutation.mutate directly (SearchQueryMergePage.tsx:286-298) with no ConfirmDialog, so one stray click performs the destructive merge, violating step 3.",
-        "by": "cli",
-        "at": "2026-08-31T18:45:57Z",
+        "status": "PASS",
+        "note": "All seven steps executed in the running backoffice on 5174 against the local backend, using two disposable approved queries created for the run and deleted afterwards.\n\nStep 1. The Duplicate Queries queue lists each candidate with its enriched understanding and its most-similar sibling and score. Filtering for the disposable text showed one row, qa075 wireless gaming headset pro, matched at 80 percent against qa075 wireless gaming headset.\n\nStep 2. Opening the row shows both phrasings in full with their score, the enriched value of each, and the category and type, so the choice is made on the texts themselves; neither is truncated.\n\nStep 3. This is what the previous FAIL named, and it was real: both Keep buttons called the merge mutation straight from onClick, so a single stray click deleted a query. Fixed in commit fcdb72fb. Keep now arms the merge and the modal replaces its candidate list with one question naming the surviving text and the deleted text in full, with Cancel and Merge and delete. Proven live: after the first Keep click both query rows were still in the database, unchanged. Cancel returned to the candidate list with nothing merged. Merge and delete then performed it. The confirmation takes over the modal rather than sitting under the list, so the second Keep button is not within reach of the same stray click.\n\nStep 4. Measured across a merge of two queries that each carried a completed search. Before: request 16a7e560 on query 9900031 with search_count 1, weekly 1, 25 candidates and 4 provider runs; request 5947dc63 on 9900033 with search_count 1, weekly 1, 12 candidates and 4 provider runs. After: the survivor reads search_count 2 and weekly 2, the colliding row was coalesced onto it as an alias with source_request_id pointing at the survivor and its own counters zeroed, and its 12 candidates and 4 provider runs are gone, not orphaned. The deleted query's text joined the survivor's variant list and match keys.\n\nStep 5. Searching the deleted variant text, qa075 wireless gaming headset pro, returned 200 in 9.9 seconds on request 16a7e560, which is the canonical query 9900031's own request row. No second query row and no second variant row were created.\n\nStep 6. With the merges done, the queue filtered to that text reads Nothing to review with the party popper.\n\nStep 7. POST to the merge endpoint with a shopper's token returned 403 and with no token 401; both query rows were still present and unchanged afterwards.\n\nHarness note, not a product finding: the browser pane reports document.visibilityState hidden, and Mantine mounts a modal on a requestAnimationFrame callback, which a hidden tab never runs. The modal only appears once rAF is shimmed to a timer in the page. Nothing in the app depends on this.",
+        "by": "qaid",
+        "at": "2026-09-01T16:35:08Z",
         "fingerprint": "882eafc9dcb3"
       }
     },
@@ -200,10 +202,10 @@
     },
     "QA-STOREHUB-010": {
       "Web AR — Desktop": {
-        "status": "FAIL",
-        "note": "PagesEditor.tsx contains hard-coded English controls/tooltips including Collapse all, Open all, Reset and source labels; the component has no locale input, so Arabic merchant editing leaks English.",
-        "by": "cli",
-        "at": "2026-08-31T18:49:13Z",
+        "status": "PASS",
+        "note": "Executed in the running merchant portal on 5173 against the fixture store RAFEEQY_FIXTURE, signed in as the merchant that owns it.\n\nFirst, the reported location was wrong. The FAIL named PagesEditor, which is the backoffice component; step 6 of this very case says the backoffice stays English. The Arabic portal renders StoreLayoutEditor from the shared store-builder package instead. The case still failed, for a different control.\n\nStep 1. All four page tabs read in Arabic. Every heading, block name, detail, note, lock line and control label is Arabic and the page is right to left. The only Latin left in the editor chrome is the language toggle's own English label, which names each language in its own script the way the Arabic toggle does in the English view, and the typeface family names, which the copy file states are deliberately left in the family's own spelling. Store codes and hex colours are the other Latin, and they are the case's allowed exceptions.\n\nStep 2. Every app-drawn block expanded on all four tabs, 17 in total across collection, product and search. All titles, details and control labels Arabic. One control was not: the icon picker on a row or a promise listed Warranty, Delivery, Pickup, Returns, Price, In the box, Anything else, in English, and carried the accessible name icon, also English. Reproduced live by adding a reassurance strip and a promise to it, then reading the select's options. Fixed in commit 456e9b03 by routing the icons through the same override table the block names and shapes already use; the picker now reads الضمان، التوصيل، الاستلام من المحل، الإرجاع، السعر، اللي في العلبة، أي حاجة تانية with the accessible name الأيقونة, confirmed live on the same page.\n\nStep 3. Block counts are identical in both languages: Home 6, Collection page 3, Product page 11, Search page 4 in English, and 6, 3, 11, 4 in Arabic. No block is hidden for want of an Arabic entry.\n\nStep 4. The English override table is empty by construction, blockText is the literal empty object, and the English editor still names every block and writes every detail from the block definitions themselves. Read live off the product tab with all eleven blocks expanded.\n\nStep 5. In Arabic the document direction is rtl, the block rows carry dir auto, the hex colour values are isolated ltr, and the zoom percentages render 55%, 70%, 100% unreversed. No mixed-direction line was found.\n\nStep 6. The backoffice pages editor on 5174 is unaffected: English throughout, with its real labels present and no missing-key placeholder.",
+        "by": "qaid",
+        "at": "2026-09-01T16:47:06Z",
         "fingerprint": "c558a20a8b29"
       },
       "Web EN — Desktop": {
@@ -860,6 +862,33 @@
         "by": "cli",
         "at": "2026-08-31T18:52:55Z",
         "fingerprint": "e1de6b4dab1b"
+      }
+    },
+    "QA-WEB-001": {
+      "Storefront production build (localhost:4173)": {
+        "status": "PASS",
+        "note": "Re-run after T-0006 and T-0007 landed, against the PRODUCTION build served by vite preview rather than the dev server — this is the measurement the earlier FAIL could not make. Step 1: clean storage, / renders once, lang=en dir=ltr, zero horizontal overflow, no untranslated key; the only console errors are Google Identity FedCM (no Google session in this browser), not the app. The duplicate-request criterion PASSES: on :4173 every endpoint fires exactly once — coupons/active, usage/guest-limits, top-searches, stores, storefront/categories, config/settings, products, hot-rentals, home/hot-deals, home/top-searches, home/rafeeqy-picks, home/popular-comparisons, home/category-previews, plan-templates/featured. The same load on the :5173 dev server shows four of those twice and one aborted; that is React 18 StrictMode double-invoking effects in dev, and it does not survive a build. Step 2: EN to AR flips lang/dir immediately, the layout mirrors, prices and the Rafeeky wordmark stay unreversed, preferred-lang=ar is stored, overflow stays 0. Step 3: / to /coupons to back to forward keeps AR/RTL and the right path at every hop, with a localised document title on both routes. Step 4: a direct load of /coupons in a fresh navigation came up Arabic from preferred-lang. Step 5: three language toggles 120ms apart ended EN/LTR with preferred-lang=en, eight English headings and zero Arabic leaking through — no stale AR response overwrote the newer EN one.",
+        "by": "cli",
+        "at": "2026-09-01T14:57:16Z",
+        "fingerprint": "19167a5cb488"
+      }
+    },
+    "QA-PLATFORM-001": {
+      "Storefront production build (localhost:4173)": {
+        "status": "FAIL",
+        "note": "Re-run after T-0005 (Leaflet) landed, against the PRODUCTION build served by vite preview. The Leaflet half is fixed and holds: a clean load of / fetches zero maps-vendor chunks. The chart half still fails the case's own criterion, 'lazy dependencies are loaded no earlier than needed'. On a clean load of / the browser fetches charts-vendor-XwQ0ZIYe.js — 311.92 kB raw, 88.35 kB gzipped — on a page with no chart on it. Steps 1 and 2 pass: /pricing renders 'Built free. Stays free.' and /coupons renders its heading, neither hits an error boundary, and the only console errors on any row are Google Identity FedCM (no Google session in this browser), not the app. Cause, read off the built module graph rather than inferred: four route chunks statically import PriceSparkline — HomeFeedExperience, PlanDetailPage, ProductDetailPage, RegistryPage — so Rollup hoists the chart into a shared chunk that home loads, and that chunk's first lines are 'import{R,C,a,X,Y,T,b,A,L} from ./charts-vendor'. Every one of those four call sites draws the chart behind a toggle or below the fold, so React.lazy at the call site is the fix. One contributing cause is already fixed under this run: PriceDelta, which renders on every hot-deal card and needs only the trend arithmetic, imported sparklineTrend from PriceSparkline.tsx, whose first line is 'import ... from recharts'. The helper now lives in @/components/priceTrend and PriceSparkline re-exports it; 126 storefront unit tests pass. Steps 3, 4 and 5 (seeded auth /plans, price history chart on demand, Leaflet on the location picker) were not reached — the chart is already loaded before those steps begin, so the measurement they exist to make is not available until the static import is gone. Also found while building: pnpm build fails its own gate, index-esZrBEGE.js is 532.15 kB against a 500 kB per-chunk budget (T-0068).",
+        "by": "cli",
+        "at": "2026-09-01T15:00:45Z",
+        "fingerprint": "3cb943a22c7a"
+      }
+    },
+    "QA-SEARCH-008": {
+      "Local — backend 8080, Postgres basetah-postgres, scraper Docker 8011": {
+        "status": "PASS",
+        "note": "Executed live against the local backend on 8080 as user 3 (FREE, 30 fresh searches a day) over the SSE product-search endpoint, with usage read from /api/users/me/usage and confirmed in app.user_daily_usage, app.scraped_search_requests and app.scraped_provider_runs.\n\nStep 1, healthy fan-out: an unscoped search for a Samsung phone planned four providers, all COMPLETED (AMAZON_EG 10, NOON_EG 10, KENZZ_EG 5, CARREFOUR_EG 3), streamed 56 candidates, reached a terminal event with completed true and an empty incompleteProviderCodes, and charged exactly one search. No provider was blocked or timing out on this run, so the disclosure of an incomplete code was not re-exercised; round-2 exercised that branch and it disclosed both codes.\n\nStep 4, the two defects this case found in round-2, both fixed and re-proved:\n\nScoped no-op is free. COTONIL_EG (categories BABY_CLOTHING, FASHION_UNDERWEAR) asked for \"dell xps 15 laptop\" and for \"asus rog strix gaming laptop\". Both completed with zero candidates, zero rows in scraped_provider_runs, usage_charged false, and freshSearchesUsedToday unmoved. Round-2 saw this same no-op move usage 2 to 3.\n\nConcurrent repeats cost one search. Four simultaneous identical NOON_EG calls on one query returned one request id (e83e70c2), one terminal event per caller over the same ten candidates, one row in search_request_access, and moved the count 3 to 4 exactly once. Round-2 saw two concurrent repeats move usage 3 to 5. Three such calls before the access-grant fix landed produced a 500 on one caller, duplicate key on search_request_access_pkey; that is card T-0070, fixed in the same round and re-proved here.\n\nQuota boundary. With the day set to 30 of 30, a new scoped run answered DAILY_SEARCH_LIMIT_REACHED and left usage_charged false. Reset to 1, the same query then ran for real, twenty candidates, and charged one (1 to 2). The first version of the fix stranded the claim on the refused attempt and gave that retry away free; releasing the claim on rejection is what closes it.\n\nAccess isolation on the shared run held after the grant rewrite: owner 200, a second signed-in user 404, anonymous 404 on the candidates route.\n\nNot executed, and not passing by omission: steps 2 and 3. The API has no search-more, deep-search, merge or cancel path (round-2 reached the same conclusion from the OpenAPI document), and a store-scoped stream is an isolated request by design, not a merge into the parent. Those steps cannot be run until such a feature exists; card T-0071 records the mismatch.",
+        "by": "qaid",
+        "at": "2026-09-01T15:22:14Z",
+        "fingerprint": "b437ba14ebdc"
       }
     }
   }

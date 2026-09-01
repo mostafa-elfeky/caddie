@@ -679,13 +679,13 @@
       "id": "T-0021",
       "kind": "task",
       "title": "Hand Codex round I when its usage limit resets",
-      "status": "doing",
-      "notes": "Round I (QA-API-012, QA-CHAT-016, QA-CHAT-004, QA-PLATFORM-002) was launched and died on 'You have hit your usage limit', which its own message says resets at 3:41 PM. The brief is written and ready. Rounds F, G and H are recorded; H's four verdicts landed but it never wrote its report file.",
+      "status": "done",
+      "notes": "Round I completed after the limit reset: report at .ops-runs/sanad/qa-round-i.md (2026-09-01 16:01), tally PASS 3 / FAIL 1. Three verdicts reached the board; QA-CHAT-016 did not. Closed by re-running ChatCompareQuotaIntegrationTest locally (5/5, 0 failures, 43.5s) and recording the PASS into run round-2 as qaid. Nothing left to hand Codex on this card.",
       "owner": "sanad",
       "priority": "P2",
       "cases": [],
       "created": "2026-09-01T10:05:46Z",
-      "updated": "2026-09-01T12:48:30Z",
+      "updated": "2026-09-01T17:46:35Z",
       "moves": [
         {
           "to": "todo",
@@ -696,6 +696,11 @@
           "to": "doing",
           "at": "2026-09-01T12:48:30Z",
           "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T17:46:35Z",
+          "by": "qaid"
         }
       ]
     },
@@ -1122,7 +1127,7 @@
       "id": "T-0039",
       "kind": "bug",
       "title": "Child routes serve an inactive product the parent 404s",
-      "status": "todo",
+      "status": "testing",
       "notes": "GET /api/products/121 = 404 but provider-offers, best-deal, availability, reviews, suggestions and ai-review-summaries all = 200; provider-offers leaked a live AMAZON_EG offer. Typeahead has the same hole: anonymous q='probe slot' returns INACTIVE productId 121 with its title. Repro: curl -o /dev/null -w '%{http_code}' localhost:8080/api/products/121/provider-offers => 200, expected 404.",
       "owner": "",
       "priority": "P0",
@@ -1131,11 +1136,21 @@
         "QA-API-014"
       ],
       "created": "2026-09-01T14:39:21Z",
-      "updated": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T15:05:35Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T15:03:24Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-01T15:05:35Z",
           "by": "cli"
         }
       ]
@@ -1144,7 +1159,7 @@
       "id": "T-0040",
       "kind": "bug",
       "title": "Admin product preview accepts a javascript: URL",
-      "status": "todo",
+      "status": "testing",
       "notes": "ADMIN POST /api/admin/products/preview {url:javascript:alert(1)} returns 200. Review media with javascript:/data: is correctly rejected 400; this path is not. anon/user are 401/403, so it is authenticated-admin only, but the scheme allow-list belongs here too.",
       "owner": "",
       "priority": "P0",
@@ -1152,11 +1167,21 @@
         "QA-API-003"
       ],
       "created": "2026-09-01T14:39:21Z",
-      "updated": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T15:06:28Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T15:05:35Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-01T15:06:28Z",
           "by": "cli"
         }
       ]
@@ -1165,7 +1190,7 @@
       "id": "T-0041",
       "kind": "bug",
       "title": "Admin-only config lists answer anonymous callers",
-      "status": "todo",
+      "status": "testing",
       "notes": "GET /api/coupons, /api/config/locations?activeOnly=false and /api/config/store-hours all return 200 to anon and USER while every sibling admin list is 401/403.",
       "owner": "",
       "priority": "P0",
@@ -1173,11 +1198,21 @@
         "QA-API-010"
       ],
       "created": "2026-09-01T14:39:21Z",
-      "updated": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T15:03:24Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T15:01:42Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-01T15:03:24Z",
           "by": "cli"
         }
       ]
@@ -1207,7 +1242,7 @@
       "id": "T-0043",
       "kind": "bug",
       "title": "A second user's feedback overwrites the first on a shared candidate",
-      "status": "todo",
+      "status": "testing",
       "notes": "PUT .../candidates/327306/feedback as user 35 (EXACT) then user 36 (UNRELATED) both return 200 and the one app.scraped_candidates row ends UNRELATED. Feedback is not user-scoped. Clicks collapse the same way: app.score_corrections has no user_id.",
       "owner": "",
       "priority": "P0",
@@ -1215,11 +1250,21 @@
         "QA-SEARCH-006"
       ],
       "created": "2026-09-01T14:39:21Z",
-      "updated": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T15:01:42Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T15:01:20Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-01T15:01:42Z",
           "by": "cli"
         }
       ]
@@ -1228,7 +1273,7 @@
       "id": "T-0044",
       "kind": "bug",
       "title": "A user can read and rate another user's search request",
-      "status": "doing",
+      "status": "testing",
       "notes": "User B GET of user A's request returned 200 with 5 candidates, click 204, feedback 200 and persisted EXACT. Ownership is not checked on the request or its children.",
       "owner": "",
       "priority": "P0",
@@ -1236,7 +1281,7 @@
         "QA-SEARCH-009"
       ],
       "created": "2026-09-01T14:39:21Z",
-      "updated": "2026-09-01T14:53:21Z",
+      "updated": "2026-09-01T15:01:20Z",
       "moves": [
         {
           "to": "todo",
@@ -1247,6 +1292,11 @@
           "to": "doing",
           "at": "2026-09-01T14:53:21Z",
           "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-01T15:01:20Z",
+          "by": "cli"
         }
       ]
     },
@@ -1254,7 +1304,7 @@
       "id": "T-0045",
       "kind": "bug",
       "title": "A paused merchant still gets a provider run planned",
-      "status": "todo",
+      "status": "testing",
       "notes": "With RAFEEQY_FIXTURE enabled and category-eligible but merchant_paused=true, POST search still created one PLANNED provider run for it. A missing-category request also planned all 23 enabled stores.",
       "owner": "",
       "priority": "P0",
@@ -1262,11 +1312,21 @@
         "QA-SEARCH-003"
       ],
       "created": "2026-09-01T14:39:21Z",
-      "updated": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T15:08:48Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T15:06:28Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-01T15:08:48Z",
           "by": "cli"
         }
       ]
@@ -1296,7 +1356,7 @@
       "id": "T-0047",
       "kind": "bug",
       "title": "Scoped provider search charges for work it did not do",
-      "status": "todo",
+      "status": "done",
       "notes": "Selecting category-ineligible COTONIL_EG returned completed:true with zero candidates and zero provider runs, and still moved usage 2 to 3. Two concurrent repeats of one scoped NOON request produced one terminal event and one set of 20 rows but moved usage 3 to 5.",
       "owner": "",
       "priority": "P0",
@@ -1304,11 +1364,21 @@
         "QA-SEARCH-008"
       ],
       "created": "2026-09-01T14:39:21Z",
-      "updated": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T15:22:22Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T15:08:48Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T15:22:22Z",
           "by": "cli"
         }
       ]
@@ -1780,7 +1850,301 @@
           "by": "cli"
         }
       ]
+    },
+    {
+      "id": "T-0070",
+      "kind": "bug",
+      "title": "Concurrent callers on one search 500 on the access grant",
+      "status": "done",
+      "notes": "Found while proving T-0047. Three concurrent identical scoped searches: one caller got HTTP 500, duplicate key value violates unique constraint search_request_access_pkey. SearchRequestAccessService.grant does exists-then-insert, which is not atomic; two callers on the same requestId and userId both insert. Fix is an idempotent insert.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-SEARCH-008",
+        "QA-SEARCH-009"
+      ],
+      "created": "2026-09-01T15:17:45Z",
+      "updated": "2026-09-01T15:22:22Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T15:17:45Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T15:17:48Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T15:22:22Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0071",
+      "kind": "task",
+      "title": "QA-SEARCH-008 steps 2 and 3 test a feature that does not exist",
+      "status": "todo",
+      "notes": "The case asks for search-more with eligible/exhausted/explicitly-selected providers, a late deep-batch merge with dedup and winner recompute, and cancellation with stale-event rejection. The API has no more, deep, merge or cancel path; a store-scoped stream is an isolated request by design (V79), not a merge into the parent. Either build the expansion feature or rewrite steps 2 and 3 to the behaviour that ships, so the case can reach a verdict on its own terms.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-SEARCH-008"
+      ],
+      "created": "2026-09-01T15:22:21Z",
+      "updated": "2026-09-01T15:22:21Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T15:22:21Z",
+          "by": "qaid"
+        }
+      ]
+    },
+    {
+      "id": "T-0072",
+      "kind": "bug",
+      "title": "Best deal 400s when the auto-merge deletes the request id the client holds",
+      "status": "done",
+      "notes": "PROD 2026-09-01. A search for 'Apple Airpods Pro 3.' ran under transient request 130e62e3 and completed with 90 candidates at 15:25:34. One second later SearchQueryMergeService auto-merged query 20146 into canonical 3, moving the candidates onto request a694fb52 and deleting the transient row. The SSE stream had already handed the client 130e62e3, including in its terminal event, so every best-deal POST answered 400 in 5-10ms, from analyzeBestDeal's IllegalArgumentException 'Product search request not found'. Five such 400s in the last week, all this one id. Fix direction: the completion event should carry the surviving canonical id, or the merge should leave a redirect the best-deal route can follow.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-SEARCH-008"
+      ],
+      "created": "2026-09-01T15:32:35Z",
+      "updated": "2026-09-01T16:10:06Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T15:32:35Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T15:55:17Z",
+          "by": "cli"
+        },
+        {
+          "to": "todo",
+          "at": "2026-09-01T15:55:57Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T16:05:52Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T16:10:06Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0073",
+      "kind": "bug",
+      "title": "Prod enrichment model gpt-5-nano never answers inside the 3s budget",
+      "status": "done",
+      "notes": "Root cause measured on the VM against the prod OpenRouter key, using the exact request shape OpenRouterStructuredProvider sends. With reasoning disabled, which is what the app sends for every model whose ai_models row has reasoning_enabled false, openai/gpt-5-nano answers 400: \"Reasoning is mandatory for this endpoint and cannot be disabled.\" The provider learns that per boot and retries at low effort, and in that shape gpt-5-nano took 2.66, 4.30, 3.23 and 2.74 seconds - straddling ingestion.ai.enrichment-timeout-ms=3000, so enrichment kept timing out and falling back to openrouter/free. Fourteen days of search_queries confirm it: 13 rows recorded the fallback, 11 recorded no model at all, none recorded gpt-5-nano.\n\nSame shape, same key: openai/gpt-5.6-luna 1.49, 1.52, 1.92s and it accepts reasoning disabled, so no 400 and no retry. deepseek-v4-flash 1.35, 2.37, 4.17s. google/gemini-3.7-flash also 400s on mandatory reasoning.\n\nFix applied to prod through PUT /api/admin/ai-settings/ENRICHMENT (config change only, no deploy, no rebuild): ai_model_enrichment is now openrouter:openai/gpt-5.6-luna.\n\nVerified in the running prod app. A live search for \"logitech mx keys mini keyboard\" enriched to query 20147 with enrichment_model openrouter:openai/gpt-5.6-luna, enrichment_timed_out false, enrichment_failed false, category COMPUTING, product_type computer keyboard, audit row 590 SUCCESS in 2.55s. Zero enrichment-timeout or falling-back warnings in the service log since the change.\n\nBest deal was left on the operator's own choice of gpt-5-nano and proved working on the same search: audit row 591 SUCCESS in 11.06s, HTTP 200, picked candidate 9034 with five runner-ups. It fits only because best deal's budget is 12s - it is one second of headroom, worth watching.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [],
+      "created": "2026-09-01T15:32:35Z",
+      "updated": "2026-09-01T16:04:19Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T15:32:35Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T15:55:57Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T16:03:54Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0074",
+      "kind": "bug",
+      "title": "A free model reads as a model with no known price",
+      "status": "done",
+      "notes": "OpenRouter quotes a genuinely free model as pricing 0 and a variable-price router as -1. OpenRouterModelDirectory.perMillion returns null for both (value.signum() <= 0), so openrouter/free is stored with null prompt and completion prices and the catalogue cannot say it is free. QA-API-020 step 1 requires every enabled model to carry its real cost; a free model's real cost is zero, not unknown.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-API-020"
+      ],
+      "created": "2026-09-01T16:11:31Z",
+      "updated": "2026-09-01T16:20:08Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T16:11:31Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T16:11:40Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T16:20:08Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0075",
+      "kind": "bug",
+      "title": "One click on Keep performs a destructive query merge with no confirmation",
+      "status": "done",
+      "notes": "Both Keep buttons in SearchQueryMergePage call mergeMutation.mutate directly, so a stray click merges and deletes a query with no ConfirmDialog. Step 3 of the case requires the destructive merge to be deliberate.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-BACKOFFICE-028"
+      ],
+      "created": "2026-09-01T16:21:03Z",
+      "updated": "2026-09-01T16:35:08Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T16:21:03Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T16:21:06Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T16:35:08Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0076",
+      "kind": "bug",
+      "title": "Row-icon names stay English in the Arabic merchant editor",
+      "status": "done",
+      "notes": "ROW_ICONS in store-builder pages.ts carries English labels (Warranty, Delivery, Pickup, Returns, Price, In the box, Anything else) that the info-row control renders verbatim in both languages. The case reported the leak in PagesEditor, which is the backoffice component and is meant to stay English; the merchant portal renders StoreLayoutEditor instead.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-STOREHUB-010"
+      ],
+      "created": "2026-09-01T16:36:56Z",
+      "updated": "2026-09-01T16:47:06Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T16:36:56Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T16:36:56Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T16:47:06Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0077",
+      "kind": "bug",
+      "title": "A cart-disabled shop offers Buy on <shop> instead of nothing",
+      "status": "done",
+      "notes": "",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-STOREHUB-024"
+      ],
+      "created": "2026-09-01T16:52:08Z",
+      "updated": "2026-09-01T17:07:51Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T16:52:08Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T16:52:12Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T17:07:51Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0078",
+      "kind": "bug",
+      "title": "ARIIKA_EG has no productUrlTemplate, so its products have no buy path",
+      "status": "todo",
+      "notes": "ARIIKA_EG is LIVE with cartEnabled=false and productUrlTemplate empty, while\nevery other cart-disabled store carries one (COTONIL_EG, ENNAP_EG, AHW_EG,\nEMBRATOR_EG, MORESHOPPING_EG, RAHALA_EG all have https://.../products/{ref}).\nWith no product address the app can offer no purchase path on an Ariika\nproduct at all -- sending the shopper to webFallbackUrl (their homepage)\ninstead is explicitly what QA-STOREHUB-024 step 2 forbids, so the bar is\ncorrectly withheld and the fix is the missing datum, not the code.\nAriika is Shopify, so the pattern is almost certainly\nhttps://ariika.com/products/{ref}; confirm one live handle before writing it\ninto the store document.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-STOREHUB-024"
+      ],
+      "created": "2026-09-01T16:53:58Z",
+      "updated": "2026-09-01T16:53:58Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T16:53:58Z",
+          "by": "qaid"
+        }
+      ]
+    },
+    {
+      "id": "T-0079",
+      "kind": "bug",
+      "title": "LOGO_BAR hero draws the merchant's mark instead of nothing",
+      "status": "doing",
+      "notes": "",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-STOREHUB-033"
+      ],
+      "created": "2026-09-01T17:11:21Z",
+      "updated": "2026-09-01T17:11:44Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T17:11:21Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T17:11:44Z",
+          "by": "cli"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-01T15:00:45Z"
+  "updated": "2026-09-01T17:46:35Z"
 }
