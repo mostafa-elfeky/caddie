@@ -1045,7 +1045,7 @@
       "id": "T-0036",
       "kind": "task",
       "title": "Re-run the six round-2 cases whose fixes already landed",
-      "status": "todo",
+      "status": "doing",
       "notes": "T-0001..T-0028 fixed these; the round-2 verdicts predate the fixes.",
       "owner": "",
       "priority": "P1",
@@ -1058,11 +1058,16 @@
         "QA-WEB-016"
       ],
       "created": "2026-09-01T14:37:28Z",
-      "updated": "2026-09-01T14:37:28Z",
+      "updated": "2026-09-01T14:53:02Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:37:28Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T14:53:02Z",
           "by": "cli"
         }
       ]
@@ -1090,7 +1095,7 @@
       "id": "T-0038",
       "kind": "bug",
       "title": "Retire the dead stealth/ox-alpha model from the AI catalogue",
-      "status": "todo",
+      "status": "testing",
       "notes": "One config fault blocks six cases. stealth/ox-alpha is enabled in app.ai_models with null prompt+completion prices and OpenRouter now answers 404 for it, so query enrichment, the dupe scan, the comparison backfill and the best-deal selector all fail locally. Also blocks QA-API-015 step 3, QA-API-019 backfill, QA-SEARCH-009 selector, QA-SEARCH-010 live gates.",
       "owner": "",
       "priority": "P0",
@@ -1099,11 +1104,16 @@
         "QA-SEARCH-002"
       ],
       "created": "2026-09-01T14:39:21Z",
-      "updated": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T14:51:59Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-01T14:51:59Z",
           "by": "cli"
         }
       ]
@@ -1218,7 +1228,7 @@
       "id": "T-0044",
       "kind": "bug",
       "title": "A user can read and rate another user's search request",
-      "status": "todo",
+      "status": "doing",
       "notes": "User B GET of user A's request returned 200 with 5 candidates, click 204, feedback 200 and persisted EXACT. Ownership is not checked on the request or its children.",
       "owner": "",
       "priority": "P0",
@@ -1226,11 +1236,16 @@
         "QA-SEARCH-009"
       ],
       "created": "2026-09-01T14:39:21Z",
-      "updated": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T14:53:21Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T14:53:21Z",
           "by": "cli"
         }
       ]
@@ -1704,7 +1719,68 @@
           "by": "cli"
         }
       ]
+    },
+    {
+      "id": "T-0067",
+      "kind": "task",
+      "title": "Apple Developer enrolment CRNYYJY2CR — pending activation",
+      "status": "doing",
+      "notes": "US$99 order submitted 2026-09-01, Visa ...4926, enrolment CRNYYJY2CR. Payment step asked for NO CVV and showed NO 3-D Secure/OTP — and the card was FRESH, not stored on the Apple ID. For a new card on a USD international charge from an Egyptian issuer both are normally mandatory, so this raises the odds no authorization ever reached the bank; consistent with /account and /enroll/app still showing the pre-payment state. NEXT: ask the bank whether any Apple auth attempt was seen at all (approved, pending hold or DECLINED), and confirm the card is enabled for international online use. Do NOT re-click 'Continue to payment' (double-charge risk); a retry goes via Apple Developer Support quoting CRNYYJY2CR. Activation check: security find-identity -v -p codesigning — still 1 Apple Development identity, no distribution cert.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [],
+      "created": "2026-09-01T14:46:04Z",
+      "updated": "2026-09-01T14:47:35Z",
+      "moves": [
+        {
+          "to": "doing",
+          "at": "2026-09-01T14:46:04Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0068",
+      "kind": "bug",
+      "title": "The storefront bundle is over its own budget and the build fails",
+      "status": "todo",
+      "notes": "pnpm build in apps/storefront: vite builds fine, then check-bundle-size.mjs throws — index-esZrBEGE.js is 532.15 kB against a 500 kB per-chunk budget. The build exits 1, so a release cannot be cut from this branch until the entry chunk is split or the budget is deliberately raised.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-PLATFORM-001"
+      ],
+      "created": "2026-09-01T14:54:25Z",
+      "updated": "2026-09-01T14:54:25Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:54:25Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0069",
+      "kind": "bug",
+      "title": "The home page loads the 312 kB charts bundle with no chart on it",
+      "status": "todo",
+      "notes": "Four route chunks statically import PriceSparkline — HomeFeedExperience.tsx:47, PlanDetailPage.tsx:4, ProductDetailPage.tsx:47, RegistryPage.tsx:10 — so Rollup hoists the chart into a shared chunk the home page loads. Read off the built graph: that chunk opens with import{R,C,a,X,Y,T,b,A,L} from ./charts-vendor-XwQ0ZIYe.js (311.92 kB raw / 88.35 kB gzip). Every call site draws the chart behind a toggle or below the fold, so React.lazy at the call site is the fix. The PriceDelta half is already done: the pure trend helper moved to @/components/priceTrend so a card that needs only the number no longer drags recharts in.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-PLATFORM-001"
+      ],
+      "created": "2026-09-01T15:00:45Z",
+      "updated": "2026-09-01T15:00:45Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T15:00:45Z",
+          "by": "cli"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-01T14:40:17Z"
+  "updated": "2026-09-01T15:00:45Z"
 }
