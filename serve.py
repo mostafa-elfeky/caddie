@@ -228,12 +228,17 @@ class Handler(BaseHTTPRequestHandler):
     def _error(self, code, message):
         self._json({"error": message}, code)
 
-    def _page(self, path, active):
+    def _page(self, path, active, env=None):
         """A static page, with the one navigation bar dropped into its marker."""
         with open(path, "r", encoding="utf-8") as fh:
             body = fh.read()
         body = body.replace("<!--NAV-->", nav.bar(active, REPO_ROOT))
-        body = body.replace("</head>", "<style>%s</style></head>" % nav.CSS, 1)
+        head = "<style>%s</style>" % nav.CSS
+        if env:
+            # Which environment the address asked for, so the page does not have
+            # to parse its own URL and cannot disagree with the highlighted tab.
+            head += "<script>window.CONSOLE_ENV=%s;</script>" % json.dumps(env)
+        body = body.replace("</head>", head + "</head>", 1)
         return self._send(200, body, "text/html; charset=utf-8")
 
     def _file(self, path):
@@ -265,9 +270,13 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/":
                 return self._page(HOME_FILE, "home")
 
-            # /console is what the runner answered to before the merge.
-            if path in ("/scripts", "/scripts/", "/console", "/console/"):
-                return self._page(SCRIPTS_FILE, "scripts")
+            # /scripts and /console are what the runner answered to before the
+            # environments moved into the bar; both mean the local one.
+            if path in ("/scripts/production", "/scripts/production/"):
+                return self._page(SCRIPTS_FILE, "production", "Production")
+            if path in ("/scripts", "/scripts/", "/scripts/local", "/scripts/local/",
+                        "/console", "/console/"):
+                return self._page(SCRIPTS_FILE, "local", "Local")
 
             if path in ("/qa", "/qa/", "/tasks", "/tasks/"):
                 catalogue = build.read()

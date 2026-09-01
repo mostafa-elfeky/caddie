@@ -30,14 +30,17 @@ transient and gitignored. `.ops-runs/latest/output.log` is always the newest.
 | Address | What it answers |
 |---|---|
 | `/` | Home — which services answer their port, what ran recently, what QA and the board say, how many tokens the agent team has spent, and the rules that cost the most time when forgotten |
-| `/scripts` | The script runner: pick one, watch it stream, stop it, copy a report |
+| `/scripts/local` | The script runner in the local environment: services, Docker, the database, the phones, the checks |
+| `/scripts/production` | The same runner pointed at askrafeeky.com: deploys, the smoke test, prod logs, store builds |
 | `/qa` | The 168 QA cases, what each has ever been judged, and what this run says |
 | `/tasks` | To do · In progress · In testing · Done |
 
-QA and Tasks are two tabs of one page, so switching between them costs no
-reload; the address follows the tab, which is why both are linkable.
+Local and Production are one page with one environment showing; QA and Tasks
+are one page with one board showing. In both, the address follows the tab, which
+is why all four are linkable — and neither page carries a second strip of tabs
+of its own. `/scripts` and the pre-merge `/console` both mean the local one.
 
-All four carry the same bar across the top — brand mark, the four destinations,
+All five carry the same bar across the top — brand mark, the destinations,
 the repo path — written once in [`nav.py`](nav.py) and injected into the static
 pages and the generated board alike. It names its colours literally rather than
 through each page's tokens, because the pages call the same palette by
@@ -49,9 +52,10 @@ and verdict colours stayed distinct — those carry meaning.
 
 ## Scripts
 
-- Pick a group (Local · Mobile · Checks · Prod), click a script, watch its
-  output stream in live. Anything still running stays pinned at the top of the
-  sidebar even after you switch groups.
+- Pick the environment in the bar, open a section, click a script, watch its
+  output stream in live. Sections start collapsed and remember what you opened;
+  a section holding something that is still running says so on its head, and so
+  does the environment tab you are not looking at.
 - The dot next to a script is green when its declared port answers — so "is the
   backend up?" is visible without running anything, even if you started it in
   another terminal.
@@ -94,7 +98,8 @@ request, so a new entry shows up on the next refresh — no restart.
 {
   "id": "scraper-deploy",
   "name": "Deploy scraper to Docker",
-  "group": "Local",
+  "env": "Local",
+  "group": "Docker",
   "cmd": "docker cp services/product-scraper/app trynbuy-product-scraper:/ && docker restart trynbuy-product-scraper",
   "note": "Editing the 8081 uvicorn does nothing for search"
 }
@@ -104,7 +109,8 @@ request, so a new entry shows up on the next refresh — no restart.
 |---|---|
 | `cmd` | run through `bash -c` (required) |
 | `cwd` | relative to the repo root, default `.` |
-| `group` | sidebar section |
+| `env` | which tab it lives on — `Local` or `Production` |
+| `group` | the collapsible section inside that tab |
 | `note` | the grey subtitle; falls back to the command |
 | `port` | show a green dot when this localhost port answers |
 | `service` | long-running — expects to be stopped, not to exit |
@@ -227,7 +233,7 @@ agents happily start the same change. A card costs one command.
 ```bash
 tools/console/console                                # serve
 tools/console/console state                          # ports, QA, open cards — one call
-tools/console/console scripts [group]                # the registry, as a list
+tools/console/console scripts [where]                # the registry; filter by env or section
 tools/console/console run <script>                   # start one through the running console
 tools/console/console build                          # recompile qa/cases.json + cases.csv
 tools/console/console verify                         # completeness + traceability; exits 1

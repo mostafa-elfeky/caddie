@@ -35,25 +35,29 @@
   .cnav { grid-column: 1 / -1; }
   aside { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
 
-  .seg {
-    height: 44px; display: flex; gap: 2px; padding: 0 14px;
-    border-bottom: 1px solid var(--line); background: var(--panel); flex: none;
-    min-width: 0; overflow-x: auto; scrollbar-width: none;
-  }
-  .seg::-webkit-scrollbar { display: none; }
-
-  .seg button {
-    border: 0; border-bottom: 2px solid transparent; background: transparent;
-    color: var(--muted); font: 12.5px/1 inherit; padding: 0 12px; cursor: pointer;
-    margin-bottom: -1px;
-  }
-  .seg button:hover { color: var(--text); }
-  .seg button.on { color: var(--text); border-bottom-color: var(--accent); }
 
   .list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 8px 16px; }
-  .list h2 {
-    margin: 10px 8px 4px; font-size: 10.5px; text-transform: uppercase;
-    letter-spacing: .1em; color: var(--faint); font-weight: 600;
+  /* A section head is a toggle, not a label: six closed sections read as a menu,
+     where thirty open scripts read as a wall. */
+  .list .sec {
+    display: flex; align-items: center; gap: 7px; width: 100%; text-align: start;
+    margin: 8px 0 2px; padding: 5px 8px; border: 0; background: transparent;
+    border-radius: 6px; cursor: pointer; color: var(--faint);
+    font: 600 10.5px/1 inherit; text-transform: uppercase; letter-spacing: .1em;
+  }
+  .list .sec:first-child { margin-top: 0; }
+  .list .sec:hover { background: var(--panel-2); color: var(--muted); }
+  .list .sec .chev {
+    width: 0; height: 0; flex: none; transition: transform .12s ease;
+    border-left: 4px solid currentColor;
+    border-top: 3.5px solid transparent; border-bottom: 3.5px solid transparent;
+  }
+  .list .sec.open .chev { transform: rotate(90deg); }
+  .list .sec .count { margin-inline-start: auto; letter-spacing: 0; opacity: .7; }
+  /* Closed sections still say that something inside them is running. */
+  .list .sec i {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+    flex: none; animation: pulse 1.1s ease-in-out infinite;
   }
 
   .script {
@@ -190,7 +194,6 @@
 </aside>
 
 <main>
-  <nav class="seg" id="seg"></nav>
   <header>
     <div class="heading">
       <div class="title" id="h-title">Pick a script</div>
@@ -229,11 +232,20 @@
 <script>
 const $ = (id) => document.getElementById(id);
 let state = { scripts: [], runs: [] };
-let group = null;      // active sidebar group
+let env = window.CONSOLE_ENV || 'Local';   // the tab in the bar that is lit
 let selected = null;   // script id
 let pages = [];        // standalone pages under tools/console/pages
 let viewing = null;    // run id being streamed
 let source = null;     // EventSource
+
+// Which sidebar sections are open, keyed "<env>/<section>". Absent means closed:
+// everything starts collapsed, and what you open is remembered across reloads.
+let opened = {};
+try { opened = JSON.parse(localStorage.getItem('console.sections') || '{}'); } catch (e) {}
+function setOpen(key, on) {
+  opened[key] = on;
+  try { localStorage.setItem('console.sections', JSON.stringify(opened)); } catch (e) {}
+}
 
 const scriptById = (id) => state.scripts.find(t => t.id === id);
 const isLive = (t) => t.run && t.run.status === 'running';
@@ -245,15 +257,15 @@ async function refresh() {
   // Pages change only when an agent writes one, so a failed fetch keeps the
   // list we already drew rather than emptying the rail.
   try { pages = (await (await fetch('/api/scripts/pages')).json()).pages; } catch (e) {}
-  const groups = [...new Set(state.scripts.map(t => t.group))];
-  if (!groups.includes(group)) group = groups[0];
+  const envs = [...new Set(state.scripts.map(t => t.env))];
+  if (!envs.includes(env)) env = envs[0];
   adoptHash();
-  renderSeg(groups);
+  markLive(envs);
   renderList();
   renderHeader();
 }
 
-// The home page links here as /scripts#script=<id>. Honour it once, on the first load
+// A link may arrive as /scripts/<env>#script=<id>. Honour it once, on the first load
 // that has the script list — after that the hash is history, not a standing instruction.
 let hashTaken = false;
 function adoptHash() {
@@ -263,24 +275,30 @@ function adoptHash() {
   const script = scriptById(decodeURIComponent(wanted));
   if (!script) return;               // list may not have arrived yet; try again next poll
   hashTaken = true;
-  group = script.group;
+  setOpen(script.env + '/' + script.group, true);  // or the link lands on nothing
+  // The home page links straight to a script, which may live in the other
+  // environment; follow it rather than showing the wrong list.
+  if (script.env !== env) {
+    env = script.env;
+    history.replaceState(null, '', '/scripts/' + env.toLowerCase() + location.hash);
+    document.querySelectorAll('.cnav a[data-nav="local"], .cnav a[data-nav="production"]')
+      .forEach(a => a.classList.toggle('on', a.dataset.nav === env.toLowerCase()));
+  }
   select(script.id);
 }
 
 // ---------- sidebar ----------
 
-function renderSeg(groups) {
-  const host = $('seg');
-  const sig = groups.join('|') + '::' + group;
-  if (host.dataset.sig === sig) return;
-  host.dataset.sig = sig;
-  host.innerHTML = '';
-  for (const name of groups) {
-    const b = document.createElement('button');
-    b.textContent = name;
-    if (name === group) b.className = 'on';
-    b.onclick = () => { group = name; renderSeg(groups); renderList(); };
-    host.appendChild(b);
+// The bar is the environment switcher now, so what it cannot know on its own —
+// that something is still running in there — is hung on it from here.
+function markLive(envs) {
+  for (const name of envs) {
+    const tab = document.querySelector('.cnav a[data-nav="' + name.toLowerCase() + '"]');
+    if (!tab) continue;
+    const live = state.scripts.some(t => t.env === name && isLive(t));
+    const dot = tab.querySelector('i');
+    if (live && !dot) tab.appendChild(document.createElement('i'));
+    if (!live && dot) dot.remove();
   }
 }
 
@@ -288,31 +306,29 @@ function renderSeg(groups) {
 // lands mid-render and reset the sidebar's scroll position.
 let listSig = null;
 function renderList(force) {
-  const shown = state.scripts.filter(t => t.group === group);
-  const running = state.scripts.filter(t => isLive(t) && t.group !== group);
-  const sig = JSON.stringify([group, selected, [...running, ...shown].map(t =>
-    [t.id, t.name, t.port_open, t.run && t.run.status])]);
+  const shown = state.scripts.filter(t => t.env === env);
+  const sig = JSON.stringify([env, selected, opened, shown.map(t =>
+    [t.id, t.name, t.group, t.port_open, t.run && t.run.status])]);
   if (!force && sig === listSig) return;
   listSig = sig;
 
   const host = $('list');
   host.innerHTML = '';
-  // Anything running stays visible even when you switch groups.
-  if (running.length) {
-    host.appendChild(section('Running', running));
+  // Sections in registry order, so the file is the thing you edit to reorder
+  // the sidebar. Nothing is pinned above them: a script that is running says so
+  // with its own dot, and the tab above says which environment it is in.
+  for (const name of [...new Set(shown.map(t => t.group))]) {
+    host.appendChild(section(name, shown.filter(t => t.group === name)));
   }
-  host.appendChild(section(running.length ? group : null, shown));
   host.appendChild(pageSection());
 }
 
-// Pages sit under every group: they belong to the repo, not to one column of
-// scripts, and opening one should never depend on which tab is showing.
+// Pages sit under every environment: they belong to the repo, not to one column
+// of scripts, and opening one should never depend on which tab is showing.
 function pageSection() {
   const frag = document.createDocumentFragment();
   if (!pages.length) return frag;
-  const h = document.createElement('h2');
-  h.textContent = 'Pages';
-  frag.appendChild(h);
+  const rows = head(frag, 'pages', 'Pages', pages.length, false);
   for (const page of pages) {
     const a = document.createElement('a');
     a.className = 'page';
@@ -324,18 +340,36 @@ function pageSection() {
     file.className = 'file';
     file.textContent = page.file;
     a.appendChild(file);
-    frag.appendChild(a);
+    rows.appendChild(a);
   }
   return frag;
 }
 
+// Puts a section's head and the box its rows go in into `frag`, and hands back
+// the box. Closed sections keep their rows in the DOM, hidden, so opening one
+// is a class flip rather than a rebuild.
+function head(frag, key, label, count, live) {
+  const h = document.createElement('button');
+  h.className = 'sec' + (opened[key] ? ' open' : '');
+  h.appendChild(document.createElement('span')).className = 'chev';
+  h.appendChild(document.createElement('span')).textContent = label;
+  if (live) h.appendChild(document.createElement('i'));
+  const n = h.appendChild(document.createElement('span'));
+  n.className = 'count';
+  n.textContent = count;
+  h.onclick = () => { setOpen(key, !opened[key]); renderList(true); };
+  frag.appendChild(h);
+
+  const rows = document.createElement('div');
+  rows.hidden = !opened[key];
+  frag.appendChild(rows);
+  return rows;
+}
+
 function section(title, scripts) {
   const frag = document.createDocumentFragment();
-  if (title) {
-    const h = document.createElement('h2');
-    h.textContent = title;
-    frag.appendChild(h);
-  }
+  const rows = head(frag, env + '/' + title, title,
+                    scripts.length, scripts.some(isLive));
   for (const script of scripts) {
     const live = isLive(script);
     const row = document.createElement('div');
@@ -351,7 +385,7 @@ function section(title, scripts) {
     go.textContent = live ? 'stop' : 'run';
     go.onclick = (e) => { e.stopPropagation(); live ? stopRun(script.run.id) : runScript(script.id); };
     row.appendChild(go);
-    frag.appendChild(row);
+    rows.appendChild(row);
   }
   return frag;
 }

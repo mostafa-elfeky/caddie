@@ -1,12 +1,13 @@
 {
   "//": "Script registry for the console's Scripts tab. Edited live — no restart needed.",
   "//cmd": "Runs through `bash -c` from `cwd` (relative to repo root), inheriting the PATH of the terminal that started serve.py.",
-  "//fields": "id, name, cmd, cwd, group, note, port (show up/down dot), service (true = long-running, expects Stop), confirm (true = ask before running), options (choices that set env vars, rendered as a picker next to Run)",
+  "//fields": "id, name, cmd, cwd, env (the tab: Local or Production), group (the section inside that tab), note, port (show up/down dot), service (true = long-running, expects Stop), confirm (true = ask before running), options (choices that set env vars, rendered as a picker next to Run)",
   "scripts": [
     {
       "id": "storefront",
       "name": "Storefront dev",
-      "group": "Local",
+      "env": "Local",
+      "group": "Services",
       "cmd": "pnpm --dir apps/storefront dev",
       "port": 5173,
       "service": true,
@@ -15,7 +16,8 @@
     {
       "id": "backoffice",
       "name": "Backoffice dev",
-      "group": "Local",
+      "env": "Local",
+      "group": "Services",
       "cmd": "pnpm --dir apps/backoffice dev",
       "port": 5174,
       "service": true,
@@ -24,7 +26,8 @@
     {
       "id": "backend",
       "name": "Java API (bootRun)",
-      "group": "Local",
+      "env": "Local",
+      "group": "Services",
       "cmd": "./gradlew bootRun",
       "port": 8080,
       "service": true,
@@ -57,26 +60,30 @@
     {
       "id": "docker-up",
       "name": "Docker up",
-      "group": "Local",
+      "env": "Local",
+      "group": "Docker",
       "cmd": "docker compose up -d",
       "note": "postgres 5432, scraper 8011, relevance 8010"
     },
     {
       "id": "docker-ps",
       "name": "Docker status",
-      "group": "Local",
+      "env": "Local",
+      "group": "Docker",
       "cmd": "docker compose ps && echo && docker ps --format 'table {{.Names}}\\t{{.Status}}\\t{{.Ports}}'"
     },
     {
       "id": "docker-down",
       "name": "Docker down",
-      "group": "Local",
+      "env": "Local",
+      "group": "Docker",
       "cmd": "docker compose down"
     },
     {
       "id": "scraper-deploy",
       "name": "Deploy scraper to Docker",
-      "group": "Local",
+      "env": "Local",
+      "group": "Docker",
       "cmd": "for c in $TARGETS; do echo \"==> $c\"; docker cp services/product_search/app \"$c\":/app/ && docker restart \"$c\" || exit 1; done; echo; for i in $(seq 1 30); do sleep 2; ok=1; for p in $HEALTH_PORTS; do curl -sf \"localhost:$p/health\" >/dev/null 2>&1 || ok=0; done; [ $ok = 1 ] && { echo \"healthy on: $HEALTH_PORTS\"; exit 0; }; done; echo \"!! still not healthy after 60s\"; exit 1",
       "note": "Python edits only reach search through THIS — the 8081 uvicorn is not what Java calls",
       "options": [
@@ -108,7 +115,8 @@
     {
       "id": "db-info",
       "name": "Database status",
-      "group": "Local",
+      "env": "Local",
+      "group": "Database",
       "cmd": "docker exec basetah-postgres psql -U trynbuy -d rafeeqy -c \"select current_database() as db, pg_size_pretty(pg_database_size(current_database())) as size\" -c \"select schemaname||'.'||relname as \\\"table\\\", n_live_tup as rows from pg_stat_user_tables where n_live_tup > 0 order by n_live_tup desc limit 25\"",
       "port": 5432,
       "note": "For a shell: docker exec -it basetah-postgres psql -U trynbuy -d rafeeqy"
@@ -116,13 +124,15 @@
     {
       "id": "db-dump",
       "name": "Back up the database",
-      "group": "Local",
+      "env": "Local",
+      "group": "Database",
       "cmd": "mkdir -p .backups && f=\".backups/rafeeqy-$(date +%Y%m%d-%H%M%S).sql.gz\" && docker exec basetah-postgres pg_dump -U trynbuy -d rafeeqy | gzip > \"$f\" && gzip -t \"$f\" && ls -lh \"$f\"",
       "note": "Gzipped pg_dump into .backups/ (gitignored)"
     },
     {
       "id": "ios-sim",
       "name": "iOS simulator",
+      "env": "Local",
       "group": "Mobile",
       "cmd": "xcrun simctl boot \"iPhone 13 QA\" 2>/dev/null; open -a Simulator; flutter run -d \"iPhone 13 QA\"",
       "cwd": "apps/mobile",
@@ -132,6 +142,7 @@
     {
       "id": "android-sim",
       "name": "Android simulator",
+      "env": "Local",
       "group": "Mobile",
       "cmd": "adb devices | grep -q '^emulator' || flutter emulators --launch trynbuy_qa_api35; adb wait-for-device; flutter run -d \"$(adb devices | awk '/^emulator/{print $1; exit}')\" --dart-define=API_BASE_URL=http://10.0.2.2:8080",
       "cwd": "apps/mobile",
@@ -141,6 +152,7 @@
     {
       "id": "deploy-iphone",
       "name": "Deploy to iPhone",
+      "env": "Local",
       "group": "Mobile",
       "cmd": "./run-iphone.sh",
       "cwd": "apps/mobile",
@@ -174,6 +186,7 @@
     {
       "id": "android-apk",
       "name": "Generate Android APK",
+      "env": "Local",
       "group": "Mobile",
       "cmd": "./build-android-release.sh --apk",
       "cwd": "apps/mobile",
@@ -182,31 +195,36 @@
     {
       "id": "mobile-tests",
       "name": "Run mobile test cases",
-      "group": "Mobile",
+      "env": "Local",
+      "group": "Checks",
       "cmd": "flutter test",
       "cwd": "apps/mobile"
     },
     {
       "id": "build-apps",
       "name": "Build web apps",
+      "env": "Local",
       "group": "Checks",
       "cmd": "pnpm --reporter=append-only build:apps"
     },
     {
       "id": "lint-apps",
       "name": "Lint web apps",
+      "env": "Local",
       "group": "Checks",
       "cmd": "pnpm --reporter=append-only lint:apps"
     },
     {
       "id": "gradle-test",
       "name": "Java tests",
+      "env": "Local",
       "group": "Checks",
       "cmd": "./gradlew test"
     },
     {
       "id": "store-hub-sweep",
       "name": "Store Hub bilingual sweep",
+      "env": "Local",
       "group": "Checks",
       "cmd": "bash tools/console/scripts/store-hub-sweep.sh",
       "note": "Checks theme and first catalogue product for all nine registered stores in Arabic and English"
@@ -214,12 +232,14 @@
     {
       "id": "git-status",
       "name": "Git status",
+      "env": "Local",
       "group": "Checks",
       "cmd": "git status --short --branch && echo && git log --oneline -5"
     },
     {
       "id": "agent-usage",
       "name": "Agent token usage",
+      "env": "Local",
       "group": "Checks",
       "cmd": "python3 tools/agents/usage.py --days 14",
       "note": "Where the week went for Claude and Codex — per day, per vendor, worst sessions"
@@ -227,7 +247,8 @@
     {
       "id": "deploy-all",
       "name": "Deploy everything",
-      "group": "Prod",
+      "env": "Production",
+      "group": "Deploy",
       "cmd": "./deploy/deploy.sh",
       "confirm": true,
       "note": "Releases the current working tree to askrafeeky.com"
@@ -235,28 +256,32 @@
     {
       "id": "deploy-service",
       "name": "Deploy backend only",
-      "group": "Prod",
+      "env": "Production",
+      "group": "Deploy",
       "cmd": "./deploy/deploy.sh --services rafeeqy-service",
       "confirm": true
     },
     {
       "id": "deploy-storefront",
       "name": "Deploy storefront only",
-      "group": "Prod",
+      "env": "Production",
+      "group": "Deploy",
       "cmd": "./deploy/deploy.sh --services storefront",
       "confirm": true
     },
     {
       "id": "prod-smoke",
       "name": "Smoke-test production",
-      "group": "Prod",
+      "env": "Production",
+      "group": "Verify",
       "cmd": "./deploy/smoke.sh",
       "note": "Read-only: page, API, a DB-backed search, a feed, and the VM's containers"
     },
     {
       "id": "prod-logs",
       "name": "Fetch prod logs",
-      "group": "Prod",
+      "env": "Production",
+      "group": "Verify",
       "cmd": "./fetch-logs.sh",
       "cwd": "infra/monitoring",
       "note": "Needs infra/monitoring/.env"
@@ -264,7 +289,8 @@
     {
       "id": "ios-release",
       "name": "iOS App Store .ipa",
-      "group": "Prod",
+      "env": "Production",
+      "group": "App releases",
       "cmd": "./build-ios-release.sh",
       "cwd": "apps/mobile",
       "confirm": true,
@@ -273,7 +299,8 @@
     {
       "id": "android-aab",
       "name": "Android .aab (Play)",
-      "group": "Prod",
+      "env": "Production",
+      "group": "App releases",
       "cmd": "./build-android-release.sh",
       "cwd": "apps/mobile",
       "confirm": true
@@ -281,7 +308,8 @@
     {
       "id": "ios-device-test",
       "name": "iPhone test build (7-day)",
-      "group": "Prod",
+      "env": "Production",
+      "group": "App releases",
       "cmd": "./build-ios-device-test.sh",
       "cwd": "apps/mobile",
       "note": "Release config against prod, free team, stops launching after 7 days"
@@ -289,14 +317,16 @@
     {
       "id": "openrouter-key-to-vm",
       "name": "Copy OpenRouter key → VM",
-      "group": "Prod",
+      "env": "Production",
+      "group": "Configuration",
       "cmd": "bash tools/console/scripts/copy-openrouter-key.sh",
       "note": "Takes the key from the console's own env; never prints it"
     },
     {
       "id": "prod-free-models",
       "name": "Prod → free AI models",
-      "group": "Prod",
+      "env": "Production",
+      "group": "Configuration",
       "cmd": "bash tools/console/scripts/prod-free-models.sh",
       "note": "Points every ai_model_* at openrouter/free; restarts the service"
     }

@@ -113,14 +113,17 @@ def format_state(state, group=None):
             for t in sorted(ports, key=lambda t: t["port"])))
         out.append("")
 
+    # Registry order, keyed by the tab the script lives on and the section in it.
     groups = {}
     for script in state["scripts"]:
-        groups.setdefault(script["group"], []).append(script)
+        key = (script.get("env", "Local"), script["group"])
+        groups.setdefault(key, []).append(script)
     out.append("SCRIPTS")
-    for name, scripts in groups.items():
-        if group and name.lower() != group.lower():
+    for (env, section), scripts in groups.items():
+        # The filter takes either half: "Production" or "Checks" both narrow.
+        if group and group.lower() not in (env.lower(), section.lower()):
             continue
-        out.append("  %s:" % name)
+        out.append("  %s / %s:" % (env, section))
         for script in scripts:
             flags = []
             if script["service"]:
@@ -233,8 +236,11 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "group": {"type": "string",
-                          "description": "Only list scripts in this group "
-                                         "(Local, Mobile, Checks, Prod)."},
+                          "description": "Only list scripts in this environment "
+                                         "(Local, Production) or section "
+                                         "(Services, Docker, Database, Mobile, "
+                                         "Checks, Deploy, Verify, Configuration, "
+                                         "App releases)."},
             },
         },
         "fn": tool_state,

@@ -30,6 +30,13 @@ CSS = """
 .cnav .tabs a:hover{background:#1b1f28;color:#e6e8ee;text-decoration:none}
 .cnav .tabs a.on{background:#8b5cf6;color:#fff;font-weight:600;
   box-shadow:0 1px 8px -2px rgba(139,92,246,.7)}
+/* A live dot the scripts page hangs on the environment you are not looking at,
+   so a dev server left running in the other one still says so. */
+.cnav .tabs a i{display:inline-block;width:6px;height:6px;border-radius:50%;
+  background:#a78bfa;margin-inline-start:7px;vertical-align:1px;
+  animation:cnav-pulse 1.1s ease-in-out infinite}
+.cnav .tabs a.on i{background:#fff}
+@keyframes cnav-pulse{0%,100%{opacity:1}50%{opacity:.25}}
 .cnav .tick{font:11.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:#6b7387}
 .cnav .repo{margin-left:auto;font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;
   color:#6b7387;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -41,11 +48,18 @@ CSS = """
 }
 """
 
-# href, label, and the id the page knows the destination by. QA and Tasks are
-# two tabs of one page, so the board also flips `on` between them client-side.
+# href, label, and the id the page knows the destination by.
+#
+# Two of these are one page each showing one half of itself: Local and
+# Production are the script runner in one environment or the other, QA cases and
+# Tasks are the two boards. Both pages used to carry their own strip of tabs
+# under this bar, which meant two rows of tabs saying the same thing at two
+# sizes. The strip is gone; this bar is the only switch. The board flips its two
+# client-side, the runner reloads (it is a static page and a single fetch).
 ITEMS = [
     ("/", "Home", "home"),
-    ("/scripts", "Scripts", "scripts"),
+    ("/scripts/local", "Local", "local"),
+    ("/scripts/production", "Production", "production"),
     ("/qa", "QA cases", "qa"),
     ("/tasks", "Tasks", "tasks"),
 ]

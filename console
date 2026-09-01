@@ -4,7 +4,7 @@
 #   tools/console/console                     # the console on http://localhost:7777
 #   tools/console/console serve --no-open     # ... without opening a browser
 #   tools/console/console state               # what is up, what QA says, what is open
-#   tools/console/console scripts [group]     # the script registry, as a list
+#   tools/console/console scripts [where]     # the registry; filter by env or section
 #   tools/console/console run <script>        # start one through the running console
 #   tools/console/console build               # recompile qa/cases.json + cases.csv
 #   tools/console/console verify              # completeness + traceability, exit 1 on a problem
@@ -46,10 +46,11 @@ import sys; sys.path.insert(0, '$HERE')
 import runner
 want = '${2:-}'.lower()
 for s in runner.load_scripts():
-    if want and want not in s.get('group', '').lower():
+    where = f\"{s.get('env','Local')}/{s.get('group','')}\"
+    if want and want not in where.lower():
         continue
     port = f\":{s['port']}\" if s.get('port') else ''
-    print(f\"{s['id']:<22} {s.get('group',''):<8} {port:<7} {s.get('name','')}\")" ;;
+    print(f\"{s['id']:<22} {where:<24} {port:<7} {s.get('name','')}\")" ;;
 
   run)
     [ $# -ge 2 ] || { echo "usage: console run <script-id>" >&2; exit 2; }
@@ -186,7 +187,7 @@ print(f'  QA_RUN={run_id} tools/console/console record <case> <environment> <PAS
     exec "$PY" "$HERE/task.py" "${@:2}" ;;
 
   *)
-    echo "usage: console serve | state | scripts [group] | run <script> | build | verify |" >&2
+    echo "usage: console serve | state | scripts [where] | run <script> | build | verify |" >&2
     echo "       cases [surface] | record <case> <env> <status> [note] | report [run] |" >&2
     echo "       history [case] | next [run] | tasks [column] | task add|move|shot|rm ..." >&2
     exit 2 ;;

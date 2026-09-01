@@ -458,6 +458,8 @@ def state():
         entry = {
             "id": script["id"],
             "name": script.get("name", script["id"]),
+            # env is the tab (Local or Production); group is the section in it.
+            "env": script.get("env", "Local"),
             "group": script.get("group", "Other"),
             "cmd": script["cmd"],
             "cwd": script.get("cwd", "."),
