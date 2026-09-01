@@ -51,7 +51,7 @@ body{margin:0;background:var(--ground);color:var(--ink);
 /* Wide on purpose: the content here is step tables and evidence notes, which
    are read across, not down. Prose keeps its own ch-based caps so the lede and
    objectives never stretch past a comfortable measure. */
-.wrap{max-width:1520px;margin:0 auto;padding:0 30px 96px}
+.wrap{max-width:var(--console-page);margin:0 auto;padding:0 30px 96px}
 
 header.top{border-bottom:1px solid var(--line);background:var(--surface)}
 .top .wrap{padding-top:34px;padding-bottom:26px}

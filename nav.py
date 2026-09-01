@@ -11,10 +11,19 @@ and the bar has to be the one thing that cannot drift between them.
 """
 
 CSS = """
-.cnav{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:20px;
-  height:58px;padding:0 20px;background:#15181f;border-bottom:1px solid #2c3242;
+/* One measure for the pages that are a column of panels — home and the board.
+   They are the same tool seen from three angles; they should not be three
+   widths. (The runner is edge-to-edge: a sidebar and an output pane.) */
+:root{--console-page:1720px}
+/* The bar itself is full-bleed — its colour reaches both edges of the window —
+   but what is written on it sits on the same measure as the page below, so the
+   brand starts where the first panel starts. */
+.cnav{position:sticky;top:0;z-index:60;height:58px;
+  background:#15181f;border-bottom:1px solid #2c3242;
   box-shadow:0 1px 0 rgba(0,0,0,.35),0 6px 20px -18px rgba(0,0,0,.9);
   font:14px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#e6e8ee}
+.cnav .cnav-in{box-sizing:border-box;display:flex;align-items:center;gap:20px;
+  height:100%;width:100%;max-width:var(--console-page);margin:0 auto;padding:0 30px}
 .cnav .brand{display:flex;align-items:center;gap:9px;font-size:16px;font-weight:650;
   letter-spacing:-.1px;color:#e6e8ee;text-decoration:none;white-space:nowrap}
 .cnav .brand:hover{color:#fff;text-decoration:none}
@@ -41,7 +50,7 @@ CSS = """
 .cnav .repo{margin-left:auto;font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;
   color:#6b7387;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:720px){
-  .cnav{gap:12px;padding:0 12px}
+  .cnav .cnav-in{gap:12px;padding:0 12px}
   .cnav .brand span{display:none}
   .cnav .tabs a{padding:8px 11px;font-size:13px}
   .cnav .repo{display:none}
@@ -50,18 +59,21 @@ CSS = """
 
 # href, label, and the id the page knows the destination by.
 #
-# Two of these are one page each showing one half of itself: Local and
-# Production are the script runner in one environment or the other, QA cases and
-# Tasks are the two boards. Both pages used to carry their own strip of tabs
+# What you read comes first — home, then the two boards — and the two
+# environments you act in sit at the end, where the runner is.
+#
+# Two of these are one page each showing one half of itself: QA cases and Tasks
+# are the two boards, Local and Production are the script runner in one
+# environment or the other. Both pages used to carry their own strip of tabs
 # under this bar, which meant two rows of tabs saying the same thing at two
 # sizes. The strip is gone; this bar is the only switch. The board flips its two
 # client-side, the runner reloads (it is a static page and a single fetch).
 ITEMS = [
     ("/", "Home", "home"),
-    ("/scripts/local", "Local", "local"),
-    ("/scripts/production", "Production", "production"),
     ("/qa", "QA cases", "qa"),
     ("/tasks", "Tasks", "tasks"),
+    ("/scripts/local", "Local", "local"),
+    ("/scripts/production", "Production", "production"),
 ]
 
 
@@ -73,10 +85,10 @@ def bar(active: str, repo: str = "") -> str:
         for href, label, key in ITEMS
     )
     return (
-        '<header class="cnav">'
+        '<header class="cnav"><div class="cnav-in">'
         '<a class="brand" href="/"><i></i><span>Rafeeqy console</span></a>'
         '<div class="tabs">%s</div>'
         '<span class="tick" id="tick"></span>'
         '<span class="repo" id="repo">%s</span>'
-        "</header>" % (links, repo)
+        "</div></header>" % (links, repo)
     )

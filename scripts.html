@@ -29,6 +29,12 @@
     height: 100vh; overflow: hidden;
   }
 
+  /* This page is a sidebar and an output pane, edge to edge, so the bar over it
+     drops the shared measure the panelled pages hold to. Two selectors deep on
+     purpose: nav.py's stylesheet is injected after this one, and an even match
+     would lose to it. */
+  body > .cnav > .cnav-in { max-width: none; }
+
   /* ---------- sidebar ---------- */
   /* min-height:0 on every flex/grid child that owns a scrollbar: the default
      min-height:auto lets it grow to its content instead of scrolling. */
@@ -92,15 +98,17 @@
 
   /* ---------- main ---------- */
   main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-  header {
+  /* `main >`, not a bare `header`: the shared bar is a <header> too, and a bare
+     rule reaches up and repads it. */
+  main > header {
     padding: 13px 20px; border-bottom: 1px solid var(--line);
     display: flex; align-items: center; gap: 10px;
   }
-  header .heading { flex: 1; min-width: 0; }
-  header .title { font-size: 15px; font-weight: 600; }
-  header .title, header .cmd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  header .cmd { font-family: var(--mono); font-size: 11.5px; color: var(--faint); }
-  header .action, header .badge { flex: none; }
+  main > header .heading { flex: 1; min-width: 0; }
+  main > header .title { font-size: 15px; font-weight: 600; }
+  main > header .title, main > header .cmd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  main > header .cmd { font-family: var(--mono); font-size: 11.5px; color: var(--faint); }
+  main > header .action, main > header .badge { flex: none; }
 
   .badge {
     font: 11px/1 var(--mono); padding: 5px 9px; border-radius: 999px;
