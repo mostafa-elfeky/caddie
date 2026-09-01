@@ -910,7 +910,79 @@
           "by": "cli"
         }
       ]
+    },
+    {
+      "id": "T-0031",
+      "kind": "task",
+      "title": "One header and one palette across the console",
+      "status": "done",
+      "notes": "58px shared bar with a brand mark and filled active tab; the QA/Tasks board dropped its light-or-dark green palette for the console's single dark one. Commit 5e1d2634.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-01T13:46:44Z",
+      "updated": "2026-09-01T13:46:47Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T13:46:44Z",
+          "by": "qaid"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T13:46:47Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0032",
+      "kind": "task",
+      "title": "Environments in the top bar; collapsible sidebar sections",
+      "status": "done",
+      "notes": "Scripts declare env (Local/Production) + section; Local and Production replaced the Scripts tab in the shared bar and the in-page strip is gone; sidebar sections collapse and remember, with a live dot on closed sections and on the other environment. Commit 6a148fde.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-01T13:46:44Z",
+      "updated": "2026-09-01T13:46:47Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T13:46:44Z",
+          "by": "qaid"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T13:46:47Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0033",
+      "kind": "task",
+      "title": "Home becomes a dashboard: local, prod and working-copy status",
+      "status": "done",
+      "notes": "New health.py runs smoke.sh's four read-only prod GETs (cached 120s, re-check forces); /api/health/prod and /api/health/repo; port check now tries ::1 as well as 127.0.0.1. Commit b045cc31.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-01T13:57:36Z",
+      "updated": "2026-09-01T13:57:39Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T13:57:36Z",
+          "by": "qaid"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T13:57:39Z",
+          "by": "cli"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-01T13:26:43Z"
+  "updated": "2026-09-01T13:57:39Z"
 }
