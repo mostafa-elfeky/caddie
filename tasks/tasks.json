@@ -1011,7 +1011,700 @@
           "by": "cli"
         }
       ]
+    },
+    {
+      "id": "T-0035",
+      "kind": "task",
+      "title": "Finalize round-2: triage every FAIL into a card",
+      "status": "done",
+      "notes": "84 of 168 cases executed; 40 FAIL + 7 BLOCKED. Six of those cases already have done cards (stale verdicts). The other 38 have no card at all — read each note, extract the concrete defect, open a card.",
+      "owner": "qaid",
+      "priority": "P0",
+      "cases": [],
+      "created": "2026-09-01T14:37:28Z",
+      "updated": "2026-09-01T14:40:17Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:37:28Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T14:37:36Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T14:40:17Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0036",
+      "kind": "task",
+      "title": "Re-run the six round-2 cases whose fixes already landed",
+      "status": "todo",
+      "notes": "T-0001..T-0028 fixed these; the round-2 verdicts predate the fixes.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-MOBILE-009",
+        "QA-PLATFORM-001",
+        "QA-WEB-001",
+        "QA-WEB-013",
+        "QA-WEB-015",
+        "QA-WEB-016"
+      ],
+      "created": "2026-09-01T14:37:28Z",
+      "updated": "2026-09-01T14:37:28Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:37:28Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0037",
+      "kind": "task",
+      "title": "Execute the 84 round-2 cases never run",
+      "status": "todo",
+      "notes": "backoffice 25, mobile 23, platform 18, chat 11, store-hub 7.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [],
+      "created": "2026-09-01T14:37:28Z",
+      "updated": "2026-09-01T14:37:28Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:37:28Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0038",
+      "kind": "bug",
+      "title": "Retire the dead stealth/ox-alpha model from the AI catalogue",
+      "status": "todo",
+      "notes": "One config fault blocks six cases. stealth/ox-alpha is enabled in app.ai_models with null prompt+completion prices and OpenRouter now answers 404 for it, so query enrichment, the dupe scan, the comparison backfill and the best-deal selector all fail locally. Also blocks QA-API-015 step 3, QA-API-019 backfill, QA-SEARCH-009 selector, QA-SEARCH-010 live gates.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-API-020",
+        "QA-SEARCH-002"
+      ],
+      "created": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T14:39:21Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0039",
+      "kind": "bug",
+      "title": "Child routes serve an inactive product the parent 404s",
+      "status": "todo",
+      "notes": "GET /api/products/121 = 404 but provider-offers, best-deal, availability, reviews, suggestions and ai-review-summaries all = 200; provider-offers leaked a live AMAZON_EG offer. Typeahead has the same hole: anonymous q='probe slot' returns INACTIVE productId 121 with its title. Repro: curl -o /dev/null -w '%{http_code}' localhost:8080/api/products/121/provider-offers => 200, expected 404.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-API-003",
+        "QA-API-014"
+      ],
+      "created": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T14:39:21Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0040",
+      "kind": "bug",
+      "title": "Admin product preview accepts a javascript: URL",
+      "status": "todo",
+      "notes": "ADMIN POST /api/admin/products/preview {url:javascript:alert(1)} returns 200. Review media with javascript:/data: is correctly rejected 400; this path is not. anon/user are 401/403, so it is authenticated-admin only, but the scheme allow-list belongs here too.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-API-003"
+      ],
+      "created": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T14:39:21Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0041",
+      "kind": "bug",
+      "title": "Admin-only config lists answer anonymous callers",
+      "status": "todo",
+      "notes": "GET /api/coupons, /api/config/locations?activeOnly=false and /api/config/store-hours all return 200 to anon and USER while every sibling admin list is 401/403.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-API-010"
+      ],
+      "created": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T14:39:21Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0042",
+      "kind": "bug",
+      "title": "The relevance feedback exporter posts to a route that does not exist",
+      "status": "todo",
+      "notes": "Labeled export returns 202 but its target, POST localhost:8010/api/internal/relevance/admin-feedback, is 404 and absent from the service OpenAPI. The 202 promises an export that never happens.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-API-009"
+      ],
+      "created": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T14:39:21Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0043",
+      "kind": "bug",
+      "title": "A second user's feedback overwrites the first on a shared candidate",
+      "status": "todo",
+      "notes": "PUT .../candidates/327306/feedback as user 35 (EXACT) then user 36 (UNRELATED) both return 200 and the one app.scraped_candidates row ends UNRELATED. Feedback is not user-scoped. Clicks collapse the same way: app.score_corrections has no user_id.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-SEARCH-006"
+      ],
+      "created": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T14:39:21Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0044",
+      "kind": "bug",
+      "title": "A user can read and rate another user's search request",
+      "status": "todo",
+      "notes": "User B GET of user A's request returned 200 with 5 candidates, click 204, feedback 200 and persisted EXACT. Ownership is not checked on the request or its children.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-SEARCH-009"
+      ],
+      "created": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T14:39:21Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0045",
+      "kind": "bug",
+      "title": "A paused merchant still gets a provider run planned",
+      "status": "todo",
+      "notes": "With RAFEEQY_FIXTURE enabled and category-eligible but merchant_paused=true, POST search still created one PLANNED provider run for it. A missing-category request also planned all 23 enabled stores.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-SEARCH-003"
+      ],
+      "created": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T14:39:21Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0046",
+      "kind": "bug",
+      "title": "Arabic backfill inserts new rows instead of filling the ones it has",
+      "status": "todo",
+      "notes": "Request 81f4af9e began with 52 candidates, 0 title_ar. After the nine supports_arabic providers were scraped, 31 rows held both titles but the total went 52 to 59: seven new rows (327115-327121) were inserted for refs the Arabic pass returned. The merge must fill the same row, never open a new one.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-SEARCH-004"
+      ],
+      "created": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T14:39:21Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0047",
+      "kind": "bug",
+      "title": "Scoped provider search charges for work it did not do",
+      "status": "todo",
+      "notes": "Selecting category-ineligible COTONIL_EG returned completed:true with zero candidates and zero provider runs, and still moved usage 2 to 3. Two concurrent repeats of one scoped NOON request produced one terminal event and one set of 20 rows but moved usage 3 to 5.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-SEARCH-008"
+      ],
+      "created": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T14:39:21Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0048",
+      "kind": "bug",
+      "title": "Relevance calls Renewed and Open Box exact matches",
+      "status": "todo",
+      "notes": "23/28 on the strict set. Three P0 false positives: Renewed Apple iPhone 15 = MATCHING 0.8932, Open Box Apple iPhone 15 = MATCHING 0.9786, Logitech MX Keys Mini for Logitech MX Keys = MATCHING 0.9952. Two Arabic false negatives: Arabic iPhone 15 and diacritized Samsung A55 came back ALTERNATIVE.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-SEARCH-005"
+      ],
+      "created": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T14:39:21Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0049",
+      "kind": "bug",
+      "title": "Three Java search tests fail: best deal crowns the wrong candidate",
+      "status": "todo",
+      "notes": "SearchFlowIntegrationTest.aiCannotCrownExplicitlyNonNewCandidate returns bestDealCandidateId null instead of the brand-new candidate; a second SearchFlowIntegrationTest assertion returns null instead of 6; BestDealRankingTest chooses candidate 1 instead of 2. The Python golden corpus passes 35/35.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-SEARCH-010",
+        "QA-SEARCH-001"
+      ],
+      "created": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T14:39:21Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0050",
+      "kind": "bug",
+      "title": "Publishing a store document skips the merchant sign-off gate",
+      "status": "todo",
+      "notes": "StoreHubService.publish (line 945) has no approval check: it looks the hash up and sets publishedDocHash. The four guards, including publishedDocHash.equals(approvedDocHash), live only in setStatus (line 1086), which an already-LIVE store never calls again. Repro on a LIVE store approved at hash A: save any edit as draft B, then POST /api/stores/{id}/document/B/publish as admin. Observed 200, store stays LIVE, shoppers served B, approvedDocHash still A.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-STOREHUB-006",
+        "QA-STOREHUB-014"
+      ],
+      "created": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T14:40:05Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0051",
+      "kind": "bug",
+      "title": "A LIVE store can be pushed back to PREVIEW and go off the air",
+      "status": "todo",
+      "notes": "POST /api/stores/82/theme/status {\"status\":\"PREVIEW\"} on the LIVE fixture returned 200 and the shop stopped being visible to shoppers until it was set back. setStatus's PREVIEW branch is only requireDocument + mintPreviewToken, with no guard on the current status, while the LIVE branch has four.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-STOREHUB-005"
+      ],
+      "created": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T14:40:05Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0052",
+      "kind": "bug",
+      "title": "A LIVE store's preview link still carries a preview token",
+      "status": "todo",
+      "notes": "previewDeepLink (apps/backoffice/src/lib/storeHubApi.ts:295) appends previewToken whenever the store has one and returns null only when it has none; going LIVE does not clear the token (only DRAFT does). Read off the running page: AHW_EG LIVE -> rafeeqy:///store/AHW_EG?previewToken=1128..., RAFEEQY_FIXTURE LIVE -> ...?previewToken=t_4BO_fj. Expected a token for a non-LIVE store and none for a LIVE one.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-STOREHUB-005",
+        "QA-STOREHUB-014"
+      ],
+      "created": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T14:40:05Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0053",
+      "kind": "bug",
+      "title": "A paused shop tells the shopper the wrong reason",
+      "status": "todo",
+      "notes": "Opening a paused store draws the generic 'المتجر غير متاح / قد لا يكون المتجر منشورا بعد، أو أن رابط المعاينة لم يعد صالحا' — neither clause is true of a paused shop. The API answers a paused store with the same 404 'Store Hub store not found' as an unpublished or unknown one, so the app cannot tell them apart, and there is no closed/paused string in intl_en.arb or intl_ar.arb.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-STOREHUB-007"
+      ],
+      "created": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T14:40:05Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0054",
+      "kind": "bug",
+      "title": "The store product screen prints EGP 0",
+      "status": "todo",
+      "notes": "ennap-samsung-galaxy-z-fold-8-silicone-magnet-case (catalog price 0.0, available false) renders 'EGP 0' twice — the price block and the pinned bar — beside the غير متوفر badge. StoreProductCard already suppresses it correctly: the same product in the grid draws no price line at all. The no-EGP-0 rule reached the card and not the screen.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-STOREHUB-023"
+      ],
+      "created": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T14:40:05Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0055",
+      "kind": "bug",
+      "title": "A shop with the cart off offers no way to buy",
+      "status": "todo",
+      "notes": "store_product_screen.dart:159 reads bottomBar: envelope.cartEnabled && product != null ? StoreAddToCartBar(...) : null, and _SellAction inside that bar is the add-to-cart button — there is no second branch. ARIIKA_EG (LIVE, cartEnabled=false) renders a full product page that simply ends. Blocked on data as well: productUrlTemplate is empty for both stores tried and webFallbackUrl is only the homepage, so the per-product merchant URL is not in the envelope yet.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-STOREHUB-024"
+      ],
+      "created": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T14:40:05Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0056",
+      "kind": "bug",
+      "title": "A preview cart is memory-only and the bag opens an empty one",
+      "status": "todo",
+      "notes": "Deep-linked into a PREVIEW store with its token, add-to-cart reports success but no flutter.store_hub_cart_id_<code> key is ever written (absent after 7s, after backgrounding, after terminate); the same add with the store LIVE writes it within 6s. Separately the bag icon leads to the ROOT /cart route (store_routes.dart:175), outside the store ProviderScope: allStoreCartsProvider builds StoreCartKey(code) with NO previewToken while the product controller is keyed StoreCartKey(code, previewToken: t), so it reads a different family member and shows 'سلتك فاضية' with the bag beside it showing 4.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-STOREHUB-028"
+      ],
+      "created": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T14:40:05Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0057",
+      "kind": "bug",
+      "title": "Store screens break at the largest accessibility text size",
+      "status": "todo",
+      "notes": "At accessibility-extra-extra-extra-large: (1) collection grid price renders as a bare 'EGP' with no digits — StorePrice's non-stacked branch (store_primitives.dart:840-849) is a Wrap of Text(maxLines:1) with no ellipsis and no FittedBox, while the stacked branch above it IS protected; (2) the add-to-cart bar overflows right by 16px (store_add_to_cart_bar.dart:73-98, Expanded(StorePrice) + fixed-intrinsic button); (3) the cart checkout row overflows by 230px. At content_size large every screen is clean.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-STOREHUB-032"
+      ],
+      "created": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T14:40:05Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0058",
+      "kind": "bug",
+      "title": "The app's own screens break at the largest accessibility text size",
+      "status": "todo",
+      "notes": "At accessibility-extra-extra-extra-large: /deals draws BOTTOM OVERFLOWED BY 98 PIXELS on every product card and pushes the price row out of the card; /search overflows 3px on each الأكثر بحثًا card; the app bar clips its own title on /profile and /notifications; home category chips collapse to bare ellipses; store tile names, the search placeholder and every bottom-nav label truncate mid-word. The drawer and /plan are the good cases — they wrap and grow. At content_size large everything is clean.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-MOBILE-030"
+      ],
+      "created": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T14:40:05Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0059",
+      "kind": "bug",
+      "title": "Plan status shows a Special account the Free card",
+      "status": "todo",
+      "notes": "UsageTierService.resolveForUser (UsageTierService.java:44-56) resolves pro_units>=2 to tierName SPECIAL with every limit scaled by the unit count. The screen asks usageInfoProvider for the tier name, gets SPECIAL, and looks it up with _Plan.matching (plan_status_screen.dart:268-275) in GET /api/usage/tier-plans, which lists only FREE and PRO. No match falls through to defaultAmong() and the default is FREE. A 100-unit account is told it may send 45 messages a day when the server allows 7500. The profile screen disagrees on the same launch: it reads pro_units directly and shows 'Pro +'.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-MOBILE-026"
+      ],
+      "created": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T14:40:05Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0060",
+      "kind": "bug",
+      "title": "The Deals tab fetches its feed twice on entry",
+      "status": "todo",
+      "notes": "BrowseScreen.initState defers applyEntryFilters(dealsOnly:true) to a microtask; reading the notifier there is what first constructs CatalogBrowseNotifier, so its build() queues a second _refresh behind the one applyEntryFilters fires synchronously. The _requestId guard discards the first response but the request is still made. Repro at the repository boundary: apps/mobile/test/qa_mobile_025_deals_one_feed_test.dart records [buy-tags, price-drops, price-drops] — expected 1, actual 2.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-MOBILE-025"
+      ],
+      "created": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T14:40:05Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0061",
+      "kind": "bug",
+      "title": "Two identical chat posts create two turns",
+      "status": "todo",
+      "notes": "Two identical authenticated POST /api/internal/chat with sessionId qa-round-g-dup, userMessage hello and empty history each returned done: first turnIndex 0, duplicate turnIndex 1. app.audit_chat_log went 0 to 2 rows and chat usage became 2. sessionId is audit-only and the request DTO exposes no idempotency key.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-CHAT-012"
+      ],
+      "created": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T14:40:05Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0062",
+      "kind": "bug",
+      "title": "The FAQ answers a limits question with sign-in copy",
+      "status": "todo",
+      "notes": "Live EN and AR turns both returned 200 but answered with sign-in-to-create-a-plan copy instead of the free-tier limits. The active FREE row measured 45 chat and 30 search, and a disposable config change to 47/31 round-tripped correctly, so the configuration read is fine — the answer is not.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-CHAT-004"
+      ],
+      "created": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T14:40:05Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0063",
+      "kind": "bug",
+      "title": "Arabic search-assist returns English suggestions",
+      "status": "todo",
+      "notes": "GET /api/internal/ingestion/product-search/suggest returned 200 but Arabic q=تكييف produced 5/5 English suggestions and q=آيفون produced 4/4 English. Everything else on the case passed: EN suggest capped at 5, blank returned 0, category fallback worked, EN/AR top-searches capped at 20 and no scoped display query leaked.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-SEARCH-012"
+      ],
+      "created": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T14:40:05Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0064",
+      "kind": "bug",
+      "title": "The rate-limit refusal reaches an Arabic merchant in English",
+      "status": "todo",
+      "notes": "The 16th connect attempt returns 429 with Retry-After 3479 and body 'too many connection attempts; try again in 3479 seconds'. merchantApi.ts parses Retry-After into MerchantApiError.retryAfterSeconds, and MerchantPage.tsx (283, 417) renders only caught.message — so the merchant sees the server's English sentence and a raw seconds count. The portal has full Arabic copy but no Arabic path for this refusal and never uses retryAfterSeconds. The API answers the same English with Accept-Language: ar.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-STOREHUB-003"
+      ],
+      "created": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T14:40:05Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0065",
+      "kind": "task",
+      "title": "Correct QA-STOREHUB-001's scheme-less URL row",
+      "status": "todo",
+      "notes": "The case's table expects 'shop address must be a valid http or https URL' for a scheme-less address, but MerchantService.normalizeUrl (line 562) prepends https:// on purpose, so myshop.example is probed and refused as unreachable. The tabled sentence is not dead — 'https://' with no host returns it verbatim. This reads as a deliberate product decision the case row predates: correct the row, not the code. Every other run in the case passed verbatim.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-STOREHUB-001"
+      ],
+      "created": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T14:40:05Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0066",
+      "kind": "task",
+      "title": "Re-run the six cases blocked by this machine, not by the product",
+      "status": "todo",
+      "notes": "None of these six recorded a product defect. API-007 needs an SSRF-permitted import target and an inducible storage failure; API-015 step 3 needs a working model (T-0038) and step 5 needs any day after the 2nd of a month; API-017 needs a simulator this agent can reach; BACKOFFICE-027 needs a deterministic provider-corroboration fixture; CHAT-003 needs a browser for the two-locale UI half; SEARCH-007 needs the guest search allowance back and a two-stream probe held to completion.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-API-007",
+        "QA-API-015",
+        "QA-API-017",
+        "QA-BACKOFFICE-027",
+        "QA-CHAT-003",
+        "QA-SEARCH-007"
+      ],
+      "created": "2026-09-01T14:40:17Z",
+      "updated": "2026-09-01T14:40:17Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T14:40:17Z",
+          "by": "cli"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-01T14:30:11Z"
+  "updated": "2026-09-01T14:40:17Z"
 }
