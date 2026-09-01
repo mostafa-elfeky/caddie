@@ -37,12 +37,15 @@ transient and gitignored. `.ops-runs/latest/output.log` is always the newest.
 QA and Tasks are two tabs of one page, so switching between them costs no
 reload; the address follows the tab, which is why both are linkable.
 
-All four carry the same bar across the top — brand, the four destinations, the
-repo path — written once in [`nav.py`](nav.py) and injected into the static
-pages and the generated board alike. It keeps its own dark colours rather than
-each page's tokens: the board follows the viewer's light/dark scheme and the
-other two are dark-only, so a bar built from each page's palette would be a
-different bar on every page.
+All four carry the same bar across the top — brand mark, the four destinations,
+the repo path — written once in [`nav.py`](nav.py) and injected into the static
+pages and the generated board alike. It names its colours literally rather than
+through each page's tokens, because the pages call the same palette by
+different names (`--panel` in one, `--surface` in another) and the bar is the
+one thing that must not drift between them. The pages themselves are one dark
+palette now: the board used to be light-or-dark green while home and scripts
+were dark violet, which made two tabs of one tool look like two products. Lane
+and verdict colours stayed distinct — those carry meaning.
 
 ## Scripts
 

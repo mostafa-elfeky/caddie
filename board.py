@@ -20,47 +20,29 @@ import json
 import nav
 
 CSS = """
+/* One palette for the whole console. The Scripts and Home pages are this dark
+   set of neutrals with a violet accent, and this page used to be a light green
+   one that followed the viewer's scheme — two tabs of one tool that looked like
+   two different products. These are the same tokens now, named the way this
+   page names them, so switching tab changes the content and nothing else.
+
+   Status and lane colours stay distinct because they carry meaning: a PASS must
+   not read like a FAIL. They are tuned for this ground rather than inherited
+   from the old light theme. */
 :root{
-  --ground:#eef1ef;--surface:#fff;--surface-2:#f7f9f8;
-  --ink:#0f1614;--ink-2:#3d4b46;--muted:#68786f;
-  --line:#d8e0dc;--line-2:#c3cecb;
-  --accent:#0d6b58;--accent-soft:#dceae5;
-  --business:#7a2e4e;--business-bg:#f4e6ec;
-  --ux:#8f5c0d;--ux-bg:#f7ecd8;
-  --functional:#33556f;--functional-bg:#e2ebf2;
-  --unlaned:#68786f;--unlaned-bg:#e8ecea;
-  --pass:#1c6b45;--pass-bg:#dcece4;
-  --fail:#9d3520;--fail-bg:#f8e6e1;
-  --blocked:#7a5c12;--blocked-bg:#f5edd9;
-  --shadow:0 1px 2px rgba(15,22,20,.05),0 8px 24px -16px rgba(15,22,20,.35);
-}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --ground:#0d1211;--surface:#151b19;--surface-2:#1a221f;
-  --ink:#e6ece9;--ink-2:#b3c0ba;--muted:#8b9a93;
-  --line:#25302c;--line-2:#33403b;
-  --accent:#4fbfa2;--accent-soft:#12302a;
-  --business:#e8a4c0;--business-bg:#33202a;
-  --ux:#e5b160;--ux-bg:#332815;
-  --functional:#9ec4e0;--functional-bg:#1c2c38;
-  --unlaned:#8b9a93;--unlaned-bg:#222b28;
-  --pass:#6fd0a4;--pass-bg:#132b21;
-  --fail:#f0a08c;--fail-bg:#361f1a;
-  --blocked:#e0c073;--blocked-bg:#302716;
-  --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px -18px rgba(0,0,0,.8);
-}}
-:root[data-theme="dark"]{
-  --ground:#0d1211;--surface:#151b19;--surface-2:#1a221f;
-  --ink:#e6ece9;--ink-2:#b3c0ba;--muted:#8b9a93;
-  --line:#25302c;--line-2:#33403b;
-  --accent:#4fbfa2;--accent-soft:#12302a;
-  --business:#e8a4c0;--business-bg:#33202a;
-  --ux:#e5b160;--ux-bg:#332815;
-  --functional:#9ec4e0;--functional-bg:#1c2c38;
-  --unlaned:#8b9a93;--unlaned-bg:#222b28;
-  --pass:#6fd0a4;--pass-bg:#132b21;
-  --fail:#f0a08c;--fail-bg:#361f1a;
-  --blocked:#e0c073;--blocked-bg:#302716;
-  --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px -18px rgba(0,0,0,.8);
+  color-scheme:dark;
+  --ground:#0e1014;--surface:#15181f;--surface-2:#1b1f28;
+  --ink:#e6e8ee;--ink-2:#b3bacb;--muted:#8b93a7;
+  --line:#262b36;--line-2:#333a48;
+  --accent:#8b5cf6;--accent-soft:#241d3b;
+  --business:#f0a3c4;--business-bg:#2e1b26;
+  --ux:#e5b160;--ux-bg:#2f2415;
+  --functional:#9ec4e0;--functional-bg:#1b2833;
+  --unlaned:#8b93a7;--unlaned-bg:#20242e;
+  --pass:#34d399;--pass-bg:#12291f;
+  --fail:#f87171;--fail-bg:#2c1a1c;
+  --blocked:#fbbf24;--blocked-bg:#2b2313;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px -18px rgba(0,0,0,.85);
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--ground);color:var(--ink);
