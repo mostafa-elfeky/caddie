@@ -1,0 +1,628 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rafeeqy console — scripts</title>
+<style>
+  :root {
+    --bg: #0e1014;
+    --panel: #15181f;
+    --panel-2: #1b1f28;
+    --line: #262b36;
+    --text: #e6e8ee;
+    --muted: #8b93a7;
+    --faint: #5c6478;
+    --accent: #8b5cf6;
+    --ok: #34d399;
+    --fail: #f87171;
+    --warn: #fbbf24;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    /* The shared bar spans both columns; the two panes fill what is left. */
+    display: grid; grid-template-columns: 260px 1fr; grid-template-rows: 44px 1fr;
+    height: 100vh; overflow: hidden;
+  }
+
+  /* ---------- sidebar ---------- */
+  /* min-height:0 on every flex/grid child that owns a scrollbar: the default
+     min-height:auto lets it grow to its content instead of scrolling. */
+  .cnav { grid-column: 1 / -1; }
+  aside { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+
+  .seg {
+    height: 44px; display: flex; gap: 2px; padding: 0 14px;
+    border-bottom: 1px solid var(--line); background: var(--panel); flex: none;
+    min-width: 0; overflow-x: auto; scrollbar-width: none;
+  }
+  .seg::-webkit-scrollbar { display: none; }
+
+  .seg button {
+    border: 0; border-bottom: 2px solid transparent; background: transparent;
+    color: var(--muted); font: 12.5px/1 inherit; padding: 0 12px; cursor: pointer;
+    margin-bottom: -1px;
+  }
+  .seg button:hover { color: var(--text); }
+  .seg button.on { color: var(--text); border-bottom-color: var(--accent); }
+
+  .list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 8px 16px; }
+  .list h2 {
+    margin: 10px 8px 4px; font-size: 10.5px; text-transform: uppercase;
+    letter-spacing: .1em; color: var(--faint); font-weight: 600;
+  }
+
+  .script {
+    display: flex; align-items: center; gap: 9px; width: 100%;
+    padding: 7px 10px; border-radius: 7px; cursor: pointer; user-select: none;
+  }
+  .script:hover { background: var(--panel-2); }
+  .script.selected { background: var(--panel-2); box-shadow: inset 2px 0 0 var(--accent); }
+  .script .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .script .go { opacity: 0; }
+  .script:hover .go, .script .go.stop { opacity: 1; }
+
+  /* A page is somewhere to go, not something to run: no dot, no run button. */
+  .page { display: block; padding: 7px 10px; border-radius: 7px; color: var(--muted); text-decoration: none; }
+  .page:hover { background: var(--panel-2); color: var(--text); text-decoration: none; }
+  .page .file { display: block; font-family: var(--mono); font-size: 10px; color: var(--faint); }
+
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #333a49; flex: none; }
+  .dot.ok { background: var(--ok); }
+  .dot.failed { background: var(--fail); }
+  .dot.running { background: var(--accent); animation: pulse 1.1s ease-in-out infinite; }
+  .dot.stopped { background: var(--warn); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
+
+  .go {
+    border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+    border-radius: 5px; font: 10.5px/1 inherit; padding: 4px 8px; cursor: pointer; flex: none;
+    transition: opacity .12s;
+  }
+  .go:hover { color: var(--text); border-color: #3a4152; }
+  .go.stop { color: var(--fail); border-color: #4a2b2f; }
+
+  /* ---------- main ---------- */
+  main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  header {
+    padding: 13px 20px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 10px;
+  }
+  header .heading { flex: 1; min-width: 0; }
+  header .title { font-size: 15px; font-weight: 600; }
+  header .title, header .cmd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header .cmd { font-family: var(--mono); font-size: 11.5px; color: var(--faint); }
+  header .action, header .badge { flex: none; }
+
+  .badge {
+    font: 11px/1 var(--mono); padding: 5px 9px; border-radius: 999px;
+    border: 1px solid var(--line); color: var(--muted);
+  }
+  .badge.ok { color: var(--ok); border-color: #1e4638; }
+  .badge.failed { color: var(--fail); border-color: #4a2b2f; }
+  .badge.running { color: var(--accent); border-color: #3a2f5e; }
+  .badge.stopped { color: var(--warn); border-color: #4a3d1e; }
+
+  /* Per-script choices (e.g. which backend a phone build points at). */
+  #h-options { display: flex; gap: 14px; flex: none; }
+  .opt { display: flex; align-items: center; gap: 8px; flex: none; }
+  .opt > label { font-size: 11.5px; color: var(--muted); }
+  .opt .picks { display: flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .opt .picks button {
+    border: 0; background: var(--panel); color: var(--muted);
+    font: 12px/1 inherit; padding: 7px 11px; cursor: pointer;
+  }
+  .opt .picks button + button { border-left: 1px solid var(--line); }
+  .opt .picks button:hover { color: var(--text); }
+  .opt .picks button.on { background: var(--accent); color: #fff; }
+
+  button.action {
+    border: 1px solid var(--line); background: var(--panel); color: var(--text);
+    border-radius: 7px; padding: 6px 12px; font-size: 12.5px; cursor: pointer;
+  }
+  button.action:hover:not(:disabled) { background: var(--panel-2); border-color: #3a4152; }
+  button.action:disabled { opacity: .35; cursor: default; }
+  button.action.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.action.primary:hover:not(:disabled) { filter: brightness(1.1); }
+
+  #note {
+    padding: 8px 20px; border-bottom: 1px solid var(--line);
+    font-size: 12px; color: var(--muted); background: var(--panel);
+  }
+  #note[hidden] { display: none; }
+
+  #log {
+    flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 16px 20px 40px;
+    font-family: var(--mono); font-size: 12.5px; line-height: 1.55;
+    white-space: pre-wrap; word-break: break-word; color: #ccd2e0;
+  }
+  #log .cmdline { color: var(--accent); }
+  #log .err { color: var(--fail); }
+  #log .live { color: var(--muted); }   /* still being written, no newline yet */
+  .empty { color: var(--faint); padding: 32px 0; font-family: -apple-system, sans-serif; }
+
+  footer {
+    border-top: 1px solid var(--line); padding: 7px 20px; font: 11px/1.6 var(--mono);
+    color: var(--faint); display: flex; gap: 16px;
+  }
+  footer .path { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Last-resort copy: a textarea the browser will always let you ⌘C out of. */
+  .sheet {
+    position: fixed; inset: 0; z-index: 10; padding: 40px;
+    background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center;
+  }
+  .sheet[hidden] { display: none; }
+  .sheet .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    width: min(880px, 100%); max-height: 100%; display: flex; flex-direction: column;
+  }
+  .sheet .bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+  .sheet .bar strong { font-size: 13.5px; font-weight: 600; }
+  .sheet .bar span { flex: 1; font-size: 12px; color: var(--muted); }
+  .sheet textarea {
+    flex: 1; min-height: 320px; resize: none; border: 0;
+    border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+    background: var(--bg); color: var(--text); padding: 14px 16px;
+    font: 12.5px/1.55 var(--mono);
+  }
+  .sheet textarea:focus { outline: none; }
+  .sheet .foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; }
+
+  .toast {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    background: var(--accent); color: #fff; padding: 8px 16px; border-radius: 8px;
+    font-size: 13px; opacity: 0; transition: opacity .18s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<!--NAV-->
+
+<aside>
+  <div class="list" id="list"></div>
+</aside>
+
+<main>
+  <nav class="seg" id="seg"></nav>
+  <header>
+    <div class="heading">
+      <div class="title" id="h-title">Pick a script</div>
+      <div class="cmd" id="h-cmd">Anything on the left runs here and streams its output.</div>
+    </div>
+    <div id="h-options"></div>
+    <span class="badge" id="h-badge" hidden></span>
+    <button class="action primary" id="btn-run" disabled>Run</button>
+    <button class="action" id="btn-stop" disabled>Stop</button>
+    <button class="action" id="btn-copy" disabled>Copy</button>
+  </header>
+
+  <div id="note" hidden></div>
+  <pre id="log"><div class="empty">No output yet.</div></pre>
+
+  <footer>
+    <span class="path" id="f-log">—</span>
+    <span id="f-meta"></span>
+  </footer>
+</main>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="card">
+    <div class="bar">
+      <strong>Report</strong>
+      <span>Already selected — press ⌘C</span>
+      <button class="action" id="sheet-copy">Copy</button>
+    </div>
+    <textarea id="sheet-text" readonly spellcheck="false"></textarea>
+    <div class="foot"><button class="action" id="sheet-close">Close</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let state = { scripts: [], runs: [] };
+let group = null;      // active sidebar group
+let selected = null;   // script id
+let pages = [];        // standalone pages under tools/console/pages
+let viewing = null;    // run id being streamed
+let source = null;     // EventSource
+
+const scriptById = (id) => state.scripts.find(t => t.id === id);
+const isLive = (t) => t.run && t.run.status === 'running';
+
+// ---------- data ----------
+
+async function refresh() {
+  state = await (await fetch('/api/scripts/state')).json();
+  // Pages change only when an agent writes one, so a failed fetch keeps the
+  // list we already drew rather than emptying the rail.
+  try { pages = (await (await fetch('/api/scripts/pages')).json()).pages; } catch (e) {}
+  const groups = [...new Set(state.scripts.map(t => t.group))];
+  if (!groups.includes(group)) group = groups[0];
+  adoptHash();
+  renderSeg(groups);
+  renderList();
+  renderHeader();
+}
+
+// The home page links here as /scripts#script=<id>. Honour it once, on the first load
+// that has the script list — after that the hash is history, not a standing instruction.
+let hashTaken = false;
+function adoptHash() {
+  if (hashTaken) return;
+  const wanted = (location.hash.match(/^#script=(.+)$/) || [])[1];
+  if (!wanted) { hashTaken = true; return; }
+  const script = scriptById(decodeURIComponent(wanted));
+  if (!script) return;               // list may not have arrived yet; try again next poll
+  hashTaken = true;
+  group = script.group;
+  select(script.id);
+}
+
+// ---------- sidebar ----------
+
+function renderSeg(groups) {
+  const host = $('seg');
+  const sig = groups.join('|') + '::' + group;
+  if (host.dataset.sig === sig) return;
+  host.dataset.sig = sig;
+  host.innerHTML = '';
+  for (const name of groups) {
+    const b = document.createElement('button');
+    b.textContent = name;
+    if (name === group) b.className = 'on';
+    b.onclick = () => { group = name; renderSeg(groups); renderList(); };
+    host.appendChild(b);
+  }
+}
+
+// The poll runs every 2.5s; rebuilding unconditionally would drop a click that
+// lands mid-render and reset the sidebar's scroll position.
+let listSig = null;
+function renderList(force) {
+  const shown = state.scripts.filter(t => t.group === group);
+  const running = state.scripts.filter(t => isLive(t) && t.group !== group);
+  const sig = JSON.stringify([group, selected, [...running, ...shown].map(t =>
+    [t.id, t.name, t.port_open, t.run && t.run.status])]);
+  if (!force && sig === listSig) return;
+  listSig = sig;
+
+  const host = $('list');
+  host.innerHTML = '';
+  // Anything running stays visible even when you switch groups.
+  if (running.length) {
+    host.appendChild(section('Running', running));
+  }
+  host.appendChild(section(running.length ? group : null, shown));
+  host.appendChild(pageSection());
+}
+
+// Pages sit under every group: they belong to the repo, not to one column of
+// scripts, and opening one should never depend on which tab is showing.
+function pageSection() {
+  const frag = document.createDocumentFragment();
+  if (!pages.length) return frag;
+  const h = document.createElement('h2');
+  h.textContent = 'Pages';
+  frag.appendChild(h);
+  for (const page of pages) {
+    const a = document.createElement('a');
+    a.className = 'page';
+    a.href = page.url;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = page.title;
+    const file = document.createElement('span');
+    file.className = 'file';
+    file.textContent = page.file;
+    a.appendChild(file);
+    frag.appendChild(a);
+  }
+  return frag;
+}
+
+function section(title, scripts) {
+  const frag = document.createDocumentFragment();
+  if (title) {
+    const h = document.createElement('h2');
+    h.textContent = title;
+    frag.appendChild(h);
+  }
+  for (const script of scripts) {
+    const live = isLive(script);
+    const row = document.createElement('div');
+    row.className = 'script' + (script.id === selected ? ' selected' : '');
+    // A declared port that answers beats our own run record — the service may
+    // have been started in another terminal.
+    row.innerHTML = `<span class="dot ${script.port_open ? 'ok' : (script.run ? script.run.status : '')}"></span>
+                     <span class="name">${script.name}</span>`;
+    row.onclick = () => select(script.id);
+
+    const go = document.createElement('button');
+    go.className = 'go' + (live ? ' stop' : '');
+    go.textContent = live ? 'stop' : 'run';
+    go.onclick = (e) => { e.stopPropagation(); live ? stopRun(script.run.id) : runScript(script.id); };
+    row.appendChild(go);
+    frag.appendChild(row);
+  }
+  return frag;
+}
+
+// ---------- header ----------
+
+// What each script's options are currently set to: {scriptId: {optionId: choiceId}}.
+const picked = {};
+
+function choiceFor(script, opt) {
+  return (picked[script.id] || {})[opt.id] || opt.default || opt.choices[0].id;
+}
+
+function chosenEnv(script) {
+  const env = {};
+  for (const opt of script.options || []) {
+    const choice = opt.choices.find(c => c.id === choiceFor(script, opt)) || opt.choices[0];
+    Object.assign(env, choice.env || {});
+  }
+  return env;
+}
+
+// Only for the confirm dialog: the whole line, env and all.
+function resolvedCmd(script) {
+  const env = chosenEnv(script);
+  const prefix = Object.keys(env).sort().map(k => k + '=' + env[k]).join(' ');
+  return (prefix ? prefix + ' ' : '') + script.cmd;
+}
+
+function renderOptions(script) {
+  const host = $('h-options');
+  const sig = script.id + '::' + JSON.stringify(picked[script.id] || {});
+  if (host.dataset.sig === sig) return;
+  host.dataset.sig = sig;
+  host.innerHTML = '';
+  for (const opt of script.options || []) {
+    const wrap = document.createElement('div');
+    wrap.className = 'opt';
+    wrap.innerHTML = `<label>${opt.label}</label>`;
+    const picks = document.createElement('div');
+    picks.className = 'picks';
+    for (const choice of opt.choices) {
+      const b = document.createElement('button');
+      b.textContent = choice.label;
+      if (choice.id === choiceFor(script, opt)) b.className = 'on';
+      b.onclick = () => {
+        picked[script.id] = Object.assign({}, picked[script.id], { [opt.id]: choice.id });
+        renderOptions(script);
+        renderHeader();
+      };
+      picks.appendChild(b);
+    }
+    wrap.appendChild(picks);
+    host.appendChild(wrap);
+  }
+}
+
+function renderHeader() {
+  const script = scriptById(selected);
+  $('btn-run').disabled = !script;
+  if (!script) return;
+
+  const run = script.run, live = isLive(script);
+  // The script name stays whole and readable here; what it points at goes on
+  // the detail line below, where it can be truncated without hiding the script.
+  $('h-title').textContent = script.name;
+  $('h-cmd').textContent = (script.cwd !== '.' ? script.cwd + ' $ ' : '$ ') + script.cmd;
+  $('h-cmd').title = resolvedCmd(script);
+  renderOptions(script);
+  $('btn-run').textContent = live ? 'Running…' : 'Run';
+  $('btn-run').disabled = live;
+  $('btn-stop').disabled = !live;
+  $('btn-copy').disabled = false;   // says why it can't copy rather than going dead
+
+  const bits = [];
+  if (script.note) bits.push(script.note);
+  const env = chosenEnv(script);
+  for (const k of Object.keys(env).sort()) bits.push(k + '=' + env[k]);
+  if (script.port) bits.push(':' + script.port + (script.port_open ? ' is answering' : ' is not answering'));
+  $('note').hidden = !bits.length;
+  $('note').textContent = bits.join('  ·  ');
+
+  const badge = $('h-badge');
+  badge.hidden = !run;
+  if (run) {
+    badge.className = 'badge ' + run.status;
+    badge.textContent = run.status === 'failed'
+      ? `exit ${run.exit_code} · ${run.duration}s`
+      : `${run.status} · ${run.duration}s`;
+  }
+  $('f-log').textContent = run ? run.log : '—';
+  $('f-meta').textContent = run ? run.id : '';
+}
+
+// ---------- log ----------
+
+function clearLog(message) {
+  $('log').innerHTML = message ? `<div class="empty">${message}</div>` : '';
+}
+
+function appendLine(text) {
+  const log = $('log');
+  if (log.firstChild && log.firstChild.className === 'empty') log.innerHTML = '';
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  const div = document.createElement('div');
+  if (text.startsWith('$ ')) div.className = 'cmdline';
+  else if (/\b(error|ERROR|Error:|FAILED|failed|Exception|fatal)\b/.test(text)) div.className = 'err';
+  div.textContent = text || ' ';
+  const live = document.getElementById('live');
+  if (live) log.insertBefore(div, live); else log.appendChild(div);
+  if (atBottom) log.scrollTop = log.scrollHeight;
+}
+
+// The line the process is mid-way through writing. It stays last, updates in
+// place, and is replaced by the real line once a newline arrives.
+function setLive(text) {
+  const log = $('log');
+  let el = document.getElementById('live');
+  if (!text) { if (el) el.remove(); return; }
+  if (log.firstChild && log.firstChild.className === 'empty') log.innerHTML = '';
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'live';
+    el.className = 'live';
+  }
+  el.textContent = text;
+  log.appendChild(el);
+  if (atBottom) log.scrollTop = log.scrollHeight;
+}
+
+function watch(runId) {
+  if (source) { source.close(); source = null; }
+  viewing = runId;
+  clearLog(null);
+  source = new EventSource('/api/scripts/stream?run=' + encodeURIComponent(runId));
+  // An SSE frame carrying several `data:` lines is delivered as one message
+  // with newlines in it; split so each output line keeps its own colouring.
+  source.onmessage = (e) => e.data.split('\n').forEach(appendLine);
+  source.addEventListener('partial', (e) => setLive(JSON.parse(e.data)));
+  source.addEventListener('end', (e) => {
+    source.close(); source = null;
+    setLive('');
+    // Have the finished report ready before the failure is even read.
+    try { primeReport(JSON.parse(e.data)); } catch {}
+    refresh();
+  });
+  source.onerror = () => { if (source) { source.close(); source = null; } };
+}
+
+// ---------- actions ----------
+
+function select(scriptId) {
+  selected = scriptId;
+  const script = scriptById(scriptId);
+  renderList(true);
+  renderHeader();
+  if (script && script.run) {
+    primeReport(script.run);
+    if (script.run.id !== viewing) watch(script.run.id);
+  } else {
+    if (source) { source.close(); source = null; }
+    viewing = null;
+    clearLog('Not run yet in this session.');
+  }
+}
+
+async function runScript(scriptId) {
+  const script = scriptById(scriptId);
+  if (script.confirm && !confirm(`Run "${script.name}"?\n\n${resolvedCmd(script)}`)) return;
+  selected = scriptId;
+  const res = await fetch('/api/scripts/run', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ script: scriptId, options: picked[scriptId] || {} }),
+  });
+  const data = await res.json();
+  if (data.error) return toast(data.error);
+  watch(data.run.id);
+  await refresh();
+}
+
+async function stopRun(runId) {
+  await fetch('/api/scripts/stop', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ run: runId }),
+  });
+  await refresh();
+}
+
+// The clipboard is only writable inside a live user gesture, and awaiting the
+// report fetch first spends that gesture — the write then fails with
+// NotAllowedError. So the report is fetched ahead of the click and copied
+// synchronously from cache.
+let report = { key: null, text: null };
+
+// Keyed on the line count too, so a still-running script never hands over a
+// report that stopped short of what's on screen.
+const reportKey = (run) => run.id + ':' + run.lines;
+
+async function primeReport(run) {
+  if (!run || report.key === reportKey(run)) return;
+  const key = reportKey(run);
+  try {
+    const text = await (await fetch('/api/scripts/report?run=' + encodeURIComponent(run.id))).text();
+    report = { key, text };
+  } catch { /* the click falls back to the sheet */ }
+}
+
+function copyNow(text) {
+  // execCommand is deprecated but synchronous, permission-free, and works in
+  // every browser that runs this tool; the async API needs a granted origin.
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  ta.remove();
+  return ok;
+}
+
+function copyReport() {
+  const script = scriptById(selected);
+  if (!script) return;
+  if (!script.run) return toast('Nothing to copy yet — run it first');
+
+  const text = report.key === reportKey(script.run) ? report.text : null;
+  if (text && copyNow(text)) return toast('Copied — paste it into Claude');
+
+  // Either the report was not cached in time or the browser refused the write.
+  // Show it in a textarea so ⌘C always has something to grab.
+  openSheet(text, script.run);
+}
+
+async function openSheet(text, run) {
+  const box = $('sheet-text');
+  $('sheet').hidden = false;
+  box.value = text || 'Loading…';
+  if (!text) {
+    await primeReport(run);
+    box.value = report.text || 'Could not load the report.';
+  }
+  box.focus();
+  box.select();
+  box.scrollTop = 0;   // select() leaves the view at the end of the selection
+}
+
+function closeSheet() { $('sheet').hidden = true; }
+
+let toastTimer;
+function toast(message) {
+  const el = $('toast');
+  el.textContent = message;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+$('btn-run').onclick = () => runScript(selected);
+$('btn-stop').onclick = () => { const t = scriptById(selected); if (t && t.run) stopRun(t.run.id); };
+$('btn-copy').onclick = copyReport;
+// mousedown lands before click: a last chance to have the text ready.
+$('btn-copy').onmousedown = () => { const t = scriptById(selected); if (t) primeReport(t.run); };
+$('sheet-copy').onclick = () => { if (copyNow($('sheet-text').value)) { toast('Copied'); closeSheet(); } };
+$('sheet-close').onclick = closeSheet;
+$('sheet').onclick = (e) => { if (e.target === $('sheet')) closeSheet(); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+
+refresh();
+setInterval(refresh, 2500);
+</script>
+</body>
+</html>

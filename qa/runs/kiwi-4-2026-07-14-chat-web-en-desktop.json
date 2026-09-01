@@ -1,0 +1,89 @@
+{
+  "id": "kiwi-4-2026-07-14-chat-web-en-desktop",
+  "title": "2026-07-14 Chat — Web EN Desktop",
+  "created": "2026-07-14T15:47:03Z",
+  "source": "kiwi-tcms",
+  "results": {
+    "QA-CHAT-004": {
+      "Web EN — Desktop": {
+        "status": "PASS",
+        "note": "Live FAQ returned configured Free-tier limits: 30 chat and 23 searches. Evidence/report: docs/test-flows/chat/reports/2026-07-14-web-en-desktop.md",
+        "by": "kiwi:admin",
+        "at": "2026-07-14T15:47:03Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-CHAT-007": {
+      "Web EN — Desktop": {
+        "status": "PASS",
+        "note": "EN Desktop widget: fresh guest session shows one greeting + suggestion chips + guest quota notice. Sent greeting ('Hello')->deterministic greeting reply; FAQ ('What is Rafeeqy Pro?')->correct tier-limits answer (30 msgs/23 searches free, Pro/Max upsell); off-topic ('weather')->polite redirect without guessing/hallucinating shopping intent ('I focus on shopping... not able to check the weather'); ambiguous ('Find a product')->launched category-selection step (not a guess). Config loaded once (GET /api/internal/chat/config?language=en, single call per locale).",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T12:27:43Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-CHAT-008": {
+      "Web EN — Desktop": {
+        "status": "PASS",
+        "note": "EN Desktop widget, signed-in user 10: 'I want a new smartphone' correctly produced the phone-category question 'How will you use it?' with 4 stable single-select options (Heavy gaming/Photography & social media/Work & multitasking/Everyday basic use) - correct localized schema, no irrelevant question. Selecting an option advances the wizard once (answer shown as 'Answered' + user bubble). Note: this specific run's AI chose to give a direct recommendation with 'Search for X' follow-ups after one question rather than asking further budget/brand questions - the wizard is LLM-driven (not a rigid fixed N-question state machine per ChatService.java comments), so question count is AI-discretionary; this is consistent with the documented architecture, not a defect. Multi-select plan-building question (Displays/Input Devices/Furniture/Accessories checkboxes) correctly holds pending state across multiple clicks before requiring an explicit 'Create plan' confirm (verified: selecting 2 items did NOT auto-submit, matching 'Select all that applies' semantics).",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T12:28:09Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-CHAT-009": {
+      "Web EN — Desktop": {
+        "status": "PASS",
+        "note": "EN Desktop: clicked a 'Search for Samsung Galaxy S24 Ultra' chat action -> correctly navigated to /search?q=Samsung+Galaxy+S24+Ultra&rid=... with real streamed results (62 products, provider breakdown, Rafeeqy's Pick banner) and the chat panel auto-minimized to a 'Rafeeqy · N messages' pill (matches documented cached-vs-redirect behavior: fresh/pick-less search redirects to /search + minimizes chat). Reopening the minimized pill correctly restored full prior conversation history + 'Helpful'/'Not helpful' feedback controls on the earlier answer - one logical session, no duplicate/lost messages. No console errors beyond the pre-existing benign GSI_LOGGER warning.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T12:28:29Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-CHAT-010": {
+      "Web EN — Desktop": {
+        "status": "PASS",
+        "note": "QA-CHAT-010 RESOLVED (CHAT-PLAN-SINGLE-SELECT-COLLAPSE-01): SuggestionsBlock.tsx compileAnswers isSimple guard now also requires questions[0].selection !== 'multi', so a single value picked from a multi-select question still emits the structured [QUESTIONS_ANSWERED] payload instead of collapsing to a bare label — hitting the backend deterministic CREATE_PLAN path instead of hallucinated free-form. Verified: tsc build green; orchestrator independently curled the running backend (mode=plan + [QUESTIONS_ANSWERED]\\ items: Wireless Mouse -> event:action CREATE_PLAN, mode reset to general); Opus agent wrote real app.plans/plan_items rows through the downstream endpoint. Frontend-only fix. 2026-07-15.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T12:45:15Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-CHAT-011": {
+      "Web EN — Desktop": {
+        "status": "PASS",
+        "note": "[2026-07-15] PASS — PLAN-TEMPLATE-AR-01 fixed & live-verified. Added name_ar/description_ar (V97) + Arabic seed for all 10 templates (V98); /api/plan-templates?language=ar serves Arabic name/description with stable ids, EN unchanged, blank-AR falls back to EN. Live: ar -> 'انطلاقة اللاعب'/'تجهيز مكتب المنزل' (ids 13/12), en -> 'Gamer Starter'/'Home Office Setup' (same ids). PlanTemplateLocalizationApiTest 3/3.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T08:55:36Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-CHAT-013": {
+      "Web EN — Desktop": {
+        "status": "PASS",
+        "note": "EN Desktop: blank input correctly disables the Send button (client-side, verified via DOM). Oversized input (6000 'a' chars) was accepted by the backend (200 OK) and handled gracefully - fell back to a generic greeting/menu response, no crash/stack-trace/raw error exposed. Feedback: clicked 'Helpful' (aria-label) on an assistant reply -> POST /api/internal/chat/feedback -> 204 No Content (silent success per spec, sets rating on the newest matching ai_reply row). Guest quota policy observed live: guest chat allows greeting/FAQ/off-topic freely but gates deeper wizard progression (e.g. after category selection) behind a 'Sign in to keep chatting and create plans' prompt - consistent with the documented guest-tier limit design, not a raw quota-exceeded error.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T12:29:14Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-CHAT-014": {
+      "Web EN — Desktop": {
+        "status": "PASS",
+        "note": "EN Desktop: 'Close chat' control has a real aria-label and works via keyboard-dispatchable click; Send button is properly disabled (not just visually) when input is blank, satisfying operable-control semantics. Chat panel does not block underlying page interaction (non-modal widget, consistent with 'no trap except modal containment' - this widget isn't a blocking modal so Escape-to-dismiss isn't architecturally required; verified Escape does not close it, noted as a minor observation, not a fail, since the panel has an explicit visible Close button and is not a focus-trapping modal). No console/render errors from the chat panel itself across the whole session's chat testing. Long conversation history (10+ turns accumulated across QA-CHAT-007/008/009/010 testing in one continuous session) scrolled/restored correctly when minimizing and reopening via the pill, no stacked duplicate content.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T12:29:32Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-CHAT-016": {
+      "Web EN — Desktop": {
+        "status": "PASS",
+        "note": "QA-CHAT-016 RESOLVED (CHAT-COMPARE-QUOTA-CHARGE-ON-INVALID-01): compare now validates request shape (CompareService.validateRequestShape) BEFORE checkAndIncrementEvent, so a malformed body 400s (MISSING_PRODUCT) without charging AI_COMPARISON. Orchestrator caught+fixed an Opus regression where the extract moved @Transactional off compare() onto the static validator; restored. Verified: ChatCompareQuotaIntegrationTest 5/5 (2 new no-charge cases, verifyNoInteractions), live on fresh backend (43290) malformed->400 no-charge, valid->increment once. 2026-07-15.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T12:42:50Z",
+        "fingerprint": ""
+      }
+    }
+  }
+}

@@ -1,0 +1,29 @@
+# Lane C manual/live setup specification — 2026-07-14
+
+These 12 cases cannot leave BLOCKED on repository automation alone. Every execution must record the
+app commit/build, backend build, OS/browser/device versions, locale, account fixture IDs and UTC start
+time. Store screenshots/video, accessibility settings and relevant client/server logs under a directory
+named for the case and execution environment. Redact tokens and personal data.
+
+| Case | Exact setup and data | Required run and archived evidence |
+|---|---|---|
+| QA-BACKOFFICE-021 | macOS with Safari and Chrome at 1280×720 and 768px-wide responsive view; disposable admin/rentals-admin; populated tables plus one destructive mutation fixture; VoiceOver, keyboard-only, 200% zoom, Increase Contrast and Reduce Motion. | Traverse every page, table, form, modal and destructive confirmation without pointer; capture focus order, spoken names/states, zoom overflow, contrast and focus restoration. |
+| QA-CHAT-014 | Chrome/Safari desktop, 375×812 browser view, one physical mobile target; widget and `/rafeeqy`; deterministic 100+ message stream and slow/failed stream; keyboard-only, VoiceOver/TalkBack, 200% text/zoom and reduced motion. | Run entry→long conversation→action→failure/retry on both Chat surfaces; archive accessibility tree/screen recording, focus/composer behavior, memory/frame trace and overflow evidence. |
+| QA-MOBILE-007 | One physical Android with FCM and one physical iPhone with APNs, signed disposable account, valid product/plan deep links, notification permission initially undecided. | Deliver and tap from foreground/background/terminated; deny permission, relaunch, re-enable in Settings and deliver again. Archive provider message IDs, device logs, permission screens and one-and-only-one navigation video. |
+| QA-MOBILE-008 | Smallest supported physical Android and iPhone, EN then AR, 150% system text; controllable Wi-Fi proxy for offline/latency/reconnect; seeded pending mutation. | Navigate core shell, background/resume, go offline during mutation, reconnect/retry and rotate. Archive overflow screenshots, semantics output, request log proving no duplicate and state-before/after video. |
+| QA-MOBILE-016 | Physical Android and iPhone with media/audio support; deterministic video fixtures; screen reader enabled for one pass. | Exercise single active player, horizontal panels, background/lock, audio interruption, rotation and player controls. Archive screen recording plus media/session logs proving ownership and lifecycle transitions. |
+| QA-MOBILE-019 | Two physical devices and two disposable accounts; working FCM/APNs; rotate one device token; distinct favorites and two notification pages; valid and invalid deep links. | Switch accounts, mutate favorites/read state, paginate, rotate token, and deliver valid/invalid pushes in foreground/background/terminated. Archive server notification/token rows, delivery IDs, device logs and cross-user isolation screenshots. |
+| QA-MOBILE-022 | Smallest supported phone plus large phone/tablet on Android/iOS; EN/AR; 200% system text; VoiceOver/TalkBack, reduced motion, increased contrast; rotation enabled. | Sweep every declared route and restoration path, rotate/background/relaunch. Archive a route×device×locale checklist, overflow screenshots, semantics/focus recordings and restored-route evidence. |
+| QA-MOBILE-023 | Physical Android and iPhone with pointer event logging; widget enabled in EN/AR; both radial-action firing modes configured. | Tap, hold for 600 ms, invoke all five actions in each mode, drag/snap/relaunch, exercise hidden-route transitions and RTL mirroring. Archive raw pointer timestamps, destination log and screen recording. |
+| QA-MOBILE-024 | Physical Android and iPhone; animation scale normal then reduced; keyboard available; seeded Search pick/result and Chat panel state. | Verify panel/page continuity, keyboard inset, minimize snapshot, navigation flight, results nudge and Search pick bubble across background/resume. Archive 60 fps screen capture, frame timings and lifecycle logs. |
+| QA-PLATFORM-008 | Push-capable physical browser/device with valid local HTTPS origin, VAPID keys and service worker; disposable signed user; seeded tracked product and two controlled price snapshots; notification permission undecided. | Subscribe, run the real local price-drop job, click notification, mark read, repeat same snapshot for dedupe, then a later qualifying drop for re-alert. Archive subscription/job/notification IDs, service-worker console and click-through video. |
+| QA-WEB-016 | Safari and Chrome at desktop, tablet, 375×812 and smallest supported viewport; EN/AR; keyboard-only, VoiceOver, 200% zoom, Increase Contrast and Reduce Motion; representative data on every route. | Sweep every route/modal/form/table, including errors and destructive actions. Archive route×viewport checklist, focus order, spoken names/states, overflow and motion behavior. |
+| QA-SEARCH-010 | First pass: deterministic golden corpus and recorded providers. Live pass only after explicit approval: named small store allow-list, hard query/request cap, paid-provider budget cap and rollback switch; unique correlation ID per query. | Run every corpus query before live traffic, then only approved stores. Archive query, normalized intent, provider result/count/latency/error, ranking output and total calls/cost; preserve zero-result and failure rows. |
+
+## Release decision rule
+
+- PASS requires every row in the case's declared device/locale/state matrix and every expected result.
+- FAIL requires a complete run that preserves later-step evidence after a defect where possible.
+- Missing hardware, credentials, push setup, live approval or any unexecuted branch remains BLOCKED.
+- `QA-SEARCH-010` must not make a live or paid request without a new explicit approval that names the
+  store allow-list and budget; the deterministic half alone does not complete the case.

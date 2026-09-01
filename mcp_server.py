@@ -1,0 +1,372 @@
+#!/usr/bin/env python3
+"""MCP wrapper around the console, so Claude Code gets ops_* tools.
+
+Everything here is already reachable with curl against localhost:7777 — this
+exists so Claude *knows* it is reachable without being told, and so the answers
+come back small. `/api/scripts/state` is a few hundred lines of JSON; `ops_state`
+renders the same thing as a dozen lines of text.
+
+The QA and task halves of the console are plain JSON on the same port and need
+no wrapper: `/api/qa/state`, `/api/qa/next`, `/api/tasks`.
+
+Registered in .mcp.json at the repo root. Stdlib only, like serve.py: this runs
+under whatever python3 Claude Code has, with no venv.
+
+The console is the source of truth. If it is not running, every tool says so
+and says how to start it, instead of failing with a connection error.
+"""
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+
+PORT = os.environ.get("CONSOLE_PORT", os.environ.get("OPS_PORT", "7777"))
+BASE = "http://localhost:%s" % PORT
+NOT_RUNNING = (
+    "The console is not running on :%s, so there is nothing to query.\n"
+    "Start it with:  python3 tools/console/serve.py\n"
+    "(Warning: starting it is fine, but *re*starting it kills every service it "
+    "already owns — the user's dev servers included.)" % PORT
+)
+
+
+# --- talking to the console ---------------------------------------------------
+
+def http(path, payload=None, timeout=30):
+    """GET, or POST when payload is given. Returns (ok, body_or_error)."""
+    data = json.dumps(payload).encode() if payload is not None else None
+    req = urllib.request.Request(
+        BASE + path, data=data,
+        headers={"Content-Type": "application/json"} if data else {})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return True, resp.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", "replace")[:400]
+        try:
+            body = json.loads(body).get("error") or body
+        except ValueError:
+            pass
+        return False, "%s: %s (HTTP %s)" % (path.split("?")[0], body, exc.code)
+    except (urllib.error.URLError, OSError):
+        return False, NOT_RUNNING
+
+
+def get_json(path):
+    ok, body = http(path)
+    if not ok:
+        return None, body
+    return json.loads(body), None
+
+
+# --- formatting ---------------------------------------------------------------
+
+def ago(ts):
+    if not ts:
+        return ""
+    secs = max(0, int(time.time() - ts))
+    if secs < 90:
+        return "%ds ago" % secs
+    if secs < 5400:
+        return "%dm ago" % (secs // 60)
+    if secs < 172800:
+        return "%dh ago" % (secs // 3600)
+    return "%dd ago" % (secs // 86400)
+
+
+def run_line(run):
+    bits = ["%-18s" % run["script_id"], "%-8s" % run["status"]]
+    if run.get("exit_code") is not None:
+        bits.append("exit %-3s" % run["exit_code"])
+    else:
+        bits.append("        ")
+    bits.append("%6.1fs" % (run.get("duration") or 0))
+    bits.append("%-9s" % ago(run.get("started")))
+    bits.append(run["id"])
+    return "  " + " ".join(bits)
+
+
+def format_state(state, group=None):
+    out = ["Repo: %s" % state["repo"], ""]
+
+    running = [s for s in state["scripts"]
+               if s.get("run") and s["run"]["status"] == "running"]
+    if running:
+        out.append("RUNNING")
+        for script in running:
+            out.append(run_line(script["run"]))
+        out.append("")
+
+    finished = [r for r in state["runs"] if r["status"] != "running"][:8]
+    if finished:
+        out.append("RECENT RUNS (newest first)")
+        for run in finished:
+            out.append(run_line(run))
+        out.append("")
+
+    ports = [s for s in state["scripts"] if s.get("port")]
+    if ports:
+        out.append("PORTS  " + " · ".join(
+            "%s %s%s" % (t["port"], "up" if t["port_open"] else "DOWN", "")
+            for t in sorted(ports, key=lambda t: t["port"])))
+        out.append("")
+
+    groups = {}
+    for script in state["scripts"]:
+        groups.setdefault(script["group"], []).append(script)
+    out.append("SCRIPTS")
+    for name, scripts in groups.items():
+        if group and name.lower() != group.lower():
+            continue
+        out.append("  %s:" % name)
+        for script in scripts:
+            flags = []
+            if script["service"]:
+                flags.append("service")
+            if script["confirm"]:
+                flags.append("confirms")
+            for opt in script["options"]:
+                flags.append("%s=%s" % (
+                    opt["id"], "|".join(c["id"] for c in opt["choices"])))
+            suffix = ("  [%s]" % ", ".join(flags)) if flags else ""
+            out.append("    %-18s %s%s" % (script["id"], script["name"], suffix))
+    return "\n".join(out)
+
+
+def latest_run_id(state, script_id=None):
+    for run in state["runs"]:
+        if script_id is None or run["script_id"] == script_id:
+            return run["id"]
+    return None
+
+
+# --- the tools ----------------------------------------------------------------
+
+def tool_state(args):
+    state, err = get_json("/api/scripts/state")
+    if err:
+        return err
+    return format_state(state, args.get("group"))
+
+
+def tool_run(args):
+    script = args.get("script") or args.get("task")
+    if not script:
+        return "ops_run needs a script id. Call ops_state to see them."
+
+    ok, body = http("/api/scripts/run", {"script": script, "options": args.get("options")})
+    if not ok:
+        if "unknown script" in body:
+            body += "\nCall ops_state for the script ids — scripts.json is edited live."
+        return body
+    started = json.loads(body)
+    if started.get("error"):
+        return "Could not start %r: %s" % (script, started["error"])
+    run = started["run"]
+    head = "Started %s (%s)\n  $ cd %s && %s\n  log: %s" % (
+        run["script_name"], run["id"], run["cwd"], run["full_cmd"], run["log"])
+
+    if run["service"]:
+        return (head + "\n\nThis is a long-running service — it is not expected "
+                "to exit. Check on it with ops_state, read its output with "
+                "ops_report, and stop it with ops_stop.")
+
+    budget = float(args.get("wait_seconds", 120))
+    deadline = time.time() + budget
+    while time.time() < deadline:
+        time.sleep(1.5)
+        state, err = get_json("/api/scripts/state")
+        if err:
+            return head + "\n\n" + err
+        current = next((r for r in state["runs"] if r["id"] == run["id"]), None)
+        if current and current["status"] != "running":
+            ok, report = http("/api/scripts/report?run=" + run["id"])
+            return report if ok else head + "\n\n" + report
+
+    return (head + "\n\nStill running after %gs. It was not stopped — call "
+            "ops_report with run=%s when you want the outcome." % (budget, run["id"]))
+
+
+def tool_report(args):
+    run_id = args.get("run")
+    if not run_id or run_id == "latest":
+        state, err = get_json("/api/scripts/state")
+        if err:
+            return err
+        wanted = args.get("script") or args.get("task")
+        run_id = latest_run_id(state, wanted)
+        if not run_id:
+            return "No runs yet%s." % (" for script %r" % wanted if wanted else "")
+    ok, body = http("/api/scripts/report?run=" + run_id)
+    return body
+
+
+def tool_stop(args):
+    run_id = args.get("run")
+    if not run_id:
+        state, err = get_json("/api/scripts/state")
+        if err:
+            return err
+        running = [r for r in state["runs"] if r["status"] == "running"]
+        if len(running) != 1:
+            return ("ops_stop needs a run id — %d runs are active. Call "
+                    "ops_state to pick one." % len(running))
+        run_id = running[0]["id"]
+    ok, body = http("/api/scripts/stop", {"run": run_id})
+    if not ok:
+        return body
+    return "Stopped %s (the whole process group, not just the shell)." % run_id
+
+
+TOOLS = [
+    {
+        "name": "ops_state",
+        "description":
+            "What the console is doing right now: running scripts, the last "
+            "few runs with their exit codes, whether each declared port answers, "
+            "and every script that can be started. Use this instead of asking the "
+            "user what is running or what broke. QA verdicts and the task board "
+            "are on the same port: GET /api/qa/state, /api/qa/next, /api/tasks.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "group": {"type": "string",
+                          "description": "Only list scripts in this group "
+                                         "(Local, Mobile, Checks, Prod)."},
+            },
+        },
+        "fn": tool_state,
+    },
+    {
+        "name": "ops_run",
+        "description":
+            "Start a script by id and wait for it, returning the full report "
+            "(command, exit code, last 200 lines). Long-running services return "
+            "immediately. Scripts marked 'confirms' in ops_state are destructive "
+            "or deploy to production — ask the user before running those.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "script": {"type": "string", "description": "Script id from ops_state."},
+                "options": {
+                    "type": "object",
+                    "description": "Option choices, e.g. {\"backend\": \"prod\"}. "
+                                   "ops_state lists each script's option ids.",
+                },
+                "wait_seconds": {
+                    "type": "number",
+                    "description": "How long to wait before returning early "
+                                   "without stopping the run. Default 120.",
+                },
+            },
+            "required": ["script"],
+        },
+        "fn": tool_run,
+    },
+    {
+        "name": "ops_report",
+        "description":
+            "The self-contained report for a run: script, command, working "
+            "directory, chosen options, exit code, log path and the last 200 "
+            "lines. Defaults to the most recent run of any script.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "run": {"type": "string", "description": "Run id, or 'latest'."},
+                "script": {"type": "string",
+                           "description": "Report on the newest run of this script."},
+            },
+        },
+        "fn": tool_report,
+    },
+    {
+        "name": "ops_stop",
+        "description":
+            "Stop a running script, killing its whole process group. Defaults to "
+            "the only active run when there is exactly one.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "run": {"type": "string", "description": "Run id from ops_state."},
+            },
+        },
+        "fn": tool_stop,
+    },
+]
+
+
+# --- JSON-RPC over stdio ------------------------------------------------------
+
+PROTOCOL_VERSION = "2025-06-18"
+
+
+def handle(msg):
+    """Returns a response dict, or None for notifications."""
+    method = msg.get("method")
+    msg_id = msg.get("id")
+    params = msg.get("params") or {}
+
+    def result(payload):
+        return {"jsonrpc": "2.0", "id": msg_id, "result": payload}
+
+    if method == "initialize":
+        return result({
+            "protocolVersion": params.get("protocolVersion", PROTOCOL_VERSION),
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "ops", "version": "1.0.0"},
+        })
+
+    if method == "ping":
+        return result({})
+
+    if method == "tools/list":
+        return result({"tools": [
+            {k: t[k] for k in ("name", "description", "inputSchema")}
+            for t in TOOLS
+        ]})
+
+    if method == "tools/call":
+        name = params.get("name")
+        tool = next((t for t in TOOLS if t["name"] == name), None)
+        if not tool:
+            return result({
+                "content": [{"type": "text", "text": "No such tool: %s" % name}],
+                "isError": True,
+            })
+        try:
+            text = tool["fn"](params.get("arguments") or {})
+        except Exception as exc:  # a tool must never take the server down
+            return result({
+                "content": [{"type": "text",
+                             "text": "%s failed: %s: %s" % (
+                                 name, type(exc).__name__, exc)}],
+                "isError": True,
+            })
+        return result({"content": [{"type": "text", "text": text}]})
+
+    if msg_id is None:  # a notification we do not care about
+        return None
+
+    return {"jsonrpc": "2.0", "id": msg_id,
+            "error": {"code": -32601, "message": "Method not found: %s" % method}}
+
+
+def main():
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            continue
+        response = handle(msg)
+        if response is not None:
+            sys.stdout.write(json.dumps(response) + "\n")
+            sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    main()

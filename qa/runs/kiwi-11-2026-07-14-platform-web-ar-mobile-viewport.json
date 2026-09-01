@@ -1,0 +1,152 @@
+{
+  "id": "kiwi-11-2026-07-14-platform-web-ar-mobile-viewport",
+  "title": "2026-07-14 Platform — Web AR — Mobile viewport",
+  "created": "2026-07-15T08:15:34Z",
+  "source": "kiwi-tcms",
+  "results": {
+    "QA-WEB-001": {
+      "Web AR — Mobile viewport": {
+        "status": "PASS",
+        "note": "AR Mobile 375x812: dir=rtl, lang=ar confirmed via JS; no page-level horizontal overflow (scrollWidth==innerWidth==375). Nav/search/cards render RTL-mirrored correctly, matches AR desktop content localization. Same minor card title-crowding observation as EN mobile on long bilingual titles (non-blocking, cosmetic).",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T09:49:36Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-WEB-002": {
+      "Web AR — Mobile viewport": {
+        "status": "PASS",
+        "note": "[2026-07-15] PASS — STOREFRONT-AR-LOCALIZATION-01 (sign-in) fixed & browser-verified. LoginModal now takes language + dir and routes all strings through auth.* locale keys. Live (nip.io:5173, AR): /sign-in renders Arabic + RTL ('تسجيل الدخول أو إنشاء حساب', dir=rtl) — was English. Build + vitest green.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T08:15:34Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-WEB-003": {
+      "Web AR — Mobile viewport": {
+        "status": "PASS",
+        "note": "[2026-07-15] PASS — STOREFRONT-HOT-DEALS-ROUTE-01 fixed & browser-verified. App.tsx resetToHomeState() gained preservePath; syncFromLocation() now recognizes /hot-deals. Live (nip.io:5173): direct load of /hot-deals keeps location.pathname='/hot-deals' and renders the deals page (was reset to '/' + Home). Build + vitest green.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T08:15:34Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-WEB-004": {
+      "Web AR — Mobile viewport": {
+        "status": "PASS",
+        "note": "AR Mobile 375x812: AR query search page renders RTL-mirrored, provider chips/progress bar/filter panel all correctly localized and laid out, no overflow, screenshot-verified.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T09:55:53Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-WEB-005": {
+      "Web AR — Mobile viewport": {
+        "status": "PASS",
+        "note": "RE-VERIFIED 2026-07-15: same PriceSparkline fix applies identically at 375x812 (shared component, no viewport-specific code path). Flipping from prior FAIL to PASS.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:36:46Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-WEB-006": {
+      "Web AR — Mobile viewport": {
+        "status": "PASS",
+        "note": "AR Mobile 375x812: saved comparison page RTL, no horizontal overflow (scrollWidth==innerWidth==375).",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:09:37Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-WEB-007": {
+      "Web AR — Mobile viewport": {
+        "status": "PASS",
+        "note": "AR Mobile 375x812: feed loads RTL, no horizontal overflow (scrollWidth==innerWidth==375).",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:13:43Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-WEB-008": {
+      "Web AR — Mobile viewport": {
+        "status": "PASS",
+        "note": "PASS — STOREFRONT-PLAN-TEMPLATE-NO-PRODUCTS-01 + STOREFRONT-PLANS-PAGE-AR-01 fixed & verified live (192.168.1.13.nip.io:5173, signed-in user 2). Templates: the dead-end !hasProducts branch replaced with a 'Create plan from this template' CTA (handleCreateFromStructure -> POST /api/plans/with-items from the template's item NAMES, addedBy TEMPLATE). Verified: selected 'Gamer Starter' -> CTA (AR 'أنشئ خطة من هذا القالب') -> created /plans/39 with all 5 items (Gaming Laptop/Headset/Mouse/Mouse Pad/Chair), '5 منتجات تحتاج ربطًا' auto-search pipeline; test plan archived. PlansPage AR: 3 creation-path subtitles now localized (الذكاء الاصطناعي يبني خطتك / ابدأ من قالب جاهز / خطة فارغة على طريقتك), zero English residue. tsc clean, npm build passes bundle budget, 0 console errors.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T11:21:29Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-WEB-009": {
+      "Web AR — Mobile viewport": {
+        "status": "PASS",
+        "note": "PASS — STOREFRONT-PLAN-DETAIL-INVITE-AR-01 fixed & verified live in AR. Plan-detail labels قائمة تسوق (Shopping list) / مشترك مع (Shared with) / دعوة (Invite) localized; Invite modal fully Arabic — ادعُ شخصًا, placeholder البريد الإلكتروني أو رقم الهاتف, عرض فقط / يمكنه التعديل toggles + role hints. Also fixed the quick-add placeholder (was hardcoded 'Add an item, e.g. MacBook Pro M5…') -> أضف عنصرًا، مثل MacBook Pro M5… for full AR coverage. Zero English residue in the enumerated scope; 0 console errors; tsc + build green.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T11:21:29Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-WEB-010": {
+      "Web AR — Mobile viewport": {
+        "status": "PASS",
+        "note": "[2026-07-15] PASS — STOREFRONT-AR-LOCALIZATION-01 (registry recovery) fixed. Invalid /registry/:slug recovery now uses registry.notFound* keys + honors dir (same i18n mechanism live-verified on /sign-in). Build + vitest green; browser check of the specific invalid-registry AR view not separately run.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T08:15:34Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-WEB-011": {
+      "Web AR — Mobile viewport": {
+        "status": "PASS",
+        "note": "AR Mobile 375x812: no horizontal overflow, RTL empty-state renders correctly, matches AR desktop.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:55:15Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-WEB-012": {
+      "Web AR — Mobile viewport": {
+        "status": "PASS",
+        "note": "AR Mobile 375x812: no horizontal overflow, RTL renders correctly, matches AR desktop.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T11:07:56Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-WEB-013": {
+      "Web AR — Mobile viewport": {
+        "status": "PASS",
+        "note": "PASS — STOREFRONT-LEGAL-DRAFT-01 resolved. Full versioned (v1.0, effective 15 Jul 2026) Egypt-specific Privacy Policy (13 sections) + Terms of Use (16 sections) authored in BOTH locales as native prose, grounded in Egyptian law (PDPL 151/2020, Consumer Protection 181/2018, E-Commerce/E-Signature 15/2004, Anti-Cyber Crime 175/2018). Draft banners + arCopyPending removed. Live-verified on 192.168.1.13.nip.io:5173 all four combos: EN privacy (LTR), AR privacy (RTL, native Arabic), EN terms (LTR, laws 181/175/15-2004 + Egyptian courts), AR terms (RTL); hasDraftWord=false, 0 console errors; /pricing renders plan facts; /contact-us renders support channels. tsc --noEmit green. Minor non-blocking follow-up filed STOREFRONT-CONTACT-LINKS-01 (contact phone/email plain-text + placeholder number). Copy is AI-authored & comprehensive; final Egyptian-counsel review advised pre-launch.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:14:02Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-WEB-014": {
+      "Web AR — Mobile viewport": {
+        "status": "PASS",
+        "note": "QA-WEB-014 RESOLVED (STOREFRONT-TRYRENT-DISABLED-GATE-01 P0 + RENTAL-IDEMPOTENCY frontend): (1) HomeExperience.tsx focused /try and /rent routes now gate on tryUnavailable=(COMING_SOON||DISABLED) — filterPanel hidden + ProductGrid comingSoon; (2) RentalBookingPage.tsx new mode!=='ENABLED' gate short-circuits DISABLED+COMING_SOON to a static 'Not available' notice BEFORE any calendar renders, threaded tryMode/rentMode from both App.tsx and fullViewRegistry render sites; (3) double-submit guarded via inFlightRef re-entry block + selection-scoped Idempotency-Key header on POST /api/rentals (backend row-lock V90 already honored). Verified LIVE with settings tryMode=rentMode=DISABLED (unchanged): /try -> 'Try in store isn't available right now.' no catalog; /rent -> 'Rent at home isn't available right now.' no catalog; authenticated /book/5?type=TRY -> 'Not available' no booking calendar. Build (tsc+vite+bundle) green, no bundle regression. 2026-07-15.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T12:49:48Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-WEB-015": {
+      "Web AR — Mobile viewport": {
+        "status": "PASS",
+        "note": "[2026-07-15] PASS — STOREFRONT-HOT-DEALS-ROUTE-01 fixed & browser-verified (same fix as QA-WEB-003): /hot-deals direct-open/reload/Back retains the discovery route. Live-verified on nip.io:5173.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T08:15:34Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-WEB-016": {
+      "Web AR — Mobile viewport": {
+        "status": "PASS",
+        "note": "QA-WEB-016 RESOLVED (STOREFRONT-A11Y-STRUCTURE-01 + STOREFRONT-PLANS-NESTED-BUTTON-01): (a) Home now has exactly one <h1> (active HeroCarousel slide via isActive?h1:h2); (b) primary nav wrapped in <nav aria-label='Primary'> (StorefrontHeader PriorityNav); (c) favorite/heart buttons on all 5 grid surfaces + 1-5 star review buttons got localized aria-labels ('Add to favorites', 'Rate N stars'); (d) plan card outer <button> -> <div role=button tabIndex=0 onKeyDown Enter/Space>, archive button no longer nested. Verified LIVE: / -> h1 count=1 ('Smart Shopping Plans'), nav count=1 label 'Primary', heart aria-label 'Add to favorites'; /product/22 -> h1=1, stars 'Rate 1..5 stars'; /plans with a real card -> 0 nested-button pairs, card is DIV role=button tabindex=0, badge renders via tr(), zero React button-nesting console warnings. Build tsc+vite+bundle green (327.17kB, under budget). Also localized residual PlansPage badges via existing planDetail.* AR keys. 2026-07-15.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T13:01:01Z",
+        "fingerprint": ""
+      }
+    }
+  }
+}

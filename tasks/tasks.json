@@ -1,0 +1,916 @@
+{
+  "tasks": [
+    {
+      "id": "T-0001",
+      "title": "Stop retrying a failed search POST automatically",
+      "status": "done",
+      "notes": "RESOLVED BY e68154ea (the T-0003 fix). No retry ever existed and no further code change was needed.\n\nRe-measured on localhost:5173 with a pre-boot window.fetch harness that answered POST /api/internal/ingestion/product-search with a chosen status and timestamped every send, so the count and the spacing are both observed rather than inferred.\n\nBASELINE (App.tsx at e68154ea~1), one direct load of /search?q=... each: 429 sent twice 4ms apart, 500 sent twice 4ms apart, 409 sent twice 5ms apart.\n\nThe 4-5ms spacing is what settles it. A retry would have shown a backoff gap; 4ms is React StrictMode mounting the location-hydration effect twice. The original card said the two sends were about 1.0s apart, which is what made this look like an auto-retry policy bug. It is not one. Both sends leave in the same tick, and the second existed only because a blanket unmount-abort effect killed the first during the mount rehearsal. Same defect as T-0003.\n\nAFTER e68154ea, same harness, same three statuses: 429 one send, 500 one send, 409 one send. Nothing arrived later either; each was watched for 7-8 seconds.\n\nRecovery UI is correct and localized. EN 429 renders \"That's a lot of searches at once. Wait a moment, then try again.\" with a manual Try again. EN 500 renders \"Something broke on our side. Try again in a moment.\" AR 429 at lang=ar renders RTL, dir=rtl lang=ar, with the localized message and a manual button. Recovery is always user-initiated.\n\nHarness removed; apps/storefront/index.html is back to its committed content. Final clean confirmation with no harness: /search?q=air fryer philips sent one POST, returned 57 matches across 9 stores, and fresh_searches_used went 0 to 1.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-WEB-015"
+      ],
+      "created": "2026-09-01T09:43:39Z",
+      "updated": "2026-09-01T11:20:12Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T09:43:39Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T09:43:39Z",
+          "by": "cli"
+        },
+        {
+          "to": "todo",
+          "at": "2026-09-01T09:46:56Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T11:15:48Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T11:20:12Z",
+          "by": "cli"
+        }
+      ],
+      "kind": "bug"
+    },
+    {
+      "id": "T-0002",
+      "title": "Show the pricing page only on /pricing, not /favorites",
+      "status": "done",
+      "notes": "Signed out, /favorites renders the whole pricing page; URL and title still say favorites. App.tsx:3459-3466 plus the pricingVisible early return at :1698.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-WEB-015"
+      ],
+      "created": "2026-09-01T09:43:39Z",
+      "updated": "2026-09-01T11:22:18Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T09:43:39Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T09:44:34Z",
+          "by": "board"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-01T09:44:35Z",
+          "by": "board"
+        },
+        {
+          "to": "todo",
+          "at": "2026-09-01T09:46:56Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T10:03:26Z",
+          "by": "board"
+        },
+        {
+          "to": "todo",
+          "at": "2026-09-01T10:03:28Z",
+          "by": "board"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T11:21:07Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T11:22:18Z",
+          "by": "cli"
+        }
+      ],
+      "kind": "bug"
+    },
+    {
+      "id": "T-0003",
+      "title": "Send the search POST once per real load",
+      "status": "done",
+      "notes": "A real /search?q=... load puts POST /api/internal/ingestion/product-search on the wire three times (one 200 then aborted, one aborted, one 200 then aborted), and top-searches three times with it. Two were answered before being aborted, so the popularity and quota side effects had already started.",
+      "owner": "qaid",
+      "priority": "P0",
+      "cases": [
+        "QA-WEB-015"
+      ],
+      "created": "2026-09-01T09:46:47Z",
+      "updated": "2026-09-01T11:14:04Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T09:46:47Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T10:03:20Z",
+          "by": "board"
+        },
+        {
+          "to": "todo",
+          "at": "2026-09-01T10:03:21Z",
+          "by": "board"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-01T10:04:06Z",
+          "by": "board"
+        },
+        {
+          "to": "todo",
+          "at": "2026-09-01T10:04:35Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T11:05:56Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-01T11:07:56Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T11:14:04Z",
+          "by": "cli"
+        }
+      ],
+      "kind": "bug"
+    },
+    {
+      "id": "T-0004",
+      "title": "Give unknown product, comparison and category links a real not-found",
+      "status": "done",
+      "notes": "/product/<unknown> shows the bare English 'Product not found (404)' even under lang=ar, printing the status code and offering no way out. /compare/<unknown-slug> silently renders the compare landing page, so a dead shared link looks like an empty form. /category/<unknown> echoes the raw code into document.title.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-WEB-015"
+      ],
+      "created": "2026-09-01T09:46:47Z",
+      "updated": "2026-09-01T11:29:07Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T09:46:47Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T11:22:23Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T11:29:07Z",
+          "by": "cli"
+        }
+      ],
+      "kind": "bug"
+    },
+    {
+      "id": "T-0005",
+      "title": "Load Leaflet only when the map is on screen",
+      "status": "done",
+      "notes": "A plain /edit-profile load downloads react-leaflet, leaflet and leaflet.css (53 KB in dev) on a page that renders no map at all - the picker is gated behind deliveryEnabled, which is off. The route split is fine; EditProfileModal.tsx:12 imports LocationPicker statically. A dynamic import at the point of use fixes it.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-PLATFORM-001"
+      ],
+      "created": "2026-09-01T09:46:47Z",
+      "updated": "2026-09-01T12:36:52Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T09:46:47Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T12:27:53Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T12:36:52Z",
+          "by": "cli"
+        }
+      ],
+      "kind": "bug"
+    },
+    {
+      "id": "T-0006",
+      "title": "Stop the home page loading every feed three times",
+      "status": "done",
+      "notes": "One clean-storage load of / issues hot-deals x3, top-searches x3, rafeeqy-picks x3, popular-comparisons x3, guest-limits x6 and categories/config/coupons/plan-templates x2 each, reproduced on a second load. Two mounted loaders (the deprecated useHomeSnapshot and the per-section fetches in App.tsx) plus StrictMode.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-WEB-001"
+      ],
+      "created": "2026-09-01T09:46:47Z",
+      "updated": "2026-09-01T11:38:15Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T09:46:47Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T11:33:05Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T11:38:15Z",
+          "by": "cli"
+        }
+      ],
+      "kind": "bug"
+    },
+    {
+      "id": "T-0007",
+      "title": "Keep ?lang=ar when the home route is shared",
+      "status": "done",
+      "notes": "/?lang=ar is silently stripped on the home route although /pricing?lang=ar works, so a shared Arabic home link opens in English.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-WEB-001"
+      ],
+      "created": "2026-09-01T09:46:47Z",
+      "updated": "2026-09-01T11:42:37Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T09:46:47Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T11:38:23Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T11:42:37Z",
+          "by": "cli"
+        }
+      ],
+      "kind": "bug"
+    },
+    {
+      "id": "T-0008",
+      "title": "Make the contact page actually contactable",
+      "status": "done",
+      "notes": "/contact-us has no form, no mailto:, no tel:, no wa.me and zero anchors in main, and publishes a placeholder phone +20 2 0000 0000 in both locales. PricingPage.tsx:801 already renders a proper mailto with a prefilled subject - that is the pattern.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-WEB-013"
+      ],
+      "created": "2026-09-01T09:46:47Z",
+      "updated": "2026-09-01T11:45:19Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T09:46:47Z",
+          "by": "qaid"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T11:45:19Z",
+          "by": "cli"
+        }
+      ],
+      "kind": "bug"
+    },
+    {
+      "id": "T-0009",
+      "title": "Make the footer's legal navigation real links",
+      "status": "done",
+      "notes": "All 16 footer nav items are <button> with no href, so privacy, terms and contact cannot be opened in a new tab, copied, or crawled. Zero anchors in main on all three legal pages.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-WEB-013"
+      ],
+      "created": "2026-09-01T09:46:47Z",
+      "updated": "2026-09-01T11:47:19Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T09:46:47Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T11:45:23Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T11:47:19Z",
+          "by": "cli"
+        }
+      ],
+      "kind": "bug"
+    },
+    {
+      "id": "T-0010",
+      "title": "Stop pricing claiming Pro coverage that Free already has",
+      "status": "done",
+      "notes": "The Pro-only bullet 'More stores in your results' is contradicted by fullerStoreCoverage: true on the FREE tier in /api/usage/tier-plans. Every other figure on the page matches the API exactly.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-WEB-013"
+      ],
+      "created": "2026-09-01T09:46:47Z",
+      "updated": "2026-09-01T11:49:07Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T09:46:47Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T11:47:23Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T11:49:07Z",
+          "by": "cli"
+        }
+      ],
+      "kind": "bug"
+    },
+    {
+      "id": "T-0011",
+      "title": "Translate the browser tab title in Arabic",
+      "status": "done",
+      "notes": "document.title stays English on every route measured under lang=ar and dir=rtl - nine routes checked, including 'Rafeeky Picks — Rafeeky' and 'Coupons & Deals — Rafeeky'.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-WEB-013"
+      ],
+      "created": "2026-09-01T09:46:47Z",
+      "updated": "2026-09-01T11:52:47Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T09:46:47Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T11:49:16Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T11:52:47Z",
+          "by": "cli"
+        }
+      ],
+      "kind": "bug"
+    },
+    {
+      "id": "T-0012",
+      "title": "Announce streamed search results to a screen reader",
+      "status": "done",
+      "notes": "The search results surface has zero [aria-live], zero role=status/alert/progressbar/log and zero aria-busy while results stream in per store, and no h1 at all - the heading sequence is 164 consecutive h3s.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-WEB-016"
+      ],
+      "created": "2026-09-01T09:46:47Z",
+      "updated": "2026-09-01T12:01:03Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T09:46:47Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T11:56:44Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T12:01:03Z",
+          "by": "cli"
+        }
+      ],
+      "kind": "bug"
+    },
+    {
+      "id": "T-0013",
+      "title": "Name the image-only buttons in Popular comparisons",
+      "status": "done",
+      "notes": "Three focusable buttons on the home page have no accessible name: image-only <button class=\"relative w-full overflow-hidden bg-white\"> wrapping a product img. Two carry style=cursor:default yet are still tab stops.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-WEB-016"
+      ],
+      "created": "2026-09-01T09:46:48Z",
+      "updated": "2026-09-01T12:12:15Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T09:46:48Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T12:05:20Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T12:12:15Z",
+          "by": "cli"
+        }
+      ],
+      "kind": "bug"
+    },
+    {
+      "id": "T-0014",
+      "title": "Give the storefront a skip link",
+      "status": "done",
+      "notes": "There is no skip link on any route, and the home page has 98 focusable elements, so a keyboard user traverses the whole header before reaching main content.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-WEB-016"
+      ],
+      "created": "2026-09-01T09:46:48Z",
+      "updated": "2026-09-01T12:16:57Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T09:46:48Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T12:12:15Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T12:16:57Z",
+          "by": "cli"
+        }
+      ],
+      "kind": "bug"
+    },
+    {
+      "id": "T-0015",
+      "title": "Give the search input a focus ring that renders",
+      "status": "done",
+      "notes": "StorefrontHeader.tsx:1401 sets focus-visible:ring-blue-100 with no ring-width utility, so the focused input computes --tw-ring-shadow: 0 0 #0000 and --tw-ring-offset-width: 0px - the ring cannot render however focus arrives. The base class also carries outline-none.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-WEB-016"
+      ],
+      "created": "2026-09-01T09:46:48Z",
+      "updated": "2026-09-01T12:05:17Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T09:46:48Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T12:03:45Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T12:05:17Z",
+          "by": "cli"
+        }
+      ],
+      "kind": "bug"
+    },
+    {
+      "id": "T-0016",
+      "title": "Fix the white flash before the branded splash",
+      "status": "done",
+      "notes": "A pure-white frame lasts ~350-450 ms before the branded splash: frames at 796-1135 ms are 95-99.7% #ffffff. LaunchScreen.storyboard has a white background and all three LaunchImage PNGs are 1x1.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-MOBILE-009"
+      ],
+      "created": "2026-09-01T09:46:48Z",
+      "updated": "2026-09-01T12:57:44Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T09:46:48Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T12:47:46Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T12:57:44Z",
+          "by": "cli"
+        }
+      ],
+      "kind": "bug"
+    },
+    {
+      "id": "T-0017",
+      "title": "Keep the healthy home sections when the primary feed 500s",
+      "status": "done",
+      "notes": "A 500 on /api/storefront/home wipes every section, including the ones whose own call returned 200. It is PRIMARY in home_repository.dart so its failure propagates to homeFeedProvider; the supplementary sections already degrade correctly one by one.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-MOBILE-009"
+      ],
+      "created": "2026-09-01T09:46:48Z",
+      "updated": "2026-09-01T12:31:11Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T09:46:48Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T12:24:32Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T12:31:11Z",
+          "by": "cli"
+        }
+      ],
+      "kind": "bug"
+    },
+    {
+      "id": "T-0018",
+      "title": "Stop the Plans summary strip truncating its own numbers",
+      "status": "done",
+      "notes": "'Nothing saved yet' renders as 'Nothing ...' in _SummaryStrip (plans_list_screen.dart:235-290): maxLines 1, ellipsis, fontSize 16, inside an Expanded third of a Row. The same string renders in full in the wider Profile banner.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-MOBILE-009"
+      ],
+      "created": "2026-09-01T09:46:48Z",
+      "updated": "2026-09-01T12:45:16Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T09:46:48Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T12:33:13Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T12:45:16Z",
+          "by": "cli"
+        }
+      ],
+      "kind": "bug"
+    },
+    {
+      "id": "T-0019",
+      "title": "Ask the Stores tab for the store list once",
+      "status": "done",
+      "notes": "GET /api/store-hub/stores is issued twice on one cold launch onto the Stores tab. The Home tab is clean at one /api/storefront/home.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-MOBILE-009"
+      ],
+      "created": "2026-09-01T09:46:48Z",
+      "updated": "2026-09-01T12:35:05Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T09:46:48Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T12:31:11Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T12:35:05Z",
+          "by": "cli"
+        }
+      ],
+      "kind": "bug"
+    },
+    {
+      "id": "T-0020",
+      "kind": "task",
+      "title": "Finish QA-WEB-016 — the accessibility audit",
+      "status": "done",
+      "notes": "Steps 2-5 measured on the storefront: landmarks, headings, alt text and labels are clean on home; the search results surface has no aria-live, no role=status and no h1 at all. Step 1 (keyboard traversal, focus order, modal trap, Escape, focus restoration) is NOT executable while the Browser pane is hidden - injected key events never reach the page and programmatic .focus() does not reproduce :focus-visible. Still to do: the 200% zoom step, the viewport/locale matrix and reduced-motion, then decide FAIL vs BLOCKED honestly.",
+      "owner": "qaid",
+      "priority": "P1",
+      "cases": [
+        "QA-WEB-016"
+      ],
+      "created": "2026-09-01T10:05:46Z",
+      "updated": "2026-09-01T10:58:38Z",
+      "moves": [
+        {
+          "to": "doing",
+          "at": "2026-09-01T10:05:46Z",
+          "by": "qaid"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-01T10:58:25Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T10:58:38Z",
+          "by": "qaid"
+        }
+      ]
+    },
+    {
+      "id": "T-0021",
+      "kind": "task",
+      "title": "Hand Codex round I when its usage limit resets",
+      "status": "doing",
+      "notes": "Round I (QA-API-012, QA-CHAT-016, QA-CHAT-004, QA-PLATFORM-002) was launched and died on 'You have hit your usage limit', which its own message says resets at 3:41 PM. The brief is written and ready. Rounds F, G and H are recorded; H's four verdicts landed but it never wrote its report file.",
+      "owner": "sanad",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-01T10:05:46Z",
+      "updated": "2026-09-01T12:48:30Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T10:05:46Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T12:48:30Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0022",
+      "kind": "task",
+      "title": "Execute the remaining QA cases in round-2",
+      "status": "doing",
+      "notes": "78 of 168 cases executed so far: 37 PASS, 34 FAIL, 7 BLOCKED. Store Hub design-editor cases and every case needing real clicks stay blocked while the Browser pane is hidden. BLOCKED cases needing a rerun: QA-API-017, QA-BACKOFFICE-027, QA-SEARCH-007 (needs the guest search allowance back), QA-API-015 and QA-SEARCH-002 (need a working AI model).",
+      "owner": "qaid",
+      "priority": "P1",
+      "cases": [],
+      "created": "2026-09-01T10:05:46Z",
+      "updated": "2026-09-01T10:05:46Z",
+      "moves": [
+        {
+          "to": "doing",
+          "at": "2026-09-01T10:05:46Z",
+          "by": "qaid"
+        }
+      ]
+    },
+    {
+      "id": "T-0023",
+      "kind": "task",
+      "title": "Review and enhance the board's structure for the two-tab setup",
+      "status": "todo",
+      "notes": "The board carries two boards now, so the shell around them has to answer for\nboth. The header split is done: eyebrow, title, lede, the verified block and\nthe two figure panels all swap with the tab. What is still worth a pass:\n\n- The Tasks tab has no equivalent of the QA tab's filter bar (surface, lane,\n  priority, verdict). Its only filters are the five figures. Owner and free-text\n  search have nowhere to live.\n- A bug card and its QA case are two records of one fact. A case that flips to\n  PASS should be visible on the card without opening it, and arguably should\n  offer to move the card to Done.\n- Columns have no ordering within them: 20 cards in To do arrive in id order,\n  so priority is invisible until you read each one.\n- The compose row only takes a title. Kind, priority and case have to be set\n  afterwards through the dialog, which is why the 19 seeded cards all needed a\n  backfill.\n- docs/tasks/tasks.json is one file with no locking. The container writes it on\n  every column move while the CLI writes it from the host; a concurrent move\n  and a `qa task edit` can lose one of the two.\n- No archive. Done is a column, not a lid — the board will grow without bound.",
+      "owner": "qaid",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-01T10:15:01Z",
+      "updated": "2026-09-01T10:15:01Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T10:15:01Z",
+          "by": "qaid"
+        }
+      ]
+    },
+    {
+      "id": "T-0024",
+      "kind": "bug",
+      "title": "Product page clips Save and other controls below ~660px",
+      "status": "done",
+      "notes": "On /product/52 the action row does not wrap or scroll, and body/html are overflow-x: clip, so\nthe overflow is cut rather than reachable.\n\n- 375x812 EN: \"Save\" sits at x 376..449, entirely outside the viewport. No ancestor scrolls\n  (all overflow-x: visible up to body), so scrollIntoView() cannot bring it back.\n- 375x812 AR: the same button (\"حفظ\") spans x -52..18 — 52px of 70px off the left edge.\n- 640x900 EN: a 32x32 icon button at x 647..679 is fully off-screen, inside\n  div.flex.shrink-0.items-center.gap-2.sm:gap-3 (\"Secure booking and transaction ...\").\n- 720x450 (200% zoom of 1440x900) is clean, so this is a width bug, not a zoom bug.\n\nCause: div.flex.items-start.justify-between.gap-2 measures scrollWidth 416 vs clientWidth 355\nand the chip group div.flex.shrink-0.gap-1.5 refuses to compress. Fix is to let that row wrap\n(or make the chip group scrollable) rather than widening the clip.",
+      "owner": "qaid",
+      "priority": "P1",
+      "cases": [
+        "QA-WEB-016"
+      ],
+      "created": "2026-09-01T10:58:25Z",
+      "updated": "2026-09-01T12:03:40Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T10:58:25Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T12:01:06Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T12:03:40Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0026",
+      "kind": "bug",
+      "title": "Add-to-plan overlay is not a dialog",
+      "status": "done",
+      "notes": "The overlay is <div class=\"fixed inset-0 z-50 ...\"> with no role, no aria-modal and no\naria-labelledby anywhere inside it. Seven focusable controls sit in a panel a screen reader has\nno reason to treat as a dialog, and the content behind is not marked inert.\n\nWhether Escape closes it is unproven: a synthetic keydown on body did not close it, but with\nthe browser pane hidden a real key press cannot be delivered, so that half needs re-testing on\na visible pane.",
+      "owner": "qaid",
+      "priority": "P2",
+      "cases": [
+        "QA-WEB-016"
+      ],
+      "created": "2026-09-01T10:58:25Z",
+      "updated": "2026-09-01T12:22:31Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T10:58:25Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T12:17:01Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T12:22:31Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0027",
+      "kind": "bug",
+      "title": "Submit the header search on Return, not only on the arrow",
+      "status": "done",
+      "notes": "NOT A DEFECT. Closing as not reproducible. This card was raised on a measurement artifact and the app behaves correctly.\n\nWhat the harness actually does. The browser automation's key action named Return delivers a keydown whose key property is the empty string, so nothing treats it as Enter. Naming it Enter instead delivers key=Enter, but still with which=0 and code=empty, and no keypress event fires at all. Chrome performs implicit form submission only for a key event that carries the Enter key code and text, so that synthetic press cannot submit any form in any application. It is not evidence about this form.\n\nWhat the form actually is, measured live on localhost:5173 at 1280px:\n- The registered input has name=query, sits inside the form, is not disabled and is not required; form.checkValidity() is true.\n- The form has exactly one type=submit button and it is not disabled.\n- Nothing swallows the key. A keydown listener at every phase — document capture, form capture, input bubble, form bubble, document bubble — reported defaultPrevented false at each one.\n- form.requestSubmit() runs the whole path: the submit event fires, the search executes, and the URL becomes /search?q=nespresso+vertuo+pods with a request id.\n\nThe duplicate-register defect this was suspected to be is also already fixed: the header registers the query field on exactly one input, gated on isLgViewport, so at 1280px the visible desktop input carries name=query and the mobile one is unregistered and hidden. What misled the earlier observation was form_input targeting the first Search textbox in the accessibility tree, which is the hidden mobile one.\n\nCaveat worth keeping for future rounds: do not use this harness's key action to test Enter-to-submit anywhere. Use requestSubmit, or click the submit control.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-WEB-015"
+      ],
+      "created": "2026-09-01T11:14:00Z",
+      "updated": "2026-09-01T11:32:52Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T11:14:00Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T11:29:12Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T11:32:52Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0028",
+      "kind": "bug",
+      "title": "Link the email addresses printed in privacy and terms",
+      "status": "done",
+      "notes": "Privacy and terms print privacy@askrafeeky.com and support@askrafeeky.com as plain text - main has zero anchors on both pages. QA-WEB-013 step 4 asks that mail links retain canonical values; there are no mail links to check.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-WEB-013"
+      ],
+      "created": "2026-09-01T11:54:19Z",
+      "updated": "2026-09-01T11:56:14Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T11:54:19Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T11:54:23Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T11:56:14Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0029",
+      "kind": "bug",
+      "title": "Give /contact-us a real message form",
+      "status": "todo",
+      "notes": "QA-WEB-013 step 3 submits empty, malformed and valid contact data and expects localized field errors bound to controls and one acknowledgement per valid submission. The page has no form and no inputs - it hands off to mailto instead. Needs a backend endpoint (none exists: no /api/contact anywhere) riding the SMS+Email delivery layer, plus the form.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-WEB-013"
+      ],
+      "created": "2026-09-01T11:54:19Z",
+      "updated": "2026-09-01T11:54:19Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T11:54:19Z",
+          "by": "qaid"
+        }
+      ]
+    },
+    {
+      "id": "T-0030",
+      "kind": "task",
+      "title": "Merge the ops console and the QA board into one tool",
+      "status": "done",
+      "notes": "One server on :7777 with Home / Scripts / QA / Tasks; one folder tools/console/ holding the code plus scripts/, tasks/ and qa/ data folders. Replaces tools/ops + tools/qa, docs/tasks and docs/test-flows.",
+      "owner": "qaid",
+      "priority": "P1",
+      "cases": [],
+      "created": "2026-09-01T13:08:12Z",
+      "updated": "2026-09-01T13:26:43Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T13:08:12Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T13:16:25Z",
+          "by": "qaid"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T13:26:43Z",
+          "by": "cli"
+        }
+      ]
+    }
+  ],
+  "updated": "2026-09-01T13:26:43Z"
+}

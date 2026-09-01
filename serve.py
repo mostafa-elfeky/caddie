@@ -1,0 +1,585 @@
+#!/usr/bin/env python3
+"""The Rafeeqy console — scripts, QA cases and tasks on one port.
+
+    python3 tools/console/serve.py            # http://localhost:7777
+    python3 tools/console/serve.py --port 8888 --no-open
+
+Four pages, one process:
+
+    /            home — what is up, what ran, the rules worth remembering
+    /scripts     the script runner: click one, watch it stream
+    /qa          the QA catalogue and its verdicts
+    /tasks       the four-column board of what is being worked on
+
+They used to be two servers on two ports, which meant two places to look and
+two answers to "where does this stand". Everything the tool knows now lives
+under tools/console/: `scripts/` (the registry and the shell scripts it points
+at), `qa/` (the case markdown, the compiled catalogue, the run files) and
+`tasks/` (the cards and their screenshots).
+
+Start it from a terminal so it inherits that shell's PATH — pnpm, flutter,
+gcloud and docker all have to be findable by the scripts it runs.
+
+Stdlib only, on the system python3. No venv, no dependencies, no login.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import csv
+import io
+import json
+import os
+import signal
+import sys
+import threading
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs, unquote
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import board  # noqa: E402
+import build  # noqa: E402
+import nav  # noqa: E402
+import runner  # noqa: E402
+import store  # noqa: E402
+import tasks  # noqa: E402
+import verify  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = runner.REPO_ROOT
+HOME_FILE = os.path.join(HERE, "home.html")
+SCRIPTS_FILE = os.path.join(HERE, "scripts.html")
+PAGES_DIR = runner.PAGES_DIR
+
+# 127.0.0.1 by default: this is a local tool, not something on the network.
+HOST = os.environ.get("CONSOLE_HOST", "127.0.0.1")
+DEFAULT_PORT = int(os.environ.get("CONSOLE_PORT", "7777"))
+DEFAULT_RUN = "current"
+
+
+# ---------------------------------------------------------------- QA helpers
+
+def _current_run(requested: str | None) -> dict:
+    """The run being looked at, created on first use rather than on install."""
+    if requested:
+        run = store.read(requested)
+        if run:
+            return run
+    runs = store.list_runs()
+    if runs and not requested:
+        return store.read(runs[0]["id"]) or store.create(DEFAULT_RUN, "Current run")
+    return store.create(requested or DEFAULT_RUN, requested or "Current run")
+
+
+def _export_csv(run: dict, catalogue: dict) -> bytes:
+    """One row per recorded verdict — the shape a spreadsheet wants."""
+    by_id = {c["id"]: c for c in catalogue["cases"]}
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow([
+        "run", "case", "surface", "lane", "priority", "title",
+        "environment", "status", "note", "at", "by",
+    ])
+    for case_id, per_env in sorted(run.get("results", {}).items()):
+        case = by_id.get(case_id, {})
+        for environment, result in sorted(per_env.items()):
+            writer.writerow([
+                run["id"], case_id, case.get("surface_name", ""), case.get("lane", ""),
+                case.get("priority", ""), case.get("title", ""), environment,
+                result["status"], result.get("note", ""), result.get("at", ""),
+                result.get("by", ""),
+            ])
+    return out.getvalue().encode("utf-8")
+
+
+def _history_csv(hist: dict, catalogue: dict) -> bytes:
+    """One row per verdict ever recorded — the whole execution record, flat."""
+    by_id = {c["id"]: c for c in catalogue["cases"]}
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow([
+        "case", "surface", "lane", "priority", "title", "run", "run_title",
+        "environment", "status", "at", "by", "note", "case_version",
+    ])
+    for case_id in sorted(hist):
+        case = by_id.get(case_id, {})
+        for row in hist[case_id]["entries"]:
+            writer.writerow([
+                case_id, case.get("surface_name", ""), case.get("lane", ""),
+                case.get("priority", ""), case.get("title", ""), row["run"],
+                row["run_title"], row["environment"], row["status"], row["at"],
+                row["by"], row["note"], row["fingerprint"],
+            ])
+    return out.getvalue().encode("utf-8")
+
+
+def _tasks_csv(data: dict) -> bytes:
+    """One row per task — the shape a spreadsheet or a status mail wants."""
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(["id", "kind", "status", "priority", "title", "owner", "cases",
+                     "screenshots", "created", "updated", "notes"])
+    for task in data.get("tasks", []):
+        writer.writerow([
+            task.get("id", ""), task.get("kind", "task"), task.get("status", ""),
+            task.get("priority", ""), task.get("title", ""), task.get("owner", ""),
+            " ".join(task.get("cases", [])), len(tasks.shots_for(task.get("id", ""))),
+            task.get("created", ""), task.get("updated", ""), task.get("notes", ""),
+        ])
+    return out.getvalue().encode("utf-8")
+
+
+def qa_state(requested: str | None = None) -> dict:
+    """"Where does QA stand" — the run in front, and the whole history behind it."""
+    catalogue = build.read()
+    run = _current_run(requested)
+    tally = {"PASS": 0, "FAIL": 0, "BLOCKED": 0}
+    for per_env in run.get("results", {}).values():
+        for result in per_env.values():
+            tally[result["status"]] = tally.get(result["status"], 0) + 1
+    report = verify.run()
+    hist = store.history()
+    stamps = [h["last_at"] for h in hist.values() if h["last_at"]]
+    return {
+        "run": run["id"],
+        "cases": catalogue["count"],
+        "executed_cases": len(run.get("results", {})),
+        "verdicts": tally,
+        # Across every run, not just this one: "has it ever run".
+        "ever_executed": len(hist),
+        "never_executed": catalogue["count"] - len(hist),
+        "last_execution_at": max(stamps) if stamps else "",
+        "runs": len(store.list_runs()),
+        "verified": report["ok"],
+        "problems": report["problems"],
+    }
+
+
+def qa_next(requested: str | None = None) -> dict:
+    """"Where was I" as data, so the page, the CLI and an agent read one answer."""
+    catalogue = build.read()
+    run = _current_run(requested)
+    judged = run.get("results", {})
+    hist = store.history()
+    order = {"P0": 0, "P1": 1, "P2": 2, "P3": 3, "": 4}
+    pending = []
+    for case in catalogue["cases"]:
+        if judged.get(case["id"]):
+            continue
+        seen = hist.get(case["id"])
+        pending.append({
+            "id": case["id"],
+            "priority": case["priority"],
+            "title": case["title"],
+            "surface": case["surface_name"],
+            "lane": case["lane"],
+            "last_status": seen["last_status"] if seen else "",
+            "last_at": seen["last_at"] if seen else "",
+        })
+    pending.sort(key=lambda c: (order.get(c["priority"], 9), c["id"]))
+    rank = {"doing": 0, "testing": 1, "todo": 2}
+    cards = [t for t in tasks.read()["tasks"] if t["status"] != "done"]
+    cards.sort(key=lambda t: (rank.get(t["status"], 9),
+                              order.get(t.get("priority") or "", 9), t["id"]))
+    return {
+        "run": run["id"],
+        "run_title": run.get("title", ""),
+        "cases": catalogue["count"],
+        "pending_count": len(pending),
+        "pending": pending,
+        "open_count": len(cards),
+        "cards": [{
+            "id": t["id"], "kind": t.get("kind", "task"),
+            "status": t["status"], "priority": t.get("priority", ""),
+            "title": t["title"], "owner": t.get("owner", ""),
+            "cases": t.get("cases") or [],
+        } for t in cards],
+    }
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):  # quiet; the page is the interface
+        pass
+
+    # -- plumbing ----------------------------------------------------------
+
+    def _send(self, code, body, ctype="application/json; charset=utf-8"):
+        if isinstance(body, str):
+            body = body.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def _json(self, obj, code=200):
+        self._send(code, json.dumps(obj, ensure_ascii=False), "application/json; charset=utf-8")
+
+    def _error(self, code, message):
+        self._json({"error": message}, code)
+
+    def _page(self, path, active):
+        """A static page, with the one navigation bar dropped into its marker."""
+        with open(path, "r", encoding="utf-8") as fh:
+            body = fh.read()
+        body = body.replace("<!--NAV-->", nav.bar(active, REPO_ROOT))
+        body = body.replace("</head>", "<style>%s</style></head>" % nav.CSS, 1)
+        return self._send(200, body, "text/html; charset=utf-8")
+
+    def _file(self, path):
+        with open(path, "rb") as fh:
+            return self._send(200, fh.read(), "text/html; charset=utf-8")
+
+    def _body(self) -> dict:
+        length = int(self.headers.get("Content-Length") or 0)
+        if not length:
+            return {}
+        try:
+            return json.loads(self.rfile.read(length) or b"{}")
+        except json.JSONDecodeError:
+            return {}
+
+    def _run_param(self, query):
+        run_id = (query.get("run") or [""])[0]
+        with runner.RUNS_LOCK:
+            return runner.RUNS.get(run_id)
+
+    # -- pages -------------------------------------------------------------
+
+    def do_GET(self):  # noqa: N802
+        url = urlparse(self.path)
+        query = parse_qs(url.query)
+        path = url.path
+
+        try:
+            if path == "/":
+                return self._page(HOME_FILE, "home")
+
+            # /console is what the runner answered to before the merge.
+            if path in ("/scripts", "/scripts/", "/console", "/console/"):
+                return self._page(SCRIPTS_FILE, "scripts")
+
+            if path in ("/qa", "/qa/", "/tasks", "/tasks/"):
+                catalogue = build.read()
+                run = _current_run((query.get("run") or [None])[0])
+                runs = store.list_runs() or [{
+                    "id": run["id"], "title": run["title"],
+                    "created": run["created"], "verdicts": 0,
+                }]
+                html = board.page(catalogue, run, runs, verify.run(),
+                                  "tasks" if path.startswith("/tasks") else "qa",
+                                  REPO_ROOT)
+                return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
+
+            if path.startswith("/pages/"):
+                # basename only: the address may not walk out of pages/.
+                name = os.path.basename(unquote(path[len("/pages/"):]))
+                target = os.path.join(PAGES_DIR, name)
+                if not name.endswith(".html") or not os.path.isfile(target):
+                    return self._error(404, "no such page")
+                return self._file(target)
+
+            # -- one call that answers "where does everything stand" --------
+            if path == "/api/state":
+                scripts = runner.state()
+                return self._json({
+                    "repo": REPO_ROOT,
+                    "scripts": scripts["scripts"],
+                    "runs": scripts["runs"],
+                    "qa": qa_state((query.get("run") or [None])[0]),
+                    "tasks": tasks.state(),
+                })
+
+            # -- scripts ----------------------------------------------------
+            if path == "/api/scripts/state":
+                return self._json(runner.state())
+
+            if path == "/api/scripts/usage":
+                return self._json(runner.usage_summary())
+
+            if path == "/api/scripts/pages":
+                return self._json({"pages": runner.pages()})
+
+            if path == "/api/scripts/report":
+                run = self._run_param(query)
+                if not run:
+                    return self._error(404, "no such run")
+                return self._send(200, run.claude_report(), "text/plain; charset=utf-8")
+
+            if path == "/api/scripts/stream":
+                run = self._run_param(query)
+                if not run:
+                    return self._error(404, "no such run")
+                return self._stream(run)
+
+            # -- QA ---------------------------------------------------------
+            if path == "/api/qa/state":
+                return self._json(qa_state((query.get("run") or [None])[0]))
+
+            if path == "/api/qa/next":
+                return self._json(qa_next((query.get("run") or [None])[0]))
+
+            if path == "/api/qa/cases":
+                return self._json(build.read())
+
+            if path == "/api/qa/cases.csv":
+                return self._send(200, build.csv_bytes(build.read()), "text/csv; charset=utf-8")
+
+            if path == "/api/qa/history":
+                return self._json(store.history())
+
+            if path == "/api/qa/history.csv":
+                return self._send(200, _history_csv(store.history(), build.read()),
+                                  "text/csv; charset=utf-8")
+
+            if path.startswith("/api/qa/history/"):
+                case_id = path[len("/api/qa/history/"):]
+                hist = store.history().get(case_id)
+                if not hist:
+                    return self._json({"case": case_id, "executions": 0, "entries": []})
+                return self._json(dict(hist, case=case_id))
+
+            if path == "/api/qa/verify":
+                return self._json(verify.run())
+
+            if path == "/api/qa/runs":
+                return self._json(store.list_runs())
+
+            if path.startswith("/api/qa/runs/"):
+                rest = path[len("/api/qa/runs/"):]
+                if rest.endswith("/export.csv"):
+                    run_id = rest[: -len("/export.csv")]
+                    run = store.read(run_id)
+                    if not run:
+                        return self._error(404, f"no run named {run_id}")
+                    return self._send(200, _export_csv(run, build.read()),
+                                      "text/csv; charset=utf-8")
+                run = store.read(rest)
+                if not run:
+                    return self._error(404, f"no run named {rest}")
+                return self._json(run)
+
+            # -- tasks ------------------------------------------------------
+            if path == "/api/tasks":
+                return self._json(tasks.payload())
+
+            if path == "/api/tasks.csv":
+                return self._send(200, _tasks_csv(tasks.read()), "text/csv; charset=utf-8")
+
+            if path.startswith("/api/tasks/") and "/shots/" in path:
+                task_id, _, name = path[len("/api/tasks/"):].partition("/shots/")
+                shot = tasks.shot_path(task_id, name)
+                if not shot:
+                    return self._error(404, "no such screenshot")
+                return self._send(200, shot.read_bytes(), tasks.IMAGE_TYPES[shot.suffix.lower()])
+
+            return self._error(404, f"no route for {path}")
+        except Exception as exc:  # keep the server up; the message is the point
+            return self._error(500, f"{type(exc).__name__}: {exc}")
+
+    def do_POST(self):  # noqa: N802
+        url = urlparse(self.path)
+        path = url.path
+        body = self._body()
+
+        try:
+            # -- scripts ----------------------------------------------------
+            if path == "/api/scripts/run":
+                run, note = runner.start_script(body.get("script") or body.get("task"),
+                                                body.get("options"))
+                if not run:
+                    return self._error(400, note)
+                return self._json({"run": run.meta(), "note": note})
+
+            if path == "/api/scripts/stop":
+                with runner.RUNS_LOCK:
+                    run = runner.RUNS.get(body.get("run"))
+                if not run:
+                    return self._error(404, "no such run")
+                run.stop()
+                return self._json({"ok": True})
+
+            # -- QA ---------------------------------------------------------
+            if path == "/api/qa/runs":
+                title = body.get("title") or body.get("id") or "run"
+                return self._json(store.create(body.get("id") or title, title))
+
+            if path.startswith("/api/qa/runs/") and path.endswith("/result"):
+                run_id = path[len("/api/qa/runs/"): -len("/result")]
+                case_id = body.get("case")
+                if not case_id:
+                    return self._error(400, "case is required")
+                known = {c["id"]: c for c in build.read()["cases"]}
+                if case_id not in known:
+                    return self._error(400, f"{case_id} is not a case in this repository")
+                environment = body.get("environment") or "Unspecified"
+                try:
+                    run = store.record(
+                        run_id, case_id, environment,
+                        body.get("status", ""), body.get("note", ""), body.get("by", ""),
+                        known[case_id].get("fingerprint", ""),
+                    )
+                except ValueError as exc:
+                    return self._error(400, str(exc))
+                return self._json(run)
+
+            if path == "/api/qa/build":
+                return self._json({"built": build.build()["count"]})
+
+            # -- tasks ------------------------------------------------------
+            if path == "/api/tasks":
+                try:
+                    created = tasks.create(
+                        body.get("title", ""), body.get("status", "todo"),
+                        body.get("notes", ""), body.get("owner", ""),
+                        body.get("priority", ""), body.get("cases"), body.get("by", "board"),
+                        body.get("kind", "task"),
+                    )
+                except ValueError as exc:
+                    return self._error(400, str(exc))
+                return self._json(created)
+
+            if path.startswith("/api/tasks/") and "/shots" in path:
+                task_id, _, rest = path[len("/api/tasks/"):].partition("/shots")
+                if rest.endswith("/delete"):
+                    name = rest[len("/"): -len("/delete")]
+                    if not tasks.delete_shot(task_id, name):
+                        return self._error(404, "no such screenshot")
+                    return self._json({"deleted": name, "shots": tasks.shots_for(task_id)})
+                # The image arrives as a data: URL or bare base64 — the board has
+                # a FileReader and no multipart parser worth writing here.
+                raw = str(body.get("data") or "")
+                if "," in raw and raw.startswith("data:"):
+                    raw = raw.split(",", 1)[1]
+                try:
+                    blob = base64.b64decode(raw, validate=True)
+                except (ValueError, TypeError):
+                    return self._error(400, "data must be base64 or a data: URL")
+                try:
+                    added = tasks.add_shot(task_id, body.get("name", ""), blob)
+                except ValueError as exc:
+                    code = 404 if str(exc).startswith("no task") else 400
+                    return self._error(code, str(exc))
+                return self._json({"added": added, "shots": tasks.shots_for(task_id)})
+
+            if path.startswith("/api/tasks/"):
+                rest = path[len("/api/tasks/"):]
+                if rest.endswith("/delete"):
+                    task_id = rest[: -len("/delete")]
+                    if not tasks.delete(task_id):
+                        return self._error(404, f"no task named {task_id}")
+                    return self._json({"deleted": task_id})
+                # Absent keys are left alone, so the board can send one field.
+                fields = {k: body[k] for k in
+                          ("title", "status", "notes", "owner", "priority", "cases", "kind")
+                          if k in body}
+                try:
+                    return self._json(tasks.update(rest, body.get("by", "board"), **fields))
+                except ValueError as exc:
+                    code = 404 if str(exc).startswith("no task") else 400
+                    return self._error(code, str(exc))
+
+            return self._error(404, f"no route for {path}")
+        except Exception as exc:
+            return self._error(500, f"{type(exc).__name__}: {exc}")
+
+    # -- the live output of a running script -------------------------------
+
+    def _stream(self, run):
+        """Server-sent events: the run's output, then a final status event."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "keep-alive")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+
+        cursor = 0
+        idle = 0
+        partial = None
+        try:
+            while True:
+                with run._lock:
+                    chunk = run.lines[cursor:]
+                    cursor = len(run.lines)
+                if chunk:
+                    idle = 0
+                    payload = "".join("data: %s\n" % line for line in chunk)
+                    self.wfile.write((payload + "\n").encode("utf-8"))
+                    self.wfile.flush()
+                if run.partial != partial:
+                    idle = 0
+                    partial = run.partial
+                    self.wfile.write(
+                        ("event: partial\ndata: %s\n\n" % json.dumps(partial)).encode("utf-8"))
+                    self.wfile.flush()
+                if chunk:
+                    continue        # drain the backlog before sleeping
+                if run.done:
+                    self.wfile.write(
+                        ("event: end\ndata: %s\n\n" % json.dumps(run.meta())).encode("utf-8")
+                    )
+                    self.wfile.flush()
+                    return
+                idle += 1
+                if idle >= 50:      # ~10s keepalive so proxies/browsers hold on
+                    idle = 0
+                    self.wfile.write(b": ping\n\n")
+                    self.wfile.flush()
+                time.sleep(0.2)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            return
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Rafeeqy console")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--no-open", action="store_true", help="don't open a browser")
+    args = parser.parse_args()
+
+    os.makedirs(runner.RUNS_DIR, exist_ok=True)
+    # Compile the case markdown before the first request, so /qa is never the
+    # thing that discovers a broken scenario file.
+    build.build()
+
+    server = ThreadingHTTPServer((HOST, args.port), Handler)
+    server.daemon_threads = True
+    url = "http://localhost:%d" % args.port
+    print("console   →  %s   (/scripts · /qa · /tasks)" % url)
+    print("repo      →  %s" % REPO_ROOT)
+    print("run logs  →  %s" % os.path.relpath(runner.RUNS_DIR, REPO_ROOT))
+    print("Ctrl-C to quit (running scripts are killed with it).")
+    if not args.no_open:
+        threading.Timer(0.4, lambda: webbrowser.open(url)).start()
+
+    # Ctrl-C is not the only way this process dies: started as a background job
+    # it inherits SIGINT ignored, and a plain `kill` would then leave every
+    # service it owns orphaned on its port. Answer both signals the same way.
+    def _shutdown(_signum, _frame):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGINT, _shutdown)
+    signal.signal(signal.SIGTERM, _shutdown)
+
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nstopping running scripts…")
+        with runner.RUNS_LOCK:
+            runs = list(runner.RUNS.values())
+        for run in runs:
+            run.stop()
+
+
+if __name__ == "__main__":
+    main()

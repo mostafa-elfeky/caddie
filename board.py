@@ -1,0 +1,1727 @@
+"""The board's page.
+
+Server-rendered so that opening the port is the whole setup — no build step, no
+node, no bundle. The catalogue, the selected run and the execution history are
+embedded as JSON and the page filters and records against them.
+
+Two different questions are on this page and they are kept visually apart. The
+*run* answers "what did this round prove". The *history* answers "has this case
+ever been executed, when, by whom, and did it pass then" — across every run in
+`tools/console/qa/runs/`. A board that only knows the current run will call a
+case that has passed in every round for a year "not run", which is how a green
+release gets built on nothing.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+
+import nav
+
+CSS = """
+:root{
+  --ground:#eef1ef;--surface:#fff;--surface-2:#f7f9f8;
+  --ink:#0f1614;--ink-2:#3d4b46;--muted:#68786f;
+  --line:#d8e0dc;--line-2:#c3cecb;
+  --accent:#0d6b58;--accent-soft:#dceae5;
+  --business:#7a2e4e;--business-bg:#f4e6ec;
+  --ux:#8f5c0d;--ux-bg:#f7ecd8;
+  --functional:#33556f;--functional-bg:#e2ebf2;
+  --unlaned:#68786f;--unlaned-bg:#e8ecea;
+  --pass:#1c6b45;--pass-bg:#dcece4;
+  --fail:#9d3520;--fail-bg:#f8e6e1;
+  --blocked:#7a5c12;--blocked-bg:#f5edd9;
+  --shadow:0 1px 2px rgba(15,22,20,.05),0 8px 24px -16px rgba(15,22,20,.35);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --ground:#0d1211;--surface:#151b19;--surface-2:#1a221f;
+  --ink:#e6ece9;--ink-2:#b3c0ba;--muted:#8b9a93;
+  --line:#25302c;--line-2:#33403b;
+  --accent:#4fbfa2;--accent-soft:#12302a;
+  --business:#e8a4c0;--business-bg:#33202a;
+  --ux:#e5b160;--ux-bg:#332815;
+  --functional:#9ec4e0;--functional-bg:#1c2c38;
+  --unlaned:#8b9a93;--unlaned-bg:#222b28;
+  --pass:#6fd0a4;--pass-bg:#132b21;
+  --fail:#f0a08c;--fail-bg:#361f1a;
+  --blocked:#e0c073;--blocked-bg:#302716;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px -18px rgba(0,0,0,.8);
+}}
+:root[data-theme="dark"]{
+  --ground:#0d1211;--surface:#151b19;--surface-2:#1a221f;
+  --ink:#e6ece9;--ink-2:#b3c0ba;--muted:#8b9a93;
+  --line:#25302c;--line-2:#33403b;
+  --accent:#4fbfa2;--accent-soft:#12302a;
+  --business:#e8a4c0;--business-bg:#33202a;
+  --ux:#e5b160;--ux-bg:#332815;
+  --functional:#9ec4e0;--functional-bg:#1c2c38;
+  --unlaned:#8b9a93;--unlaned-bg:#222b28;
+  --pass:#6fd0a4;--pass-bg:#132b21;
+  --fail:#f0a08c;--fail-bg:#361f1a;
+  --blocked:#e0c073;--blocked-bg:#302716;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px -18px rgba(0,0,0,.8);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);
+  font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased}
+/* Wide on purpose: the content here is step tables and evidence notes, which
+   are read across, not down. Prose keeps its own ch-based caps so the lede and
+   objectives never stretch past a comfortable measure. */
+.wrap{max-width:1520px;margin:0 auto;padding:0 30px 96px}
+
+header.top{border-bottom:1px solid var(--line);background:var(--surface)}
+.top .wrap{padding-top:34px;padding-bottom:26px}
+/* The summary is two panels because there are two questions, and each gets one
+   meter over the same 168 cases. A figure is a button: the number you are
+   worried about is the filter for the cases behind it. */
+/* -- what to pick up next --------------------------------------------------
+   A numbered list, because the order is the point: the thing to do first is
+   the thing at the top. */
+.next{margin:0;padding:0 0 0 26px;display:flex;flex-direction:column;gap:9px}
+.next li{padding-left:4px}
+.next li::marker{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--muted)}
+.next li>*{vertical-align:middle}
+.nid{font-family:"IBM Plex Mono",monospace;font-size:11.5px;font-weight:600;color:var(--accent);
+  text-decoration:none;margin-right:8px}
+.nid:hover{text-decoration:underline}
+.np{font-style:normal;font-family:"IBM Plex Mono",monospace;font-size:9.5px;letter-spacing:.1em;
+  color:var(--muted);border:1px solid var(--line-2);border-radius:2px;padding:1px 4px;
+  margin-right:8px}
+.nt{font-size:14px;color:var(--ink)}
+.nh{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--muted);margin-left:8px;white-space:nowrap}
+.dfoot code{font-family:"IBM Plex Mono",monospace;font-size:10.5px;color:var(--ink-2);
+  background:var(--surface);border:1px solid var(--line);border-radius:2px;padding:1px 4px}
+/* The case the dialog sent you to, so you can see which one it meant. */
+.case.hit{outline:2px solid var(--accent);outline-offset:3px}
+.addbtn.ghost{color:var(--muted)}
+.addbtn.ghost span{color:var(--muted);font-size:10px}
+.addbtn.ghost:hover{border-color:var(--accent);color:var(--accent)}
+.addbtn.ghost:hover span{color:var(--accent)}
+.act{display:flex;align-items:center;gap:7px}
+
+/* The header's right column is where each board's create action lives: a run
+   on the QA side, a card on the task side. Same slot, same weight. */
+.addbtn{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;
+  font-family:"IBM Plex Mono",monospace;font-size:11.5px;letter-spacing:.1em;
+  text-transform:uppercase;border:1px solid var(--line);border-radius:3px;
+  background:var(--surface-2);color:var(--ink)}
+.addbtn span{font-size:15px;line-height:1;color:var(--accent)}
+.addbtn:hover{border-color:var(--accent);color:var(--accent)}
+/* Both boards make one checkable claim about themselves. It is a line, not a box. */
+.headnote{margin:14px 0 0;font-family:"IBM Plex Mono",monospace;font-size:11px;
+  letter-spacing:.02em;line-height:1.6}
+.headnote{color:var(--fail)}
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:24px}
+@media (max-width:760px){.panels{grid-template-columns:1fr}}
+.panel{border:1px solid var(--line);border-radius:3px;background:var(--surface-2);
+  padding:13px 15px 12px}
+.ptitle{margin:0 0 10px;font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.12em;
+  text-transform:uppercase;font-weight:600;color:var(--ink);display:flex;gap:8px;
+  align-items:baseline;flex-wrap:wrap}
+.ptitle span{font-weight:400;letter-spacing:.03em;text-transform:none;color:var(--muted);
+  font-family:"IBM Plex Sans",sans-serif;font-size:11.5px}
+.meter{display:flex;height:7px;border-radius:99px;overflow:hidden;background:var(--line)}
+.meter i{display:block;min-width:2px}
+.meter i.PASS{background:var(--pass)}
+.meter i.FAIL{background:var(--fail)}
+.meter i.BLOCKED{background:var(--blocked)}
+.meter i.none{background:var(--line-2)}
+.meter i.todo{background:var(--line-2)}
+.meter i.doing{background:var(--functional)}
+.meter i.testing{background:var(--ux)}
+.meter i.done{background:var(--pass)}
+.figs .f-bug b{color:var(--fail)}
+.figs .f-doing b{color:var(--functional)}
+.figs .f-testing b{color:var(--ux)}
+.figs .f-done b{color:var(--pass)}
+.figs{display:flex;flex-wrap:wrap;gap:5px;margin:11px 0 0;padding:0;list-style:none}
+.figs button{display:flex;align-items:baseline;gap:6px;padding:4px 9px;text-transform:none;
+  letter-spacing:.01em;font-family:"IBM Plex Sans",sans-serif;font-size:12px;
+  background:var(--surface);color:var(--muted)}
+.figs button b{font-family:Archivo,sans-serif;font-size:16px;font-weight:700;letter-spacing:-.02em;
+  font-variant-numeric:tabular-nums;color:var(--ink)}
+.figs .f-PASS b{color:var(--pass)}
+.figs .f-FAIL b{color:var(--fail)}
+.figs .f-BLOCKED b{color:var(--blocked)}
+.figs button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--ground)}
+.figs button[aria-pressed="true"] b{color:var(--ground)}
+.figs button.zero{opacity:.5}
+.pnote{margin:10px 0 0;font-family:"IBM Plex Mono",monospace;font-size:10.5px;letter-spacing:.03em;
+  color:var(--muted)}
+/* -- the filter bar --------------------------------------------------------
+   Twelve chips in two rows were a permanent price paid for a control most
+   visits never touch. The bar now shows only what is actually filtering — as
+   chips you can take off one at a time — and keeps the rest a click away. */
+.bar{position:sticky;top:0;z-index:20;background:var(--ground);
+  border-bottom:1px solid var(--line)}
+.bar .wrap{padding-bottom:0;display:flex;flex-direction:column}
+.row{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.row.lead{padding:9px 0;gap:9px}
+.fbtn{display:inline-flex;align-items:center;gap:7px;padding:6px 11px 6px 9px}
+.fbtn .chev{width:0;height:0;border-left:4px solid currentColor;
+  border-top:3.5px solid transparent;border-bottom:3.5px solid transparent;
+  transition:transform .12s ease;transform-origin:35% 50%}
+.fbtn[aria-expanded="true"]{border-color:var(--accent);color:var(--accent)}
+.fbtn[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.fbtn b{font-family:Archivo,sans-serif;font-size:11px;font-weight:700;letter-spacing:0;
+  color:var(--ground);background:var(--accent);border-radius:9px;padding:1px 6px}
+/* An active filter is worth seeing without opening the panel that set it. */
+.chips{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 7px 5px 9px;
+  border:1px solid var(--accent);border-radius:2px;color:var(--accent);
+  background:transparent;font-family:"IBM Plex Mono",monospace;font-size:11px;
+  letter-spacing:.05em;text-transform:uppercase}
+.chip i{font-style:normal;color:var(--muted);letter-spacing:.1em;font-size:9.5px}
+.chip span{font-size:13px;line-height:1;opacity:.75;margin-top:-1px}
+.chip:hover{border-color:var(--fail);color:var(--fail)}
+.chip.clear{border-style:dashed;border-color:var(--line-2);color:var(--muted)}
+.chip.clear:hover{border-color:var(--fail);color:var(--fail)}
+.fpanel{display:flex;flex-direction:column;gap:9px;padding:14px 0 16px;
+  border-top:1px solid var(--line)}
+.fpanel .grp{align-items:flex-start}
+/* The labels line up in their own column, so the eye reads the facets down
+   the left and the values across. */
+.fpanel .grp>i{font-style:normal;font-family:"IBM Plex Mono",monospace;font-size:9.5px;
+  letter-spacing:.12em;text-transform:uppercase;color:var(--muted);
+  flex:0 0 72px;padding-top:7px}
+.grp.runs{margin-left:auto;gap:6px}
+.grp.runs select{max-width:290px}
+.grp{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+button,select,input{font-family:"IBM Plex Mono",monospace;font-size:11.5px;font-weight:500;
+  letter-spacing:.05em;color:var(--ink-2);background:var(--surface);
+  border:1px solid var(--line-2);border-radius:2px;padding:6px 10px}
+button{text-transform:uppercase;cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--ground)}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
+  outline:2px solid var(--accent);outline-offset:2px}
+.shown{margin-left:auto;font-family:"IBM Plex Mono",monospace;font-size:11.5px;
+  color:var(--muted);font-variant-numeric:tabular-nums}
+.group{margin-top:36px}
+.ghead{display:flex;align-items:baseline;gap:10px;padding-bottom:9px;
+  border-bottom:2px solid var(--ink);margin-bottom:14px}
+.ghead h2{font-family:Archivo,sans-serif;font-size:18px;font-weight:600;
+  letter-spacing:-.01em;margin:0}
+.slash{color:var(--muted);font-weight:500}
+.gcount{margin-left:auto;font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--muted)}
+.case{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:3px;
+  margin-bottom:9px;box-shadow:var(--shadow);overflow:hidden;scroll-margin-top:66px}
+.stripe{width:4px;flex:0 0 4px;background:var(--unlaned)}
+.stripe.lane-Business{background:var(--business)}
+.stripe.lane-UX{background:var(--ux)}
+.stripe.lane-Functional{background:var(--functional)}
+.case .body{padding:14px 20px 12px;flex:1 1 auto;min-width:0}
+.meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.cid{font-family:"IBM Plex Mono",monospace;font-size:11.5px;font-weight:600;
+  letter-spacing:.03em;color:var(--accent);text-decoration:none}
+.cid:hover{text-decoration:underline}
+.pill{font-family:"IBM Plex Mono",monospace;font-size:10px;font-weight:600;letter-spacing:.09em;
+  text-transform:uppercase;padding:3px 7px;border-radius:2px;
+  background:var(--unlaned-bg);color:var(--unlaned)}
+.pill.lane-Business{background:var(--business-bg);color:var(--business)}
+.pill.lane-UX{background:var(--ux-bg);color:var(--ux)}
+.pill.lane-Functional{background:var(--functional-bg);color:var(--functional)}
+.prio{font-family:"IBM Plex Mono",monospace;font-size:10px;font-weight:600;letter-spacing:.08em;
+  color:var(--muted);border:1px solid var(--line-2);padding:2px 6px;border-radius:2px}
+.prio.p-P0{color:var(--fail);border-color:var(--fail)}
+.verdicts{margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;
+  align-items:center}
+.verdicts em{font-style:normal;font-family:"IBM Plex Mono",monospace;font-size:9.5px;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.v{font-family:"IBM Plex Mono",monospace;font-size:10px;font-weight:600;letter-spacing:.06em;
+  padding:3px 7px;border-radius:2px}
+.v.PASS{background:var(--pass-bg);color:var(--pass)}
+.v.FAIL{background:var(--fail-bg);color:var(--fail)}
+.v.BLOCKED{background:var(--blocked-bg);color:var(--blocked)}
+.case h3{font-family:Archivo,sans-serif;font-size:16.5px;font-weight:600;letter-spacing:-.012em;
+  line-height:1.3;margin:0 0 5px;text-wrap:balance}
+.obj{margin:0;color:var(--ink-2);font-size:14.5px;max-width:88ch}
+/* "Has this ever run" — the line that makes the board a record and not a list. */
+.ran{margin:9px 0 0;font-family:"IBM Plex Mono",monospace;font-size:11.5px;
+  color:var(--ink-2);display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.ran .dot{width:6px;height:6px;border-radius:50%;background:var(--muted);flex:0 0 6px}
+.ran.s-PASS .dot{background:var(--pass)}
+.ran.s-FAIL .dot{background:var(--fail)}
+.ran.s-BLOCKED .dot{background:var(--blocked)}
+.ran b{font-weight:600}
+.ran.s-PASS b{color:var(--pass)}.ran.s-FAIL b{color:var(--fail)}
+.ran.s-BLOCKED b{color:var(--blocked)}
+.ran.never{color:var(--muted)}
+.ran .sub{color:var(--muted)}
+.stale{font-size:9.5px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;
+  padding:2px 6px;border-radius:2px;background:var(--blocked-bg);color:var(--blocked)}
+details{margin-top:11px;border-top:1px solid var(--line);padding-top:9px}
+summary{cursor:pointer;list-style:none;font-family:"IBM Plex Mono",monospace;font-size:11px;
+  letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+summary::-webkit-details-marker{display:none}
+summary span::before{content:"+ ";color:var(--accent);font-weight:600}
+details[open] summary span::before{content:"- "}
+summary:hover{color:var(--accent)}
+.tablewrap{overflow-x:auto;margin:11px 0 0;border:1px solid var(--line);border-radius:2px}
+table{border-collapse:collapse;width:100%;font-size:13.5px;min-width:520px}
+th{text-align:left;font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--muted);font-weight:500;background:var(--surface-2);
+  padding:8px 12px;border-bottom:1px solid var(--line)}
+td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top;color:var(--ink-2)}
+tr:last-child td{border-bottom:0}
+td.n,th.n{width:34px;text-align:right;font-family:"IBM Plex Mono",monospace;
+  font-variant-numeric:tabular-nums;color:var(--muted)}
+table.hist{min-width:640px;font-size:12.5px}
+table.hist td{font-family:"IBM Plex Mono",monospace;font-size:11.5px;white-space:nowrap}
+table.hist td.note{font-family:"IBM Plex Sans",sans-serif;font-size:13px;white-space:normal;
+  min-width:220px}
+h4{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--muted);font-weight:500;margin:15px 0 6px}
+ul.pass{margin:0;padding-left:18px;font-size:13.5px;color:var(--ink-2)}
+.record{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:12px;
+  padding-top:12px;border-top:1px dashed var(--line)}
+.record input{flex:1 1 220px;text-transform:none;letter-spacing:0;
+  font-family:"IBM Plex Sans",sans-serif;font-size:13px}
+.record .b-PASS:hover{border-color:var(--pass);color:var(--pass)}
+.record .b-FAIL:hover{border-color:var(--fail);color:var(--fail)}
+.record .b-BLOCKED:hover{border-color:var(--blocked);color:var(--blocked)}
+.matrix{margin:13px 0 2px;font-size:12px;color:var(--muted);font-family:"IBM Plex Mono",monospace}
+.matrix span{text-transform:uppercase;letter-spacing:.08em;font-size:10px;color:var(--line-2)}
+code{font-family:"IBM Plex Mono",monospace;font-size:.9em;background:var(--surface-2);
+  padding:1px 4px;border-radius:2px}
+.empty{display:none;padding:40px 0;text-align:center;color:var(--muted)}
+.loading{padding:64px 0;text-align:center;color:var(--muted);font-size:14px}
+footer{margin-top:52px;padding-top:18px;border-top:1px solid var(--line);font-size:13.5px;
+  color:var(--muted);max-width:70ch}
+
+/* -- tabs ------------------------------------------------------------------
+   Two boards, one port. The tab strip sits in the header rather than the
+   sticky bar because the bar's filters belong to the QA tab alone and travel
+   with it. */
+.tabs{display:flex;align-items:center;gap:4px;margin:0;border-bottom:1px solid var(--line)}
+.tabs .act{margin-left:auto;padding-bottom:8px}
+.tabs button{border:1px solid transparent;border-bottom:0;border-radius:3px 3px 0 0;
+  padding:9px 16px;background:transparent;margin-bottom:-1px;color:var(--muted);
+  display:flex;align-items:baseline;gap:7px}
+.tabs button b{font-family:Archivo,sans-serif;font-size:12px;font-weight:700;
+  font-variant-numeric:tabular-nums;letter-spacing:0}
+.tabs button:hover{color:var(--accent)}
+.tabs button[aria-selected="true"]{background:var(--surface);border-color:var(--line);
+  color:var(--ink);text-transform:uppercase}
+.tabs button[aria-selected="true"] b{color:var(--accent)}
+[hidden]{display:none!important}
+
+/* -- the task board --------------------------------------------------------
+   Four columns because a change here is not finished when it compiles: this
+   repository's rule is that it is verified in the running app, so "in testing"
+   is a place work sits, not a footnote on "in progress". */
+.kan{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:26px;
+  align-items:start}
+@media (max-width:1080px){.kan{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.kan{grid-template-columns:1fr}}
+.col{background:var(--surface-2);border:1px solid var(--line);border-radius:3px;
+  min-height:120px;display:flex;flex-direction:column}
+.col>header{display:flex;align-items:baseline;gap:8px;padding:11px 13px 9px;
+  border-bottom:1px solid var(--line);border-top:3px solid var(--muted);
+  border-radius:2px 2px 0 0}
+.col[data-col="doing"]>header{border-top-color:var(--functional)}
+.col[data-col="testing"]>header{border-top-color:var(--ux)}
+.col[data-col="done"]>header{border-top-color:var(--pass)}
+.col>header h2{margin:0;font-family:"IBM Plex Mono",monospace;font-size:10.5px;font-weight:600;
+  letter-spacing:.12em;text-transform:uppercase;color:var(--ink)}
+.col>header .n{margin-left:auto;font-family:Archivo,sans-serif;font-size:15px;font-weight:700;
+  font-variant-numeric:tabular-nums;color:var(--muted)}
+.col .drop{padding:10px;display:flex;flex-direction:column;gap:9px;flex:1 1 auto}
+.col.over{outline:2px dashed var(--accent);outline-offset:-3px}
+.col .hint{margin:0;padding:14px 4px;text-align:center;color:var(--muted);font-size:12.5px}
+
+.task{background:var(--surface);border:1px solid var(--line);border-radius:3px;
+  box-shadow:var(--shadow);padding:11px 12px 10px;cursor:grab;scroll-margin-top:66px}
+.task:active{cursor:grabbing}
+.task.dragging{opacity:.45}
+.task .tmeta{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:5px}
+.task h3{font-family:Archivo,sans-serif;font-size:14.5px;font-weight:600;letter-spacing:-.01em;
+  line-height:1.32;margin:0;text-wrap:balance;color:var(--ink)}
+.task .tnotes{margin:6px 0 0;font-size:13px;color:var(--ink-2);white-space:pre-wrap;
+  overflow-wrap:anywhere}
+.task .tfoot{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:9px;
+  padding-top:8px;border-top:1px solid var(--line);font-family:"IBM Plex Mono",monospace;
+  font-size:10.5px;color:var(--muted)}
+.task .tfoot .grow{margin-left:auto}
+.task .owner{font-family:"IBM Plex Mono",monospace;font-size:10px;font-weight:600;
+  letter-spacing:.07em;text-transform:uppercase;padding:2px 6px;border-radius:2px;
+  background:var(--accent-soft);color:var(--accent)}
+/* A linked case is a link: the task says which case closes it, and the case is
+   one click away on the other tab. */
+a.caseref{font-family:"IBM Plex Mono",monospace;font-size:10px;font-weight:600;letter-spacing:.05em;
+  padding:2px 6px;border-radius:2px;border:1px solid var(--line-2);color:var(--ink-2);
+  text-decoration:none}
+a.caseref:hover{border-color:var(--accent);color:var(--accent)}
+a.caseref .v{padding:0;margin-left:4px;background:none}
+a.caseref.s-PASS{border-color:var(--pass);color:var(--pass)}
+a.caseref.s-FAIL{border-color:var(--fail);color:var(--fail)}
+a.caseref.s-BLOCKED{border-color:var(--blocked);color:var(--blocked)}
+.task .move{display:flex;gap:4px}
+.task .move button{padding:3px 7px;font-size:10px;letter-spacing:.06em}
+.tid{font-family:"IBM Plex Mono",monospace;font-size:10.5px;font-weight:600;letter-spacing:.04em;
+  color:var(--muted)}
+
+/* The composer is a form, not a modal: adding a task should cost one field and
+   the Enter key, and editing one should not hide the board behind it. */
+#compose .fields{display:flex;gap:7px;flex-wrap:wrap;align-items:flex-start}
+#compose input,#compose textarea,#compose select{text-transform:none;letter-spacing:0;
+  font-family:"IBM Plex Sans",sans-serif;font-size:13.5px}
+#compose input.title{flex:1 1 340px}
+#compose textarea{flex:1 1 100%;min-height:64px;resize:vertical;line-height:1.55}
+#compose input.small{flex:0 1 150px}
+#compose .go{font-family:"IBM Plex Mono",monospace;text-transform:uppercase;font-size:11.5px}
+#compose .go:hover{border-color:var(--accent);color:var(--accent)}
+.tasknote{margin:12px 0 0;font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--muted)}
+
+/* -- kind ------------------------------------------------------------------
+   A bug is a claim that something shipped is wrong; a task is work that was
+   decided. They are read differently, so the card says which it is instead of
+   leaving it to be guessed from the title. */
+.kind{font-family:"IBM Plex Mono",monospace;font-size:9.5px;font-weight:600;letter-spacing:.1em;
+  text-transform:uppercase;padding:2px 6px;border-radius:2px;
+  background:var(--accent-soft);color:var(--accent)}
+.kind.k-bug{background:var(--fail-bg);color:var(--fail)}
+.task[data-kind="bug"]{border-left:3px solid var(--fail)}
+.shots-n{font-family:"IBM Plex Mono",monospace;font-size:10px;color:var(--muted)}
+.task h3{cursor:pointer}
+.task h3:hover{color:var(--accent)}
+
+/* -- the detail dialog -----------------------------------------------------
+   A native <dialog>: Escape, the backdrop and focus containment are the
+   platform's job, and doing them by hand is how a board ends up with a modal
+   a keyboard cannot leave. */
+dialog#detail,dialog#add{border:1px solid var(--line);border-radius:4px;background:var(--surface);
+  color:var(--ink);padding:0;width:min(920px,94vw);max-height:90vh;box-shadow:var(--shadow)}
+dialog#detail::backdrop,dialog#add::backdrop{background:rgba(8,12,11,.55)}
+.dwrap{display:flex;flex-direction:column;max-height:90vh}
+.dhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:15px 20px 13px;
+  border-bottom:1px solid var(--line);background:var(--surface-2)}
+.dhead .x{margin-left:auto}
+.dbody{padding:18px 20px 20px;overflow-y:auto;display:grid;
+  grid-template-columns:minmax(0,1fr) 260px;gap:22px}
+.dbody.one{grid-template-columns:minmax(0,1fr)}
+@media (max-width:760px){.dbody{grid-template-columns:1fr}}
+.dbody h2{font-family:Archivo,sans-serif;font-size:20px;font-weight:600;letter-spacing:-.015em;
+  line-height:1.25;margin:0 0 4px;text-wrap:balance}
+.dfield{margin:0 0 14px}
+.dfield>label{display:block;font-family:"IBM Plex Mono",monospace;font-size:9.5px;
+  letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+.dfield input,.dfield textarea,.dfield select{width:100%;text-transform:none;letter-spacing:0;
+  font-family:"IBM Plex Sans",sans-serif;font-size:14px;padding:8px 10px}
+.dfield textarea{min-height:150px;resize:vertical;line-height:1.6}
+.dside .dfield input,.dside .dfield select{font-size:13px}
+.drow{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.dfoot{display:flex;gap:7px;align-items:center;flex-wrap:wrap;padding:13px 20px;
+  border-top:1px solid var(--line);background:var(--surface-2)}
+.dfoot .right{margin-left:auto;display:flex;gap:7px}
+.dfoot .hint{font-family:"IBM Plex Sans",sans-serif;font-size:12px;color:var(--muted);
+  max-width:420px;line-height:1.45}
+.dfoot .danger:hover{border-color:var(--fail);color:var(--fail)}
+.dsaved{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--pass)}
+
+/* Screenshots are the point of opening the card, so they get room rather than
+   a paperclip icon. */
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:9px;
+  margin-top:6px}
+.shot{position:relative;border:1px solid var(--line);border-radius:3px;overflow:hidden;
+  background:var(--surface-2)}
+.shot img{display:block;width:100%;height:110px;object-fit:cover;cursor:zoom-in}
+.shot .rm{position:absolute;top:4px;inset-inline-end:4px;padding:2px 6px;font-size:10px;
+  background:var(--surface);opacity:.9}
+.shot .rm:hover{border-color:var(--fail);color:var(--fail)}
+.shot figcaption{font-family:"IBM Plex Mono",monospace;font-size:9.5px;color:var(--muted);
+  padding:4px 6px;border-top:1px solid var(--line);overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap}
+.drop-shot{margin-top:9px;border:1px dashed var(--line-2);border-radius:3px;padding:12px;
+  text-align:center;color:var(--muted);font-size:12.5px}
+.drop-shot.over{border-color:var(--accent);color:var(--accent)}
+.drop-shot input{display:none}
+.drop-shot label{cursor:pointer;color:var(--accent);text-decoration:underline}
+.lightbox{border:0;padding:0;background:transparent;max-width:96vw;max-height:96vh}
+.lightbox::backdrop{background:rgba(8,12,11,.85)}
+.lightbox img{display:block;max-width:96vw;max-height:96vh;cursor:zoom-out}
+.dmoves{margin:0;padding:0;list-style:none;font-family:"IBM Plex Mono",monospace;font-size:11px;
+  color:var(--muted)}
+.dmoves li{display:flex;gap:7px;padding:3px 0;border-bottom:1px solid var(--line)}
+.dmoves li:last-child{border-bottom:0}
+.dmoves b{color:var(--ink-2);font-weight:600}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+"""
+
+JS = r"""
+const state = { surface:"all", lane:"all", prio:"all", verdict:"all", ever:"all" };
+try { Object.assign(state, JSON.parse(localStorage.getItem("qa-board") || "{}")); } catch (e) {}
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+                          .replace(/`([^`]+)`/g, "<code>$1</code>");
+
+function verdictsFor(id) { return RUN.results[id] || {}; }
+function histFor(id) { return HISTORY[id] || null; }
+
+// A case can be run in several environments in one run. Its standing is the
+// worst of them: a pass somewhere never cancels a failure elsewhere.
+function runStatus(id) {
+  const v = Object.values(verdictsFor(id)).map(r => r.status);
+  if (!v.length) return "none";
+  return v.indexOf("FAIL") >= 0 ? "FAIL" : v.indexOf("BLOCKED") >= 0 ? "BLOCKED" : "PASS";
+}
+
+// Absolute stamps are the record; the relative one is what a person reads.
+function ago(iso) {
+  if (!iso) return "";
+  const t = Date.parse(iso);
+  if (isNaN(t)) return iso;
+  const s = Math.floor((Date.now() - t) / 1000);
+  if (s < 90) return "just now";
+  if (s < 3600) return Math.floor(s / 60) + " min ago";
+  if (s < 86400) return Math.floor(s / 3600) + " h ago";
+  if (s < 86400 * 60) return Math.floor(s / 86400) + " d ago";
+  return iso.slice(0, 10);
+}
+function stamp(iso) { return iso ? iso.replace("T", " ").replace("Z", " UTC") : ""; }
+
+function summaryChips(id) {
+  const tally = {};
+  Object.values(verdictsFor(id)).forEach(r => { tally[r.status] = (tally[r.status] || 0) + 1; });
+  const chips = Object.entries(tally)
+    .map(([s, n]) => '<span class="v ' + s + '">' + s + (n > 1 ? " x" + n : "") + "</span>").join("");
+  return chips ? "<em>this run</em>" + chips : "";
+}
+
+// "Has it run before, and when" — stated in words, not inferred from a chip.
+function ranLine(c) {
+  const h = histFor(c.id);
+  if (!h) return '<p class="ran never"><span class="dot"></span>Never executed &mdash; ' +
+    'authored, not yet proved</p>';
+  const stale = h.entries[0].fingerprint && h.entries[0].fingerprint !== c.fingerprint
+    ? '<span class="stale" title="This case was edited after that verdict">case edited since</span>'
+    : "";
+  const runs = h.runs.length;
+  return '<p class="ran s-' + h.last_status + '"><span class="dot"></span>' +
+    "<b>" + h.last_status + "</b>" +
+    '<span title="' + esc(stamp(h.last_at)) + '">' + ago(h.last_at) + "</span>" +
+    '<span class="sub">&middot; ' + esc(h.last_environment) + " &middot; " +
+    esc(h.last_run_title) + (h.last_by ? " &middot; by " + esc(h.last_by) : "") + "</span>" +
+    '<span class="sub">&middot; ' + h.executions + " execution" + (h.executions > 1 ? "s" : "") +
+    " across " + runs + " run" + (runs > 1 ? "s" : "") + "</span>" + stale + "</p>";
+}
+
+function historyTable(c) {
+  const h = histFor(c.id);
+  if (!h) return '<h4>Execution history</h4><p class="obj">No verdict has ever been recorded ' +
+    "against this case, in any run.</p>";
+  const rows = h.entries.map(e =>
+    "<tr><td><span class=\"v " + e.status + '">' + e.status + "</span></td>" +
+    "<td>" + esc(stamp(e.at)) + "</td><td>" + esc(e.run_title) + "</td><td>" +
+    esc(e.environment) + "</td><td>" + esc(e.by || "&mdash;") + "</td>" +
+    '<td class="note">' + esc(e.note || "") +
+    (e.fingerprint && e.fingerprint !== c.fingerprint
+      ? ' <span class="stale">case edited since</span>' : "") +
+    "</td></tr>").join("");
+  return "<h4>Execution history &mdash; " + h.executions + " across every run</h4>" +
+    '<div class="tablewrap"><table class="hist"><thead><tr><th>Status</th><th>When</th>' +
+    "<th>Run</th><th>Environment</th><th>By</th><th>Evidence</th></tr></thead><tbody>" +
+    rows + "</tbody></table></div>";
+}
+
+function caseCard(c) {
+  const lane = c.lane || "";
+  const laneLabel = lane || "Unlaned";
+  const h = histFor(c.id);
+  const steps = c.steps.map(s =>
+    '<tr><td class="n">' + esc(s[0]) + "</td><td>" + inline(s[1]) + "</td><td>" +
+    inline(s[2]) + "</td></tr>").join("");
+  const pass = c.pass_criteria.map(p => "<li>" + inline(p) + "</li>").join("");
+  const envOpts = ENVIRONMENTS.map(e => "<option>" + esc(e) + "</option>").join("");
+  return '<article class="case" data-id="' + c.id + '" data-surface="' + esc(c.surface_name) +
+    '" data-lane="' + esc(lane) + '" data-prio="' + esc(c.priority) +
+    '" data-ever="' + (h ? h.last_status : "never") +
+    '" data-run="' + runStatus(c.id) + '" id="' + c.id + '">' +
+    '<div class="stripe lane-' + esc(lane) + '"></div>' +
+    '<div class="body">' +
+      '<div class="meta">' +
+        '<a class="cid" href="#' + c.id + '">' + c.id + "</a>" +
+        '<span class="pill lane-' + esc(lane) + '">' + esc(laneLabel) + "</span>" +
+        '<span class="prio p-' + esc(c.priority) + '">' + esc(c.priority) + "</span>" +
+        '<span class="verdicts">' + summaryChips(c.id) + "</span>" +
+      "</div>" +
+      "<h3>" + esc(c.title) + "</h3>" +
+      '<p class="obj">' + inline(c.objective) + "</p>" +
+      ranLine(c) +
+      "<details><summary><span>" + c.steps.length + " steps, pass criteria and " +
+        (h ? h.executions + " past verdict" + (h.executions > 1 ? "s" : "") : "no history") +
+        "</span></summary>" +
+        '<div class="tablewrap"><table><thead><tr><th class="n">#</th><th>Action</th>' +
+        "<th>Expected result</th></tr></thead><tbody>" + steps + "</tbody></table></div>" +
+        "<h4>Pass criteria</h4><ul class=\"pass\">" + pass + "</ul>" +
+        '<p class="matrix"><span>Matrix</span> ' + inline(c.matrix) +
+        ' &middot; <span>Type</span> ' + inline(c.type) +
+        ' &middot; <span>Source</span> ' + esc(c.source) +
+        ' &middot; <span>Version</span> ' + esc(c.fingerprint) + "</p>" +
+        '<div class="record">' +
+          '<select class="env">' + envOpts + "</select>" +
+          '<input class="note" placeholder="Evidence - what you saw, and where">' +
+          '<button class="b-PASS" data-s="PASS">Pass</button>' +
+          '<button class="b-FAIL" data-s="FAIL">Fail</button>' +
+          '<button class="b-BLOCKED" data-s="BLOCKED">Blocked</button>' +
+          '<button class="b-IDLE" data-s="IDLE">Clear</button>' +
+        "</div>" +
+        historyTable(c) +
+      "</details>" +
+    "</div></article>";
+}
+
+function render() {
+  const groups = [];
+  CATALOGUE.cases.forEach(c => {
+    const key = c.surface_name + " " + c.group;
+    let g = groups.find(x => x.key === key);
+    if (!g) { g = { key: key, surface: c.surface_name, group: c.group, cases: [] }; groups.push(g); }
+    g.cases.push(c);
+  });
+  document.getElementById("board").innerHTML = groups.map(g =>
+    '<section class="group" data-surface="' + esc(g.surface) + '">' +
+    '<header class="ghead"><h2>' + esc(g.surface) + ' <span class="slash">/</span> ' +
+    esc(g.group) + '</h2><span class="gcount">' + g.cases.length + "</span></header>" +
+    g.cases.map(caseCard).join("") + "</section>").join("");
+  apply();
+}
+
+function meter(parts) {
+  return '<div class="meter">' + parts.filter(p => p[1] > 0)
+    .map(p => '<i class="' + p[0] + '" style="flex:' + p[1] + '"></i>').join("") + "</div>";
+}
+
+function fig(filter, value, label, count, cls) {
+  return '<li><button data-f="' + filter + '" data-v="' + value + '" class="f-' + (cls || "") +
+    (count ? "" : " zero") + '"><b>' + count + "</b>" + label + "</button></li>";
+}
+
+function stats() {
+  headnote(VERIFY);
+  // The record: where all 168 cases stand, whatever run proved it.
+  const rec = { PASS: 0, FAIL: 0, BLOCKED: 0, none: 0 };
+  let last = "";
+  CATALOGUE.cases.forEach(c => {
+    const h = histFor(c.id);
+    rec[h ? h.last_status : "none"]++;
+    if (h && h.last_at > last) last = h.last_at;
+  });
+  const ever = CATALOGUE.count - rec.none;
+
+  // The run, counted the same way so the two meters are comparable.
+  const cur = { PASS: 0, FAIL: 0, BLOCKED: 0, none: 0 };
+  let recorded = 0;
+  CATALOGUE.cases.forEach(c => {
+    recorded += Object.keys(verdictsFor(c.id)).length;
+    cur[runStatus(c.id)]++;
+  });
+  const touched = CATALOGUE.count - cur.none;
+
+  document.getElementById("stats").innerHTML =
+    '<section class="panel"><h2 class="ptitle">The record' +
+      "<span>every run, all " + CATALOGUE.count + " cases</span></h2>" +
+      meter([["PASS", rec.PASS], ["FAIL", rec.FAIL], ["BLOCKED", rec.BLOCKED],
+             ["none", rec.none]]) +
+      '<ul class="figs">' +
+        fig("ever", "PASS", "last passed", rec.PASS, "PASS") +
+        fig("ever", "FAIL", "last failed", rec.FAIL, "FAIL") +
+        (rec.BLOCKED ? fig("ever", "BLOCKED", "blocked", rec.BLOCKED, "BLOCKED") : "") +
+        fig("ever", "never", "never run", rec.none) +
+      "</ul>" +
+      '<p class="pnote">' + ever + " executed at least once" +
+        (last ? " &middot; last verdict " + ago(last) : "") + "</p>" +
+    "</section>" +
+    '<section class="panel"><h2 class="ptitle">This run' +
+      "<span>" + esc(RUN.title) + "</span></h2>" +
+      meter([["PASS", cur.PASS], ["FAIL", cur.FAIL], ["BLOCKED", cur.BLOCKED],
+             ["none", cur.none]]) +
+      '<ul class="figs">' +
+        fig("verdict", "PASS", "passed", cur.PASS, "PASS") +
+        fig("verdict", "FAIL", "failed", cur.FAIL, "FAIL") +
+        fig("verdict", "BLOCKED", "blocked", cur.BLOCKED, "BLOCKED") +
+        fig("verdict", "none", "no verdict yet", cur.none) +
+      "</ul>" +
+      '<p class="pnote">' + (recorded
+        ? recorded + " verdict" + (recorded > 1 ? "s" : "") + " across " + touched + " case" +
+          (touched > 1 ? "s" : "")
+        : "nothing recorded in this run yet") + "</p>" +
+    "</section>";
+}
+
+function apply() {
+  let n = 0;
+  document.querySelectorAll(".case").forEach(el => {
+    const verdictOk = state.verdict === "all" || el.dataset.run === state.verdict;
+    const everOk = state.ever === "all"
+      || (state.ever === "ran" ? el.dataset.ever !== "never" : el.dataset.ever === state.ever);
+    const ok = (state.surface === "all" || el.dataset.surface === state.surface)
+            && (state.lane === "all" || el.dataset.lane === state.lane)
+            && (state.prio === "all" || el.dataset.prio === state.prio)
+            && verdictOk && everOk;
+    el.style.display = ok ? "" : "none";
+    if (ok) n++;
+  });
+  document.querySelectorAll(".group").forEach(g => {
+    const any = Array.prototype.slice.call(g.querySelectorAll(".case"))
+      .some(c => c.style.display !== "none");
+    g.style.display = any ? "" : "none";
+  });
+  document.getElementById("shown").textContent = n + " of " + CATALOGUE.count + " shown";
+  document.getElementById("empty").style.display = n ? "none" : "block";
+  renderChips();
+  if (TAB === "qa") {
+    stats();
+    document.querySelectorAll("button[data-f]").forEach(b => {
+      b.setAttribute("aria-pressed", state[b.dataset.f] === b.dataset.v ? "true" : "false");
+    });
+  }
+  try { localStorage.setItem("qa-board", JSON.stringify(state)); } catch (e) {}
+}
+
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("button[data-f]");
+  if (!b) return;
+  const f = b.dataset.f, v = b.dataset.v;
+  // Every task filter is a toggle: pressing the figure again clears it.
+  if (Object.prototype.hasOwnProperty.call(tstate, f)) {
+    tstate[f] = tstate[f] === v ? "all" : v;
+    renderTasks();
+    return;
+  }
+  // Toggles that are not "all" turn themselves off when pressed again.
+  state[f] = (f === "prio" || f === "verdict" || f === "ever") ? (state[f] === v ? "all" : v) : v;
+  apply();
+});
+
+document.addEventListener("click", async ev => {
+  const btn = ev.target.closest(".record button");
+  if (!btn) return;
+  const card = btn.closest(".case");
+  const row = btn.closest(".record");
+  const body = {
+    "case": card.dataset.id,
+    environment: row.querySelector(".env").value,
+    status: btn.dataset.s,
+    note: row.querySelector(".note").value,
+    by: "board"
+  };
+  btn.disabled = true;
+  try {
+    const res = await fetch("/api/qa/runs/" + encodeURIComponent(RUN.id) + "/result", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) throw new Error(await res.text());
+    RUN = await res.json();
+    // The history is what other runs said; it moved too, so re-read it rather
+    // than patching it locally and drifting from the files.
+    HISTORY = await (await fetch("/api/qa/history")).json();
+    const open = Array.prototype.slice.call(document.querySelectorAll("details[open]"))
+      .map(d => d.closest(".case").dataset.id);
+    render();
+    open.forEach(id => {
+      const d = document.querySelector("#" + CSS.escape(id) + " details");
+      if (d) d.open = true;
+    });
+    document.getElementById(body["case"]).scrollIntoView({ block: "nearest" });
+  } catch (e) {
+    alert("Could not record that verdict: " + e.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById("run").addEventListener("change", ev => {
+  location.search = "?run=" + encodeURIComponent(ev.target.value);
+});
+
+
+/* ---- what to pick up next ----------------------------------------------
+   Both boards can answer "where was I". On the QA tab that is the cases this
+   run has not judged yet; on the task tab it is the cards nobody has closed.
+   Neither answer is a new record — it is a reading of the two files already
+   open — so the dialog is a list you can click into, not a queue to manage. */
+
+const PRIO_ORDER = {P0: 0, P1: 1, P2: 2, P3: 3, "": 4};
+
+function pendingCases() {
+  return CATALOGUE.cases
+    .filter(c => runStatus(c.id) === "none")
+    .sort((a, b) => (PRIO_ORDER[a.priority] ?? 9) - (PRIO_ORDER[b.priority] ?? 9)
+                 || a.id.localeCompare(b.id));
+}
+
+function openCards() {
+  const rank = {doing: 0, testing: 1, todo: 2};
+  return TASKS.filter(t => t.status !== "done")
+    .sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9)
+                 || (PRIO_ORDER[a.priority] ?? 9) - (PRIO_ORDER[b.priority] ?? 9)
+                 || a.id.localeCompare(b.id));
+}
+
+function nextRows(items) {
+  return '<ol class="next">' + items.map(x => '<li>' + x + "</li>").join("") + "</ol>";
+}
+
+function openNext() {
+  const body = document.getElementById("next-body");
+  const hint = document.getElementById("next-hint");
+  const title = document.getElementById("next-title");
+  if (TAB === "qa") {
+    const pend = pendingCases();
+    title.textContent = "Cases this run has not judged";
+    body.innerHTML = pend.length
+      ? nextRows(pend.slice(0, 40).map(c => {
+          const h = histFor(c.id);
+          return '<a class="nid" href="#' + esc(c.id) + '" data-case="' + esc(c.id) + '">' +
+            esc(c.id) + "</a>" +
+            (c.priority ? '<em class="np">' + esc(c.priority) + "</em>" : "") +
+            '<span class="nt">' + esc(c.title) + "</span>" +
+            '<span class="nh">' + (h ? h.last_status + " &middot; " + ago(h.last_at)
+                                     : "never run") + "</span>";
+        }))
+      : '<p class="hint">Every case in the catalogue has a verdict in this run.</p>';
+    hint.innerHTML = pend.length
+      ? pend.length + " of " + CATALOGUE.count + " cases have no verdict in " +
+        esc(RUN.title) + ". Record one with <code>QA_RUN=" + esc(RUN.id) +
+        " tools/console/console record &lt;case&gt; &lt;environment&gt; &lt;PASS|FAIL|BLOCKED&gt; &lt;note&gt;</code>."
+      : "";
+  } else {
+    const open = openCards();
+    title.textContent = "Cards nobody has closed";
+    body.innerHTML = open.length
+      ? nextRows(open.map(t =>
+          '<a class="nid" href="#" data-task="' + esc(t.id) + '">' + esc(t.id) + "</a>" +
+          kindPill(t.kind) +
+          (t.priority ? '<em class="np">' + esc(t.priority) + "</em>" : "") +
+          '<span class="nt">' + esc(t.title) + "</span>" +
+          '<span class="nh">' + esc(COL_TITLE[t.status] || t.status) +
+          (t.owner ? " &middot; " + esc(t.owner) : "") + "</span>"))
+      : '<p class="hint">Nothing open. Every card is done.</p>';
+    hint.textContent = open.length
+      ? open.length + " open, " + open.filter(t => t.status === "doing").length + " in progress"
+      : "";
+  }
+  document.getElementById("next").showModal();
+}
+
+document.getElementById("nextbtn").addEventListener("click", openNext);
+
+// Clicking a row leaves the dialog and lands on the thing it named.
+document.addEventListener("click", ev => {
+  const row = ev.target.closest("#next-body [data-case], #next-body [data-task]");
+  if (!row) return;
+  ev.preventDefault();
+  document.getElementById("next").close();
+  if (row.dataset.task) { tabTo("tasks"); openDetail(row.dataset.task); return; }
+  tabTo("qa");
+  const el = document.getElementById(row.dataset.case);
+  if (el) { el.scrollIntoView({block: "center"}); el.classList.add("hit");
+            setTimeout(() => el.classList.remove("hit"), 1600); }
+});
+
+const addDialog = () => document.getElementById("add");
+
+document.getElementById("addbtn").addEventListener("click", () => {
+  addDialog().showModal();
+  document.getElementById("t-title").focus();
+});
+
+// Cancel, the header's Close, and a click on the backdrop all mean the same thing.
+document.addEventListener("click", ev => {
+  const c = ev.target.closest("[data-close]");
+  if (c) { document.getElementById(c.dataset.close).close(); return; }
+  if (ev.target.id === "add") addDialog().close();
+});
+
+
+/* ---- what is actually filtering ----------------------------------------
+   The panel holds every facet; the bar holds only the ones switched on, so a
+   board that is filtering never looks like a board that is not. */
+const FACET = {
+  surface: "Surface", lane: "Lane", prio: "Priority", verdict: "This run", ever: "Ever"
+};
+const VALUE_LABEL = {
+  lane: {"": "Unlaned"},
+  ever: {ran: "Ran before", never: "Never run", PASS: "Last passed",
+         FAIL: "Last failed", BLOCKED: "Blocked"},
+  verdict: {none: "No verdict yet", PASS: "Passed", FAIL: "Failed", BLOCKED: "Blocked"},
+  prio: {P0: "P0 only"}
+};
+
+function activeFilters() {
+  return Object.keys(FACET).filter(f => state[f] !== "all");
+}
+
+function renderChips() {
+  const on = activeFilters();
+  const count = document.getElementById("fcount");
+  count.textContent = on.length;
+  count.hidden = on.length === 0;
+  const labels = VALUE_LABEL;
+  document.getElementById("fchips").innerHTML = on.map(f => {
+    const v = state[f];
+    const shown = (labels[f] && labels[f][v] !== undefined) ? labels[f][v] : v;
+    return '<button class="chip" data-off="' + f + '"><i>' + FACET[f] + "</i>" +
+      esc(shown) + '<span aria-hidden="true">&times;</span></button>';
+  }).join("") + (on.length > 1
+    ? '<button class="chip clear" data-off="*">Clear all</button>' : "");
+}
+
+document.getElementById("ftoggle").addEventListener("click", () => {
+  const btn = document.getElementById("ftoggle");
+  const open = btn.getAttribute("aria-expanded") !== "true";
+  btn.setAttribute("aria-expanded", open ? "true" : "false");
+  document.getElementById("fpanel").hidden = !open;
+  try { localStorage.setItem("qa-board-filters-open", open ? "1" : "0"); } catch (e) {}
+});
+
+// A chip is the filter it names, so taking it off is how you clear that one.
+document.addEventListener("click", ev => {
+  const chip = ev.target.closest(".chip[data-off]");
+  if (!chip) return;
+  if (chip.dataset.off === "*") activeFilters().forEach(f => { state[f] = "all"; });
+  else state[chip.dataset.off] = "all";
+  apply();
+});
+
+document.getElementById("newrun").addEventListener("click", async () => {
+  const title = prompt("Name this run", new Date().toISOString().slice(0, 10) + " round");
+  if (!title) return;
+  const res = await fetch("/api/qa/runs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: title })
+  });
+  const created = await res.json();
+  location.search = "?run=" + encodeURIComponent(created.id);
+});
+
+
+/* ==========================================================================
+   The tasks board.
+
+   Same page, same files-in-the-repository idea as the QA half: every change
+   here is a POST that rewrites tools/console/tasks/tasks.json before the card moves, so
+   what the board shows and what the repository holds cannot drift apart.
+   ========================================================================== */
+
+let TASKS = [];
+// Both boards write their figures into the same #stats strip, so whichever is
+// showing owns it — a background reload must not paint over the other one.
+let TAB = "qa";
+const COL_TITLE = {todo: "To do", doing: "In progress",
+                   testing: "In testing", done: "Done"};
+const COLS = [["todo", "To do"], ["doing", "In progress"],
+              ["testing", "In testing"], ["done", "Done"]];
+
+function tabTo(name) {
+  const qa = name === "qa";
+  TAB = name;
+  document.querySelectorAll(".tabs button").forEach(b => {
+    b.setAttribute("aria-selected", b.dataset.tab === name ? "true" : "false");
+  });
+  document.getElementById("view-qa").hidden = !qa;
+  document.getElementById("view-tasks").hidden = qa;
+  // The filter bar filters cases, so it leaves with them.
+  document.getElementById("qabar").hidden = !qa;
+  // The tab names the board, so the header is its create action and its figures.
+  document.getElementById("verify-qa").hidden = !qa;
+  document.getElementById("verify-tasks").hidden = qa;
+  if (qa) { stats(); renderChips(); } else taskStats();
+  document.querySelectorAll('.cnav a[data-nav="qa"], .cnav a[data-nav="tasks"]').forEach(a => {
+    a.classList.toggle("on", a.dataset.nav === name);
+  });
+  // The two boards are two addresses, so the URL follows the tab and a reload
+  // (or a link pasted to someone) comes back to the same one.
+  const deep = location.hash && location.hash !== "#tasks" ? location.hash : "";
+  history.replaceState(null, "", (qa ? "/qa" : "/tasks") + deep);
+  try { localStorage.setItem("qa-board-tab", name); } catch (e) {}
+}
+
+/* A linked case shows the verdict it last got, so a card that claims to be in
+   testing can be read against what the case actually said. */
+function caseRef(id) {
+  const h = HISTORY ? HISTORY[id] : null;
+  const cls = h ? " s-" + h.last_status : "";
+  return '<a class="caseref' + cls + '" href="#' + esc(id) + '" data-case="' + esc(id) + '">' +
+    esc(id) + (h ? '<span class="v">' + h.last_status + "</span>" : "") + "</a>";
+}
+
+function kindPill(kind) {
+  const k = kind === "bug" ? "bug" : "task";
+  return '<span class="kind k-' + k + '">' + (k === "bug" ? "Bug" : "Task") + "</span>";
+}
+
+// The card is a summary; everything else is one click away in the dialog. Notes
+// are clamped here rather than truncated in the data, so nothing is lost.
+
+/* ---- what the task board says about itself ------------------------------
+   The QA half's two panels answer "all cases" and "this run". The task half's
+   answer the two questions worth asking of a board: where is the work, and
+   what is on it. Same rule as the QA side — every figure is also a filter. */
+
+const tstate = { col: "all", kind: "all", tprio: "all", has: "all" };
+try { Object.assign(tstate, JSON.parse(localStorage.getItem("qa-board-tasks") || "{}")); } catch (e) {}
+
+function failingCase(t) {
+  const h = HISTORY || {};
+  return (t.cases || []).some(id => h[id] && h[id].last_status === "FAIL");
+}
+
+// A claim that holds needs no sentence; one that breaks does. The line is empty
+// until the board contradicts itself, and then it is the only prose on the page.
+function headnote(claim) {
+  const el = document.getElementById("headnote");
+  el.innerHTML = claim.bad ? claim.note : "";
+  el.hidden = !claim.bad;
+}
+
+function taskClaim() {
+  // The QA side claims traceability. The claim worth making here is that no card
+  // sits in a state the board cannot justify: nothing waits in testing with no
+  // case to settle it, and nothing is done while its case still fails.
+  const hist = HISTORY || {};
+  const stuck = TASKS.filter(t => t.status === "testing" && !(t.cases || []).length);
+  // Only a bug contradicts itself here. A task that was "run the audit" is done
+  // when the case has a verdict, and a FAIL is that task's outcome, not its debt.
+  const contra = TASKS.filter(t => t.status === "done" && t.kind === "bug" &&
+    (t.cases || []).some(id => hist[id] && hist[id].last_status === "FAIL"));
+  if (stuck.length || contra.length) {
+    const bits = stuck.map(t => esc(t.id) + " is in testing and names no case")
+      .concat(contra.map(t => esc(t.id) + " is a bug marked done while its case still fails"));
+    return {bad: true, note: "Board unsettled &mdash; " + bits.slice(0, 3).join("; ") +
+      (bits.length > 3 ? " and " + (bits.length - 3) + " more" : "")};
+  }
+  return {bad: false, note: ""};
+}
+
+function taskStats() {
+  const by = { todo: 0, doing: 0, testing: 0, done: 0 };
+  let bugs = 0, p0 = 0, shots = 0, backed = 0, unlinked = 0, last = "";
+  TASKS.forEach(t => {
+    by[t.status] = (by[t.status] || 0) + 1;
+    if (t.kind === "bug") bugs++;
+    if (t.priority === "P0") p0++;
+    if ((t.shots || []).length) shots++;
+    if (failingCase(t)) backed++;
+    if (t.kind === "bug" && !(t.cases || []).length) unlinked++;
+    if (t.updated > last) last = t.updated;
+  });
+  const open = TASKS.length - by.done;
+
+  document.getElementById("stats").innerHTML =
+    '<section class="panel"><h2 class="ptitle">Where the work is' +
+      "<span>all " + TASKS.length + " card" + (TASKS.length === 1 ? "" : "s") + "</span></h2>" +
+      meter([["todo", by.todo], ["doing", by.doing], ["testing", by.testing], ["done", by.done]]) +
+      '<ul class="figs">' +
+        fig("col", "todo", "to do", by.todo) +
+        fig("col", "doing", "in progress", by.doing, "doing") +
+        fig("col", "testing", "in testing", by.testing, "testing") +
+        fig("col", "done", "done", by.done, "done") +
+      "</ul>" +
+      '<p class="pnote">' + open + " open" +
+        (last ? " &middot; last moved " + ago(last) : "") + "</p>" +
+    "</section>" +
+    '<section class="panel"><h2 class="ptitle">What is on it' +
+      "<span>a bug is a defect found; a task is work decided</span></h2>" +
+      meter([["FAIL", bugs], ["PASS", TASKS.length - bugs]]) +
+      '<ul class="figs">' +
+        fig("kind", "bug", "bug" + (bugs === 1 ? "" : "s"), bugs, "bug") +
+        fig("kind", "task", "task" + (TASKS.length - bugs === 1 ? "" : "s"), TASKS.length - bugs) +
+        fig("tprio", "P0", "P0", p0, "FAIL") +
+        fig("has", "shots", "with a screenshot", shots) +
+        fig("has", "failing", "on a failing case", backed) +
+      "</ul>" +
+      '<p class="pnote">' + (unlinked
+        ? unlinked + " bug" + (unlinked === 1 ? "" : "s") + " name no case &mdash; nothing will " +
+          "settle " + (unlinked === 1 ? "it" : "them")
+        : (bugs ? "every bug names the case that will settle it" : "no bugs on the board")) +
+      "</p>" +
+    "</section>";
+
+  document.querySelectorAll("#stats button[data-f]").forEach(b => {
+    b.setAttribute("aria-pressed", tstate[b.dataset.f] === b.dataset.v ? "true" : "false");
+  });
+  headnote(taskClaim());
+}
+
+function taskVisible(t) {
+  if (tstate.col !== "all" && t.status !== tstate.col) return false;
+  if (tstate.kind !== "all" && (t.kind || "task") !== tstate.kind) return false;
+  if (tstate.tprio !== "all" && t.priority !== tstate.tprio) return false;
+  if (tstate.has === "shots" && !(t.shots || []).length) return false;
+  if (tstate.has === "failing" && !failingCase(t)) return false;
+  return true;
+}
+
+function taskCard(t) {
+  const cases = (t.cases || []).map(caseRef).join(" ");
+  const idx = COLS.findIndex(c => c[0] === t.status);
+  const moved = (t.moves || []).length ? (t.moves || [])[t.moves.length - 1] : null;
+  const shots = (t.shots || []).length;
+  const notes = (t.notes || "").length > 190 ? t.notes.slice(0, 190).trim() + "…" : (t.notes || "");
+  return '<article class="task" draggable="true" data-id="' + esc(t.id) + '" id="' + esc(t.id) +
+    '" data-kind="' + esc(t.kind || "task") + '">' +
+    '<div class="tmeta">' +
+      '<span class="tid">' + esc(t.id) + "</span>" +
+      kindPill(t.kind) +
+      (t.priority ? '<span class="prio p-' + esc(t.priority) + '">' + esc(t.priority) + "</span>" : "") +
+      (t.owner ? '<span class="owner">' + esc(t.owner) + "</span>" : "") +
+      '<span class="move grow">' +
+        '<button data-move="-1" title="Move left"' + (idx <= 0 ? " disabled" : "") + ">&larr;</button>" +
+        '<button data-move="1" title="Move right"' + (idx >= COLS.length - 1 ? " disabled" : "") + ">&rarr;</button>" +
+      "</span>" +
+    "</div>" +
+    '<h3 title="Open the full card">' + esc(t.title) + "</h3>" +
+    (notes ? '<p class="tnotes">' + esc(notes) + "</p>" : "") +
+    '<div class="tfoot">' + cases +
+      (shots ? '<span class="shots-n">' + shots + " shot" + (shots > 1 ? "s" : "") + "</span>" : "") +
+      '<span class="grow" title="' + esc(stamp(t.updated)) + '">' +
+      (moved && moved.at === t.updated ? "moved " : "updated ") + ago(t.updated) +
+      (moved && moved.by ? " by " + esc(moved.by) : "") + "</span>" +
+      '<span class="move"><button data-open="1">Open</button></span>' +
+    "</div></article>";
+}
+
+/* ---- the detail dialog -------------------------------------------------- */
+
+let OPEN_ID = null;
+
+function shotFigure(id, shot) {
+  return '<figure class="shot"><img src="' + esc(shot.url) + '" alt="' + esc(shot.name) +
+    '" data-zoom="' + esc(shot.url) + '">' +
+    '<button class="rm" data-shot="' + esc(shot.name) + '" title="Remove this screenshot">&times;</button>' +
+    "<figcaption>" + esc(shot.name) + " &middot; " + Math.max(1, Math.round(shot.bytes / 1024)) +
+    " KB</figcaption></figure>";
+}
+
+function detailHtml(t) {
+  const kinds = [["task", "Task"], ["bug", "Bug"]];
+  const shots = (t.shots || []).map(sh => shotFigure(t.id, sh)).join("");
+  const moves = (t.moves || []).slice().reverse().map(m =>
+    "<li><b>" + esc(COLS.filter(c => c[0] === m.to).map(c => c[1])[0] || m.to) + "</b>" +
+    "<span>" + esc(stamp(m.at)) + "</span>" +
+    (m.by ? "<span>by " + esc(m.by) + "</span>" : "") + "</li>").join("");
+  return '<form class="dwrap" id="dform">' +
+    '<div class="dhead">' +
+      '<span class="tid">' + esc(t.id) + "</span>" + kindPill(t.kind) +
+      (t.priority ? '<span class="prio p-' + esc(t.priority) + '">' + esc(t.priority) + "</span>" : "") +
+      '<span class="pill">' + esc(COLS.filter(c => c[0] === t.status).map(c => c[1])[0]) + "</span>" +
+      '<button class="x" type="button" data-close="1">Close</button>' +
+    "</div>" +
+    '<div class="dbody">' +
+      "<div>" +
+        '<div class="dfield"><label for="d-title">Title</label>' +
+          '<input id="d-title" name="title" value="' + esc(t.title) + '" maxlength="200" required></div>' +
+        '<div class="dfield"><label for="d-notes">Notes &mdash; what it is, and what proving it looks like</label>' +
+          '<textarea id="d-notes" name="notes">' + esc(t.notes || "") + "</textarea></div>" +
+        '<div class="dfield"><label>Screenshots</label>' +
+          '<div class="shots" id="d-shots">' + shots + "</div>" +
+          '<div class="drop-shot" id="d-drop">Drop an image here, paste one, or ' +
+            '<label for="d-file">choose a file</label>' +
+            '<input type="file" id="d-file" accept="image/png,image/jpeg,image/gif,image/webp" multiple>' +
+          "</div>" +
+        "</div>" +
+      "</div>" +
+      '<div class="dside">' +
+        '<div class="dfield"><label for="d-status">Column</label><select id="d-status" name="status">' +
+          COLS.map(c => '<option value="' + c[0] + '"' + (c[0] === t.status ? " selected" : "") +
+            ">" + c[1] + "</option>").join("") + "</select></div>" +
+        '<div class="dfield"><label for="d-kind">Kind</label><select id="d-kind" name="kind">' +
+          kinds.map(k => '<option value="' + k[0] + '"' +
+            (k[0] === (t.kind || "task") ? " selected" : "") + ">" + k[1] + "</option>").join("") +
+          "</select></div>" +
+        '<div class="dfield"><label for="d-prio">Priority</label><select id="d-prio" name="priority">' +
+          ["", "P0", "P1", "P2", "P3"].map(x => '<option value="' + x + '"' +
+            (x === (t.priority || "") ? " selected" : "") + ">" + (x || "No priority") +
+            "</option>").join("") + "</select></div>" +
+        '<div class="dfield"><label for="d-owner">Owner</label>' +
+          '<input id="d-owner" name="owner" value="' + esc(t.owner || "") + '" maxlength="40"></div>' +
+        '<div class="dfield"><label for="d-cases">QA cases it closes against</label>' +
+          '<input id="d-cases" name="cases" value="' + esc((t.cases || []).join(" ")) +
+          '" placeholder="QA-WEB-015"></div>' +
+        '<div class="dfield"><label>Linked cases</label><div class="drow">' +
+          ((t.cases || []).map(caseRef).join(" ") || '<span class="shots-n">None yet</span>') +
+        "</div></div>" +
+        '<div class="dfield"><label>Every column change</label><ul class="dmoves">' + moves +
+        "</ul></div>" +
+        '<div class="dfield"><label>Created</label><span class="shots-n">' +
+          esc(stamp(t.created)) + "</span></div>" +
+      "</div>" +
+    "</div>" +
+    '<div class="dfoot">' +
+      '<button class="go" type="submit">Save</button>' +
+      '<span class="dsaved" id="d-saved"></span>' +
+      '<span class="right"><button class="go danger" type="button" data-del="1">Delete task</button>' +
+      '<button class="go" type="button" data-close="1">Close</button></span>' +
+    "</div></form>";
+}
+
+function openDetail(id) {
+  const t = TASKS.find(x => x.id === id);
+  if (!t) return;
+  OPEN_ID = id;
+  const dlg = document.getElementById("detail");
+  dlg.innerHTML = detailHtml(t);
+  if (!dlg.open) dlg.showModal();
+  dlg.querySelector("#d-title").focus();
+}
+
+function closeDetail() {
+  OPEN_ID = null;
+  const dlg = document.getElementById("detail");
+  if (dlg.open) dlg.close();
+  dlg.innerHTML = "";
+}
+
+/* An image becomes base64 in the page and travels as JSON: the board has a
+   FileReader, and a multipart parser is not worth writing for this. */
+function readAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("could not read " + file.name));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function attachShots(id, files) {
+  const list = Array.prototype.slice.call(files).filter(f => /^image\//.test(f.type));
+  if (!list.length) return;
+  for (const file of list) {
+    try {
+      const data = await readAsDataUrl(file);
+      await taskApi("/api/tasks/" + encodeURIComponent(id) + "/shots",
+                    { name: file.name || "pasted.png", data: data });
+    } catch (e) {
+      alert("Could not attach " + (file.name || "that image") + ": " + e.message);
+    }
+  }
+  await reloadTasks();
+  if (OPEN_ID === id) openDetail(id);
+}
+
+function renderTasks() {
+  const kan = document.getElementById("kan");
+  const filtered = tstate.col !== "all" || tstate.kind !== "all" ||
+                   tstate.tprio !== "all" || tstate.has !== "all";
+  kan.innerHTML = COLS.map(([key, title]) => {
+    const all = TASKS.filter(t => (t.status || "todo") === key);
+    const mine = all.filter(taskVisible);
+    // The column keeps its real count; the filter says how much of it is showing.
+    const badge = filtered && mine.length !== all.length
+      ? mine.length + "/" + all.length : String(all.length);
+    const cards = mine.length
+      ? mine.map(taskCard).join("")
+      : '<p class="hint">' + (all.length ? "Nothing here matches that." : "Nothing here yet.") +
+        "</p>";
+    return '<section class="col" data-col="' + key + '"><header><h2>' + title +
+      '</h2><span class="n">' + badge + "</span></header>" +
+      '<div class="drop">' + cards + "</div></section>";
+  }).join("");
+  const done = TASKS.filter(t => t.status === "done").length;
+  document.getElementById("tab-tasks-n").textContent = TASKS.length ? (TASKS.length - done) : "";
+  if (TAB === "tasks") taskStats();
+  try { localStorage.setItem("qa-board-tasks", JSON.stringify(tstate)); } catch (e) {}
+  const bugs = TASKS.filter(t => t.kind === "bug").length;
+  document.getElementById("tasknote").textContent = TASKS.length
+    ? TASKS.length + " card" + (TASKS.length === 1 ? "" : "s") + " — " + bugs + " bug" +
+      (bugs === 1 ? "" : "s") + ", " + (TASKS.length - bugs) + " task" +
+      (TASKS.length - bugs === 1 ? "" : "s") + "; " + (TASKS.length - done) + " open, " + done +
+      " done. Click a card to open it. Drag it, or use the arrows, to move it."
+    : "No cards yet. The first field below is the whole ceremony.";
+}
+
+async function taskApi(url, body) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body || {})
+  });
+  if (!res.ok) {
+    let message = res.status + "";
+    try { message = (await res.json()).error || message; } catch (e) {}
+    throw new Error(message);
+  }
+  return res.json();
+}
+
+async function reloadTasks() {
+  TASKS = (await (await fetch("/api/tasks")).json()).tasks || [];
+  renderTasks();
+}
+
+
+async function moveTask(id, status) {
+  const task = TASKS.find(t => t.id === id);
+  if (!task || task.status === status) return;
+  const before = task.status;
+  task.status = status;           // optimistic, so the card lands where it was dropped
+  renderTasks();
+  try {
+    await taskApi("/api/tasks/" + encodeURIComponent(id), { status: status });
+    await reloadTasks();
+  } catch (e) {
+    task.status = before;         // the file is the truth; put it back and say why
+    renderTasks();
+    alert("Could not move " + id + ": " + e.message);
+  }
+}
+
+/* Drag and drop is the fast path, never the only one: the arrows on every card
+   do the same move from the keyboard. */
+document.addEventListener("dragstart", ev => {
+  const card = ev.target.closest(".task");
+  if (!card) return;
+  ev.dataTransfer.setData("text/plain", card.dataset.id);
+  ev.dataTransfer.effectAllowed = "move";
+  card.classList.add("dragging");
+});
+document.addEventListener("dragend", ev => {
+  const card = ev.target.closest(".task");
+  if (card) card.classList.remove("dragging");
+  document.querySelectorAll(".col.over").forEach(c => c.classList.remove("over"));
+});
+document.addEventListener("dragover", ev => {
+  const col = ev.target.closest(".col");
+  if (!col) return;
+  ev.preventDefault();
+  ev.dataTransfer.dropEffect = "move";
+  document.querySelectorAll(".col.over").forEach(c => { if (c !== col) c.classList.remove("over"); });
+  col.classList.add("over");
+});
+document.addEventListener("drop", ev => {
+  const col = ev.target.closest(".col");
+  if (!col) return;
+  ev.preventDefault();
+  col.classList.remove("over");
+  const id = ev.dataTransfer.getData("text/plain");
+  if (id) moveTask(id, col.dataset.col);
+});
+
+document.addEventListener("click", ev => {
+  const tab = ev.target.closest(".tabs button");
+  if (tab) { tabTo(tab.dataset.tab); return; }
+
+  // A case reference jumps to that case, on the tab that holds it.
+  const ref = ev.target.closest("a.caseref");
+  if (ref) {
+    ev.preventDefault();
+    tabTo("qa");
+    const target = document.getElementById(ref.dataset.case);
+    if (target) { location.hash = ref.dataset.case; target.scrollIntoView({ block: "center" }); }
+    else alert(ref.dataset.case + " is not a case in this repository.");
+    return;
+  }
+
+  const move = ev.target.closest(".task [data-move]");
+  if (move) {
+    const card = move.closest(".task");
+    const task = TASKS.find(t => t.id === card.dataset.id);
+    const idx = COLS.findIndex(c => c[0] === task.status) + Number(move.dataset.move);
+    if (COLS[idx]) moveTask(task.id, COLS[idx][0]);
+    return;
+  }
+
+  // Anywhere on the card that is not one of its own controls opens the card.
+  const card = ev.target.closest(".task");
+  if (card && !ev.target.closest("button") && !ev.target.closest("a")) {
+    openDetail(card.dataset.id);
+  }
+  const open = ev.target.closest(".task [data-open]");
+  if (open) openDetail(open.closest(".task").dataset.id);
+});
+
+/* ---- dialog events ------------------------------------------------------ */
+
+document.getElementById("detail").addEventListener("click", ev => {
+  if (ev.target.closest("[data-close]")) { closeDetail(); return; }
+  // The backdrop is the dialog element itself: the form fills it, so a click
+  // that lands on the dialog and not on the form landed outside the card.
+  if (ev.target.id === "detail") { closeDetail(); return; }
+
+  const zoom = ev.target.closest("[data-zoom]");
+  if (zoom) {
+    const box = document.getElementById("lightbox");
+    box.innerHTML = '<img src="' + esc(zoom.dataset.zoom) + '" alt="">';
+    box.showModal();
+    return;
+  }
+
+  const ref = ev.target.closest("a.caseref");
+  if (ref) {
+    ev.preventDefault();
+    closeDetail();
+    tabTo("qa");
+    const target = document.getElementById(ref.dataset.case);
+    if (target) { location.hash = ref.dataset.case; target.scrollIntoView({ block: "center" }); }
+    else alert(ref.dataset.case + " is not a case in this repository.");
+  }
+});
+
+document.getElementById("lightbox").addEventListener("click", ev => {
+  ev.currentTarget.close();
+  ev.currentTarget.innerHTML = "";
+});
+
+// The dialog closes on Escape and on the backdrop by itself; this is only so the
+// markup does not sit in the document holding stale values afterwards.
+document.getElementById("detail").addEventListener("close", () => {
+  OPEN_ID = null;
+  document.getElementById("detail").innerHTML = "";
+});
+
+document.addEventListener("change", ev => {
+  if (ev.target.id === "d-file" && OPEN_ID) attachShots(OPEN_ID, ev.target.files);
+});
+
+// Paste a screenshot straight in — the fastest path from a capture to evidence.
+document.addEventListener("paste", ev => {
+  if (!OPEN_ID || !ev.clipboardData) return;
+  const files = Array.prototype.slice.call(ev.clipboardData.files || []);
+  if (files.length) { ev.preventDefault(); attachShots(OPEN_ID, files); }
+});
+
+["dragenter", "dragover"].forEach(name => {
+  document.addEventListener(name, ev => {
+    const zone = ev.target.closest && ev.target.closest("#d-drop");
+    if (!zone) return;
+    ev.preventDefault();
+    zone.classList.add("over");
+  });
+});
+document.addEventListener("dragleave", ev => {
+  const zone = ev.target.closest && ev.target.closest("#d-drop");
+  if (zone) zone.classList.remove("over");
+});
+document.addEventListener("drop", ev => {
+  const zone = ev.target.closest && ev.target.closest("#d-drop");
+  if (!zone || !OPEN_ID) return;
+  ev.preventDefault();
+  ev.stopPropagation();          // this drop is a file, never a column move
+  zone.classList.remove("over");
+  attachShots(OPEN_ID, ev.dataTransfer.files);
+}, true);
+
+document.addEventListener("click", async ev => {
+  const rm = ev.target.closest("#detail [data-shot]");
+  if (!rm || !OPEN_ID) return;
+  if (!confirm("Remove " + rm.dataset.shot + " from " + OPEN_ID + "?")) return;
+  try {
+    await taskApi("/api/tasks/" + encodeURIComponent(OPEN_ID) + "/shots/" +
+                  encodeURIComponent(rm.dataset.shot) + "/delete", {});
+    await reloadTasks();
+    openDetail(OPEN_ID);
+  } catch (e) { alert("Could not remove that screenshot: " + e.message); }
+});
+
+document.addEventListener("submit", async ev => {
+  const form = ev.target;
+
+  if (form.id === "compose") {
+    ev.preventDefault();
+    const title = document.getElementById("t-title").value.trim();
+    if (!title) return;
+    try {
+      await taskApi("/api/tasks", {
+        title: title,
+        kind: document.getElementById("t-kind").value,
+        status: document.getElementById("t-status").value,
+        priority: document.getElementById("t-prio").value,
+        owner: document.getElementById("t-owner").value,
+        cases: document.getElementById("t-cases").value,
+        notes: document.getElementById("t-notes").value,
+        by: "board"
+      });
+    } catch (e) { alert("Could not add that task: " + e.message); return; }
+    ["t-title", "t-notes", "t-cases"].forEach(id => { document.getElementById(id).value = ""; });
+    addDialog().close();
+    await reloadTasks();
+    return;
+  }
+
+  if (form.id !== "dform" || !OPEN_ID) return;
+  ev.preventDefault();
+  const data = new FormData(form);
+  const id = OPEN_ID;
+  try {
+    await taskApi("/api/tasks/" + encodeURIComponent(id), {
+      title: data.get("title"), notes: data.get("notes"), owner: data.get("owner"),
+      priority: data.get("priority"), cases: data.get("cases"),
+      kind: data.get("kind"), status: data.get("status"), by: "board"
+    });
+    await reloadTasks();
+    // Re-render rather than close: the point of saving is usually to keep going.
+    openDetail(id);
+    const saved = document.getElementById("d-saved");
+    if (saved) {
+      saved.textContent = "Saved";
+      setTimeout(() => { if (saved.isConnected) saved.textContent = ""; }, 2200);
+    }
+  } catch (e) { alert("Could not save " + id + ": " + e.message); }
+});
+
+document.addEventListener("click", async ev => {
+  const del = ev.target.closest("#detail [data-del]");
+  if (!del || !OPEN_ID) return;
+  const task = TASKS.find(t => t.id === OPEN_ID);
+  if (!confirm("Delete " + task.id + " — " + task.title +
+               "?\n\nIts screenshots go with it.")) return;
+  try {
+    await taskApi("/api/tasks/" + encodeURIComponent(task.id) + "/delete", {});
+    closeDetail();
+    await reloadTasks();
+  } catch (e) { alert("Could not delete " + task.id + ": " + e.message); }
+});
+
+// The catalogue, the run and the history are files in the repository. The page
+// asks for them rather than carrying a copy of them: one source, and a reload
+// picks up a rebuild without the server re-serialising 600 KB into every
+// document it hands out.
+async function boot() {
+  const board = document.getElementById("board");
+  try {
+    const [catalogue, run, history, taskFile] = await Promise.all([
+      fetch("/api/qa/cases").then(r => r.json()),
+      fetch("/api/qa/runs/" + encodeURIComponent(RUN_ID)).then(r => r.json()),
+      fetch("/api/qa/history").then(r => r.json()),
+      fetch("/api/tasks").then(r => r.json())
+    ]);
+    CATALOGUE = catalogue;
+    ENVIRONMENTS = catalogue.environments;
+    RUN = run;
+    HISTORY = history;
+    TASKS = taskFile.tasks || [];
+  } catch (e) {
+    board.innerHTML = '<p class="loading">The board could not read the catalogue: ' +
+      e.message + "</p>";
+    return;
+  }
+  render();
+  renderTasks();
+  document.getElementById("tab-qa-n").textContent = catalogueCount();
+  // A link straight to #tasks opens the task board; otherwise the last tab wins.
+  let want = INITIAL_TAB || (location.hash === "#tasks" ? "tasks" : null);
+  if (!want) { try { want = localStorage.getItem("qa-board-tab"); } catch (e) {} }
+  // A deep link to a case (#QA-WEB-015) always wins — it is a case, so show cases.
+  if (location.hash && location.hash !== "#tasks") want = "qa";
+  tabTo(want === "tasks" ? "tasks" : "qa");
+  let open = "0";
+  try { open = localStorage.getItem("qa-board-filters-open") || "0"; } catch (e) {}
+  // The chips already say what is filtering, so the panel only reopens if the
+  // last visit left it open.
+  if (open === "1") {
+    document.getElementById("ftoggle").setAttribute("aria-expanded", "true");
+    document.getElementById("fpanel").hidden = false;
+  }
+}
+
+function catalogueCount() { return CATALOGUE ? CATALOGUE.count : ""; }
+
+boot();
+"""
+
+
+def js_literal(value) -> str:
+    """A JSON value safe to sit inside a <script> element.
+
+    The HTML parser ends a script at the first `</script`, wherever it appears
+    — a string literal is no shelter. A run whose note quoted that tag once
+    truncated the whole board and left every later byte painted as page text.
+    """
+    return json.dumps(value).replace("</", "<\\/")
+
+
+def js_bool(value: bool) -> str:
+    return "true" if value else "false"
+
+
+def page(catalogue: dict, run: dict, runs: list, report: dict,
+         initial_tab: str = "", repo: str = "") -> str:
+    """The whole board, as one document."""
+    surfaces: list[str] = []
+    for case in catalogue["cases"]:
+        if case["surface_name"] not in surfaces:
+            surfaces.append(case["surface_name"])
+
+    if report["ok"]:
+        counts = report["counts"]
+        verify_note = (
+            "Traceability verified &mdash; "
+            f'{counts["Storefront route"]} Storefront routes, '
+            f'{counts["Mobile route"]} mobile routes, '
+            f'{counts["Backoffice page"]} Backoffice pages and '
+            f'{counts["Spring controller"]} controllers each have a case.'
+        )
+        verify_bad = False
+    else:
+        problems = "; ".join(html.escape(p) for p in report["problems"][:3])
+        more = len(report["problems"]) - 3
+        verify_note = (
+            f'Traceability failed &mdash; {len(report["problems"])} problem(s): {problems}'
+            + (f" and {more} more" if more > 0 else "")
+        )
+        verify_bad = True
+
+    run_options = "".join(
+        f'<option value="{html.escape(r["id"])}"'
+        f'{" selected" if r["id"] == run["id"] else ""}>'
+        f'{html.escape(r["title"])} ({r["verdicts"]})</option>'
+        for r in runs
+    )
+    surface_buttons = "".join(
+        f'<button data-f="surface" data-v="{html.escape(s)}">{html.escape(s)}</button>'
+        for s in surfaces
+    )
+    export = f'/api/qa/runs/{html.escape(run["id"])}/export.csv'
+    nav_bar = nav.bar(initial_tab or "qa", repo)
+
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rafeeqy console &mdash; QA and tasks</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>{nav.CSS}{CSS}</style></head><body>
+
+{nav_bar}
+
+<header class="top"><div class="wrap">
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="qa" aria-selected="true">QA cases <b id="tab-qa-n"></b></button>
+    <button role="tab" data-tab="tasks" aria-selected="false">Tasks <b id="tab-tasks-n"></b></button>
+    <div class="act">
+      <button class="addbtn ghost" id="nextbtn" type="button">
+        <span aria-hidden="true">&#9654;</span> Continue</button>
+      <span id="verify-qa"><button class="addbtn" id="newrun" type="button">
+        <span>+</span> New run</button></span>
+      <span id="verify-tasks" hidden><button class="addbtn" id="addbtn" type="button">
+        <span>+</span> Add task</button></span>
+    </div>
+  </div>
+  <div class="panels" id="stats"></div>
+  <p class="headnote" id="headnote"></p>
+</div></header>
+
+<nav class="bar" id="qabar"><div class="wrap">
+  <div class="row lead">
+    <button class="fbtn" id="ftoggle" aria-expanded="false" aria-controls="fpanel">
+      <span class="chev" aria-hidden="true"></span>Filters<b id="fcount" hidden></b></button>
+    <div class="chips" id="fchips"></div>
+    <div class="grp runs">
+      <select id="run" title="The run these verdicts belong to">{run_options}</select>
+      <a class="cid" href="{export}">Run CSV</a>
+      <a class="cid" href="/api/qa/history.csv">History CSV</a>
+    </div>
+    <span class="shown" id="shown"></span>
+  </div>
+  <div class="fpanel" id="fpanel" hidden>
+    <div class="grp"><i>Surface</i>
+      <button data-f="surface" data-v="all" aria-pressed="true">All</button>
+      {surface_buttons}
+    </div>
+    <div class="grp"><i>Lane</i>
+      <button data-f="lane" data-v="all" aria-pressed="true">All</button>
+      <button data-f="lane" data-v="Business">Business</button>
+      <button data-f="lane" data-v="UX">UX</button>
+      <button data-f="lane" data-v="Functional">Functional</button>
+      <button data-f="lane" data-v="">Unlaned</button>
+    </div>
+    <div class="grp"><i>Priority</i>
+      <button data-f="prio" data-v="P0">P0 only</button>
+    </div>
+    <div class="grp"><i>History</i>
+      <button data-f="ever" data-v="ran">Ran before</button>
+      <button data-f="ever" data-v="never">Never run</button>
+    </div>
+  </div>
+</div></nav>
+
+<main class="wrap">
+<section id="view-qa">
+<div id="board"><p class="loading">Reading the catalogue…</p></div>
+<p class="empty" id="empty">Nothing matches that combination.</p>
+</section>
+
+<section id="view-tasks" hidden>
+  <div class="kan" id="kan"></div>
+
+  <p class="tasknote" id="tasknote"></p>
+</section>
+
+<dialog id="add" aria-label="Add a task"><form class="dwrap" id="compose">
+  <div class="dhead"><b class="dtitle">Add a task</b>
+    <button class="x" type="button" data-close="add" aria-label="Close">Close</button></div>
+  <div class="dbody one">
+    <div class="fields">
+      <input class="title" id="t-title" placeholder="What needs doing" required
+             autocomplete="off" maxlength="200">
+      <select id="t-kind" title="Is this a bug or a task">
+        <option value="task">Task</option>
+        <option value="bug">Bug</option>
+      </select>
+      <select id="t-status" title="Which column it starts in">
+        <option value="todo">To do</option>
+        <option value="doing">In progress</option>
+        <option value="testing">In testing</option>
+        <option value="done">Done</option>
+      </select>
+      <select id="t-prio" title="Priority">
+        <option value="">No priority</option>
+        <option value="P0">P0</option><option value="P1">P1</option>
+        <option value="P2">P2</option><option value="P3">P3</option>
+      </select>
+      <input class="small" id="t-owner" placeholder="Owner" autocomplete="off" maxlength="40">
+      <input class="small" id="t-cases" placeholder="QA-WEB-015 QA-API-009"
+             autocomplete="off" title="Case ids this task will be closed against">
+      <textarea id="t-notes" rows="4"
+        placeholder="Notes &mdash; what the change is, and what proving it would look like"></textarea>
+    </div>
+  </div>
+  <div class="dfoot"><span class="hint">A card goes up before the work starts, not after it turns
+    out to be interesting.</span>
+    <span class="right"><button type="button" data-close="add">Cancel</button>
+    <button class="go" type="submit">Add task</button></span></div>
+</form></dialog>
+
+<dialog id="next" aria-label="What to pick up next"><div class="dwrap">
+  <div class="dhead"><b class="dtitle" id="next-title">What to pick up next</b>
+    <button class="x" type="button" data-close="next" aria-label="Close">Close</button></div>
+  <div class="dbody one" id="next-body"></div>
+  <div class="dfoot"><span class="hint" id="next-hint"></span>
+    <span class="right"><button type="button" data-close="next">Close</button></span></div>
+</div></dialog>
+
+<dialog id="detail" aria-label="Task detail"></dialog>
+<dialog id="lightbox" class="lightbox"></dialog>
+
+<footer><p>Cases live in <code>tools/console/qa/cases.json</code> and verdicts in
+<code>tools/console/qa/runs/</code> &mdash; one file per run, both in the repository, so a verdict
+travels in the same diff as the case it judges. This page holds no copy of either: it reads
+<code>/api/cases</code> and <code>/api/history</code> on load, the same two endpoints every agent
+reads. Every run in that folder feeds the execution history, which is why a case can read
+<em>never run</em> here and still be years old.</p>
+<p>Tasks live in <code>tools/console/tasks/tasks.json</code>, in the same repository and for the same
+reason: a task is a claim about this codebase at this commit, so it travels in the diff that
+closes it. A card can name the case ids it will be closed against, and each one links to that
+case on the QA tab &mdash; which is where the claim is actually settled. Moving a card is a
+<code>POST</code> to <code>/api/tasks/&lt;id&gt;</code> and is written to the file immediately;
+every column change is kept on the card, so <em>done</em> carries when and by whom.</p>
+</footer></main>
+
+<script>
+const RUN_ID = {js_literal(run["id"])};
+const INITIAL_TAB = {js_literal(initial_tab)};
+const VERIFY = {{note: {js_literal(verify_note)}, bad: {js_bool(verify_bad)}}};
+let CATALOGUE, ENVIRONMENTS, RUN, HISTORY;
+</script>
+<script>{JS}</script>
+</body></html>"""

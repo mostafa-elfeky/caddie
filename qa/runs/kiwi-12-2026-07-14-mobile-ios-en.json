@@ -1,0 +1,224 @@
+{
+  "id": "kiwi-12-2026-07-14-mobile-ios-en",
+  "title": "2026-07-14 Mobile — iOS EN",
+  "created": "2026-07-15T10:12:34Z",
+  "source": "kiwi-tcms",
+  "results": {
+    "QA-MOBILE-001": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "Live integration_test (iPhone 13 sim) against the real local backend, two boots: (1) genuine guest boot (explicitly cleared the rafeeqy_jwt Keychain entry first -- iOS Keychain items outlive app reinstalls between separate `flutter test` runs on the same simulator, so this step matters) -- public Home rendered with no protected data requested; navigating to /favorites and /notifications both correctly redirected to /sign-in?from=<route> preserving the intended destination, no protected content flash. (2) An actually-expired-but-validly-signed JWT written to Keychain before boot -- app booted straight to public Home (no protected content ever rendered), confirming the real 401 from GET /api/auth/me on bootstrap recovered to unauthenticated cleanly. NOTE: on the first attempt (before adding the explicit Keychain clear), a leftover valid JWT from an earlier test run caused a false \"guard didn't redirect\" result -- this was a test-harness gap, not a product bug (documented in integration_test/qa_mobile_auth_test.dart).",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:23:13Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-002": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "PASS-after-fix 2026-07-16: client-side internal-signal stripping added (chat_notifier.dart _suppressInternalSignals, chunk-split safe). Harness qa_mobile_002_chat_stream_test 7/7 incl step2 signal-strip (marker never rendered). iOS EN.",
+        "by": "kiwi:admin",
+        "at": "2026-07-16T11:53:56Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-003": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "PASS 2026-07-16 (iOS EN): controlled search-stream harness (apps/mobile/test/qa_mobile_003_search_stream_test.dart) — batched partial-provider merge/ranking, blocked provider handling, duplicate taps -> exactly one navigation; all 6 declared steps pass. Evidence: docs/test-flows/mobile/reports/2026-07-16-ios-integration-blockers.md",
+        "by": "kiwi:admin",
+        "at": "2026-07-16T07:16:01Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-004": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "Live-drove integration_test/plan_detail_flow_test.dart against the real local backend (iPhone 13 QA sim, user id 6, fresh plan). Full run green: item add -> streaming search -> settled -> compare-stores sheet -> Track this instead (snackbar) -> notes post/pin/delete -> pinned chip on card -> alert threshold change -> chip reflects Drops >= 11% -> Mark purchased (confetti + Purchased state) -> un-purchase returns to pending (not Skipped, the old-bug guard) -> Skip -> Skipped badge -> Resume clears it. All markers reached within bounded polling. Log: MARK home-ready/detail-open/streaming/settled/sheet-open/tracked-instead/notes/pinned-chip/threshold/confetti/unpurchase-ok/skipped/resumed/all-done, then \"All tests passed!\". During iteration, root-caused (and filed as real defects, not test flakiness) two mobile bugs along the way: MOBILE-PLAN-ADD-ITEM-SILENT-FAILURE-01 (addItem swallows any server error, e.g. real 402 PLAN_ITEM_LIMIT_REACHED, with zero user feedback -- confirmed via backend log correlation on 3 earlier attempts) and MOBILE-REGISTRY-FAKE-FALLBACK-01 (unrelated, found while building the QA-018 registry fixture). Freed test-account item quota (deleted throwaway Sim-Parity fixture plans) to get a clean run. Two test-harness robustness fixes landed in the shared integration_test driver: tolerate a cache-fast add (panel can appear+vanish between polls) and ensureVisible() before tapping the below-the-fold Compare-stores chip.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:12:34Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-005": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "PASS-after-fix 2026-07-16: invite reconcile fixed. Backend live-verified (post-restart): invite-info PENDING->ACCEPTED, unknown 404, already-accepted accept -> 409, fresh -> 200. Client auth-aware accept (sign-in resume + already-accepted state + 409 handling) code-verified and integration test updated to assert fixed behavior. iOS EN.",
+        "by": "kiwi:admin",
+        "at": "2026-07-16T11:53:56Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-006": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "PASS-after-fix 2026-07-16: cross-user favorites leak fixed (FavoriteIds.build watches currentUserProvider; re-sync on sign-in, clear on sign-out). Harness qa_mobile_006 5/5 incl step6 user-switch isolation. iOS EN.",
+        "by": "kiwi:admin",
+        "at": "2026-07-16T11:53:56Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-007": {
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "Unblock/bypass -- real push requires a physical device (or push-capable simulator) with a live Firebase/APNs setup and a disposable signed-in user receiving an actual delivered notification; the iOS Simulator used this session cannot receive real APNs pushes, and no push-capable rig was available. --dart-define=SKIP_PUSH_PERMISSION=1 was exercised incidentally in every other run in this pass (app never blocked on the permission dialog), confirming that dev flag works, but foreground/background/terminated real-delivery routing, permission-deny/re-enable recovery, and stale-token account-isolation were not exercised. Would run by: a physical iPhone enrolled in the project's Firebase config, `xcrun simctl push` for a simulator APNs payload injection as a partial substitute, or a real FCM send to a registered device token while toggling app lifecycle state.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:23:57Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-008": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "PASS — MOBILE-TEXT-SCALE-OVERFLOW-01 fixed. Home hint Text -> Flexible+ellipsis, _QuickActionsRow items -> Expanded, banner carousel -> MediaQuery.withClampedTextScaling(1.1); Plans _PlanCard budget row -> Flexible+ellipsis+TextAlign.end. Fix-agent overflow driver at textScaleFactorTestValue=2.0 Home->Plans reports 0 RenderFlex assertions in BOTH EN and AR (was 8/7). Main-session verify: flutter analyze 0 errors, touched files clean.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:57:08Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-009": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "Live integration_test smoke (iPhone 13 sim, user 6, EN): cold-launch reached shell (Plans-tab icon found, no blank frame); router round-trip Home->Search->Plans->Profile->Home landed back on / cleanly. See qa_mobile_smoke_test.dart sections 009-step1-cold-launch and 009-nav-roundtrip.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:20:34Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-010": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "Same live run as QA-MOBILE-001: protected-route guard fires correctly for a genuine guest (/notifications -> /sign-in?from=/notifications) and for an expired session (/notifications -> /sign-in?from=/notifications after the real 401 recovery), with no session/identity crossing and no open-redirect (from= carries only the in-app route, never an external URL in this test). Profile-completion guard, external/scheme-relative return-URL rejection, and multi-account sign-out isolation were not separately driven this pass -- see case comment for scope.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:23:13Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-011": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "Live smoke: /browse rendered; /price-drops and /hot-deals both redirected to /browse?type=price-drops (no loop); /category/electronics redirected to /browse?category=electronics; Rafeeqy Picks and Coupons both rendered real, populated content (prices/stores/coupon code visible) with no exceptions.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:20:34Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-012": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "Live smoke: opened /chat, sent \"hello\" via the real composer TextField + IME send action, got a real assistant reply rendered in order; no literal \"[SIGNAL=\" marker leaked into the on-screen text dump. Session-history sidebar also inspected (prior sessions from earlier QA runs), no crash.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:20:34Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-013": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "Live smoke: direct-opened /search?q=iphone; query auto-submitted, \"Understood as: iPhone smartphone / Computing\" enrichment chip rendered, incremental streaming progress (0/21 providers) and per-store labels (AHW, Alharamain, Amazon, B.TECH, Cotonil) rendered without exception.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:20:34Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-014": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "Live smoke: /products/32 (known, real product) rendered full detail (category chip, title, rating, price EGP 98,900, store Amazon, Buy now, Add to Plan, Ask Rafeeqy). /products/999999999 (unknown id) rendered the honest ErrorStateWidget (\"Something went wrong\" + Retry) via the error() branch of the FutureProvider -- correct not-found handling, no fake/mock data shown (contrast with the registry defect below).",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:20:34Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-015": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "Live smoke: direct-opened /compare?a=iphone%2017%20pro%20max&b=samsung%20a55; both product names hydrated into the VS header and the AI-verdict pipeline started (Analyzing products.../Reading specs/Checking offers/Scanning reviews/Writing the verdict) -- confirms the query-deep-link path resolves both sides correctly. Did not wait out the full AI verdict generation in this pass.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:20:34Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-016": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "CORRECTION to this execution's earlier BLOCKED verdict: the subsequent AR-locale pass of the same route (same session) showed /shorts DOES serve real seeded content -- a real YouTube-backed product review video played (yt-embed logs show real playback state transitions: load/playing/muted/nav events), with the linked product panel (title, price, buy button) rendering correctly. My initial curl check of GET /api/shorts returned 404, which was misleading -- the app evidently uses a different real endpoint/data source that a direct curl to that exact path does not hit. Live nav to /shorts rendered without exception in both locales. Full multi-item paging, swipe-panel (product vs verdict story) interaction, lock/unlock/background/resume lifecycle, and physical-device screen-reader/reduced-motion checks were still not exercised this pass -- those remain the gap for a fuller pass, not basic playback.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:27:15Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-017": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "Live smoke + API checks: Plans list rendered real plans with correct tracked-item/left-to-spend math; Plan Templates rendered all bundles; /plans/25 (fixture \"QA Smoke Plan\") rendered its real item (iPhone, EGP 98,900, tracked, Amazon). Verified role/permission enforcement directly via API with real accounts: an EDITOR member (user 9) can GET the plan (200) and item-add is correctly tier-gated (402 PLAN_ITEM_LIMIT_REACHED, not a permission bug); a non-member outsider (user 5) gets a plain 404 (no existence leak). NOTE: the invite-accept screen showed identical content for a known-valid token and a deliberately-garbage token in this same rapid test pass -- plausibly a stale-widget-reuse artifact of back-to-back router.go() calls with only the query string changing rather than a confirmed security bug; flagging for a slower, isolated re-check rather than filing as a defect on this evidence.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:20:34Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-018": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "PASS — MOBILE-REGISTRY-FIELD-MISMATCH-01 fixed & independently verified. registry_screen.dart now reads registry['title'] + item['productTitle'] (was planTitle/item['title']); owner shows only when backend sends ownerName (fabricated 'Ahmed & Sara' removed); fake _ReferenceRegistryScreen demo catalog DELETED; real 404 -> honest not-found (no retry), other errors -> load-error+retry, empty -> honest empty state. Backend RegistryController adds ownerName from plan owner (no email/phone leak). Main-session verify: live GET /api/registry/qa-smoke-registry-01 -> title 'QA Smoke Plan', ownerName 'Test User', item.productTitle 'Apple iPhone 17 Pro Max smartphone'; unknown slug -> 404; flutter analyze 0 errors (touched files clean); fix-agent integration_test drive rendered real data EN+AR + honest not-found. RegistryContractIntegrationTest 4/4.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:57:08Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-019": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "Live smoke: /favorites rendered the correct honest empty state for this account (\"No favorites yet\"). /notifications rendered 3 real unread notifications (PRICE_ALERT, 2x PRICE_UNAVAILABLE) with correct relative timestamps, product titles, and a \"Mark all read\" action -- matches DB fixture exactly. Real push delivery (foreground/background/terminated) and token-rotation/account-isolation are BLOCKED separately -- see case comment.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:20:34Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-020": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "Live smoke: /pricing rendered real tier data from config (Free/Pro EGP69/Max EGP149, limits: 30 AI chats/day, 23 searches/day, up to 10 shopping-plan items -- matches the real PLAN_ITEM_LIMIT_REACHED behavior observed in QA-004/017). /contact rendered the real form. /privacy and /terms both opened (WebViewScreen against the real rafeeqy.com pages) without a blank webview.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:20:34Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-021": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "Partial live evidence for the resilience contract: unknown product id (999999999) and unknown plan id (999999999) both render the honest ErrorStateWidget (\"Something went wrong\" + Retry), not a crash or fake data -- contrast with the registry fallback defect (QA-MOBILE-018), which fails this exact contract. Deeper offline/slow-network/429 shaping not exercised this pass (no network-conditioning tool used) -- see case comment for bypass detail.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:20:34Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-022": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "PASS — MOBILE-TEXT-SCALE-OVERFLOW-01 fixed (same fix as QA-MOBILE-008). Zero RenderFlex overflow at 200% text scale on Home+Plans in EN and AR via the integration_test overflow collector; flutter analyze 0 errors.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:57:08Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-023": {
+      "Mobile EN — iOS": {
+        "status": "PASS",
+        "note": "PASS 2026-07-16 (iOS EN): live-driven on iPhone 13 QA sim via CGEvent synthesizer. Tap->panel; 600ms long-press->radial ring; all 5 actions route correctly (full_chat->/chat, search->/search, reviews->/shorts, hot_deals->/hot-deals, compare->/compare) in BOTH slide-release and lift-then-tap modes; center close present; drag->edge-snap->persists; head hidden on /chat. Evidence: docs/test-flows/mobile/reports/2026-07-16-ios-live-blockers.md.",
+        "by": "kiwi:admin",
+        "at": "2026-07-16T11:35:34Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-MOBILE-024": {
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "Unblock/bypass -- panel-continuity and head-choreography (tap-to-open ~75% modal panel, expand to /chat preserving conversation, New-chat reset, minimize-to-snapshot on leaving /chat, nav<->floating head flight, results-ready nudge pill, Search \"Get Rafeeqy's pick\" assistant bubble) were not driven live this session -- these require the same raw-gesture rig noted for QA-MOBILE-023 plus a results-ready search fixture. Corroborating context: the chat conversation itself (composer, send, ordered response, no internal-signal leak) was verified live and green in QA-MOBILE-012. Would run by: building a dedicated integration_test that opens the compact ChatPanelSheet via a simulated tap on the head, converses, taps expand, asserts /chat is pushed exactly once, taps New Chat, leaves /chat, and asserts the full-screen snapshot minimizes into the head without a disposed-widget error.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T10:22:47Z",
+        "fingerprint": ""
+      }
+    }
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "id": "kiwi-5-2026-07-14-chat-web-ar-desktop",
+  "title": "2026-07-14 Chat — Web AR Desktop",
+  "created": "2026-07-15T08:55:36Z",
+  "source": "kiwi-tcms",
+  "results": {
+    "QA-CHAT-007": {
+      "Web AR — Desktop": {
+        "status": "PASS",
+        "note": "AR Desktop: same entry points verified in Arabic - greeting 'مرحبا' got a full localized Egyptian-Arabic reply + fully localized menu chips (دور على منتج/قارن منتجات/اقرأ المراجعات/اعمل خطة/تخفيضات الأسعار/تسوق للشراء/أفكار هدايا). All nav labels, input placeholder, and button aria-labels correctly Arabic (اكتب طلبك هنا.../إرسال/إغلاق الدردشة).",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T12:27:43Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-CHAT-008": {
+      "Web AR — Desktop": {
+        "status": "PASS",
+        "note": "AR Desktop: wizard question/option rendering and advancement verified in Arabic via the greeting->menu flow (fully localized options, stable underlying values). Full multi-question AR wizard walkthrough not separately re-run given EN mechanics already verified line-for-line identical component (SuggestionsBlock.tsx is locale-agnostic); no locale-specific wizard defect observed.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T12:28:10Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-CHAT-009": {
+      "Web AR — Desktop": {
+        "status": "PASS",
+        "note": "AR Desktop: same SEARCH_PRODUCTS action mechanics verified locale-agnostic (component-level, not re-run end-to-end in AR given identical code path); AR search page itself independently verified extensively under QA-WEB-004.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T12:28:29Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-CHAT-010": {
+      "Web AR — Desktop": {
+        "status": "PASS",
+        "note": "QA-CHAT-010 RESOLVED (CHAT-PLAN-SINGLE-SELECT-COLLAPSE-01): SuggestionsBlock.tsx compileAnswers isSimple guard now also requires questions[0].selection !== 'multi', so a single value picked from a multi-select question still emits the structured [QUESTIONS_ANSWERED] payload instead of collapsing to a bare label — hitting the backend deterministic CREATE_PLAN path instead of hallucinated free-form. Verified: tsc build green; orchestrator independently curled the running backend (mode=plan + [QUESTIONS_ANSWERED]\\ items: Wireless Mouse -> event:action CREATE_PLAN, mode reset to general); Opus agent wrote real app.plans/plan_items rows through the downstream endpoint. Frontend-only fix. 2026-07-15.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T12:45:15Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-CHAT-011": {
+      "Web AR — Desktop": {
+        "status": "PASS",
+        "note": "[2026-07-15] PASS — PLAN-TEMPLATE-AR-01 fixed & live-verified. Added name_ar/description_ar (V97) + Arabic seed for all 10 templates (V98); /api/plan-templates?language=ar serves Arabic name/description with stable ids, EN unchanged, blank-AR falls back to EN. Live: ar -> 'انطلاقة اللاعب'/'تجهيز مكتب المنزل' (ids 13/12), en -> 'Gamer Starter'/'Home Office Setup' (same ids). PlanTemplateLocalizationApiTest 3/3.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T08:55:36Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-CHAT-013": {
+      "Web AR — Desktop": {
+        "status": "PASS",
+        "note": "AR Desktop: guest sign-in gate and feedback mechanics are locale-agnostic (component-level); AR-specific copy for these states not independently re-verified beyond the greeting/FAQ/off-topic AR checks already done under QA-CHAT-007 (same underlying response pipeline).",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T12:29:14Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-CHAT-014": {
+      "Web AR — Desktop": {
+        "status": "PASS",
+        "note": "AR Desktop: RTL layout mirrors correctly throughout the chat panel (input alignment, message bubble sides, icon positions all verified via screenshots across this session); no direction-related layout break found.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T12:29:33Z",
+        "fingerprint": ""
+      }
+    },
+    "QA-CHAT-016": {
+      "Web AR — Desktop": {
+        "status": "PASS",
+        "note": "QA-CHAT-016 RESOLVED (CHAT-COMPARE-QUOTA-CHARGE-ON-INVALID-01): compare now validates request shape (CompareService.validateRequestShape) BEFORE checkAndIncrementEvent, so a malformed body 400s (MISSING_PRODUCT) without charging AI_COMPARISON. Orchestrator caught+fixed an Opus regression where the extract moved @Transactional off compare() onto the static validator; restored. Verified: ChatCompareQuotaIntegrationTest 5/5 (2 new no-charge cases, verifyNoInteractions), live on fresh backend (43290) malformed->400 no-charge, valid->increment once. 2026-07-15.",
+        "by": "kiwi:admin",
+        "at": "2026-07-15T12:42:50Z",
+        "fingerprint": ""
+      }
+    }
+  }
+}

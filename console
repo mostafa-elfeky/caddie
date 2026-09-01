@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# The console's entry point — scripts, QA cases and tasks, one tool.
+#
+#   tools/console/console                     # the console on http://localhost:7777
+#   tools/console/console serve --no-open     # ... without opening a browser
+#   tools/console/console state               # what is up, what QA says, what is open
+#   tools/console/console scripts [group]     # the script registry, as a list
+#   tools/console/console run <script>        # start one through the running console
+#   tools/console/console build               # recompile qa/cases.json + cases.csv
+#   tools/console/console verify              # completeness + traceability, exit 1 on a problem
+#   tools/console/console cases [surface]     # list cases, optionally one surface
+#   tools/console/console record <case> <env> <PASS|FAIL|BLOCKED> [note]
+#   tools/console/console report [run]        # the run as a table
+#   tools/console/console history [case]      # every verdict ever recorded
+#   tools/console/console next [run]          # where was I: open cards + unjudged cases
+#   tools/console/console tasks [column]      # the task board, as a list
+#   tools/console/console task add <title> [--bug] [--col c] [--prio P1] [--owner who]
+#                                 [--case ID] [--note n] [--shot file.png]
+#   tools/console/console task shot <T-0001> <file.png>   # attach a screenshot
+#   tools/console/console task move <T-0001> <todo|doing|testing|done>
+#   tools/console/console task rm <T-0001>
+#
+# Everything the tool owns lives under tools/console/: scripts/ (the registry and
+# the shell scripts), qa/ (case markdown, catalogue, run files) and tasks/ (cards
+# and their screenshots).
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$HERE/.." && pwd)"
+PY="${PYTHON:-python3}"
+BASE="${CONSOLE_URL:-http://localhost:7777}"
+
+case "${1:-serve}" in
+  serve)
+    exec "$PY" "$HERE/serve.py" "${@:2}" ;;
+
+  state)
+    # One call, straight from the running console: ports, QA, open cards.
+    curl -fsS "$BASE/api/state" || {
+      echo "the console is not answering on $BASE — start it with tools/console/console" >&2
+      exit 1; } ;;
+
+  scripts)
+    "$PY" -c "
+import sys; sys.path.insert(0, '$HERE')
+import runner
+want = '${2:-}'.lower()
+for s in runner.load_scripts():
+    if want and want not in s.get('group', '').lower():
+        continue
+    port = f\":{s['port']}\" if s.get('port') else ''
+    print(f\"{s['id']:<22} {s.get('group',''):<8} {port:<7} {s.get('name','')}\")" ;;
+
+  run)
+    [ $# -ge 2 ] || { echo "usage: console run <script-id>" >&2; exit 2; }
+    curl -fsS -X POST "$BASE/api/scripts/run" -H 'Content-Type: application/json' \
+      -d "{\"script\":\"$2\"}" || {
+      echo "the console is not answering on $BASE — start it with tools/console/console" >&2
+      exit 1; } ;;
+
+  build)
+    "$PY" -c "
+import sys; sys.path.insert(0, '$HERE')
+import build
+print(build.build()['count'], 'cases compiled to tools/console/qa/cases.json and cases.csv')" ;;
+
+  verify)
+    "$PY" -c "
+import sys; sys.path.insert(0, '$HERE')
+import verify
+r = verify.run()
+for label, n in r['counts'].items():
+    print(f'  {label}: {n}')
+for p in r['problems']:
+    print('  FAIL', p)
+print('verified' if r['ok'] else f\"{len(r['problems'])} problem(s)\")
+sys.exit(0 if r['ok'] else 1)" ;;
+
+  cases)
+    "$PY" -c "
+import sys; sys.path.insert(0, '$HERE')
+import build
+want = '${2:-}'
+for c in build.read()['cases']:
+    if want and want.lower() not in (c['surface'] + c['surface_name']).lower():
+        continue
+    print(f\"{c['id']:<22} {c['priority']:<3} {(c['lane'] or 'unlaned'):<11} {c['title']}\")" ;;
+
+  record)
+    exec "$PY" "$HERE/record.py" "${@:2}" ;;
+
+  report)
+    run="${2:-${QA_RUN:-current}}"
+    "$PY" -c "
+import sys; sys.path.insert(0, '$HERE')
+import store
+run = store.read('$run')
+if not run:
+    print('no run named $run'); sys.exit(1)
+print(run['title'], '·', run['created'])
+tally = {}
+for case_id, per_env in sorted(run['results'].items()):
+    for env, r in sorted(per_env.items()):
+        tally[r['status']] = tally.get(r['status'], 0) + 1
+        print(f\"  {r['status']:<8} {case_id:<22} {env:<26} {r['note'][:60]}\")
+print('  ' + '  '.join(f'{k}={v}' for k, v in sorted(tally.items())) or '  nothing recorded')" ;;
+
+  history)
+    # Across every run, not one of them: has this case ever been executed, when,
+    # and what did it say then.
+    "$PY" -c "
+import sys; sys.path.insert(0, '$HERE')
+import build, store
+want = '${2:-}'
+hist = store.history()
+cases = [c for c in build.read()['cases'] if not want or want.upper() in c['id']]
+for c in cases:
+    h = hist.get(c['id'])
+    if not h:
+        print(f\"  {'NEVER':<8} {c['id']:<22} never executed in any run\")
+        continue
+    print(f\"  {h['last_status']:<8} {c['id']:<22} {h['last_at']}  {h['last_run_title']}\"
+          f\"  ({h['executions']} execution(s) in {len(h['runs'])} run(s))\")
+    if want:
+        for e in h['entries']:
+            print(f\"      {e['status']:<8} {e['at']}  {e['environment']:<24} {e['by']:<8} {e['note'][:60]}\")
+ever = sum(1 for c in cases if c['id'] in hist)
+print(f'  {ever} of {len(cases)} have ever been executed')" ;;
+
+  tasks)
+    "$PY" -c "
+import sys; sys.path.insert(0, '$HERE')
+import tasks
+want = '${2:-}'.lower()
+rows = [t for t in tasks.read()['tasks'] if not want or t['status'] == want]
+for col, title in [(c, tasks.COLUMN_TITLES[c]) for c in tasks.COLUMNS]:
+    mine = [t for t in rows if t['status'] == col]
+    if want and not mine:
+        continue
+    print(f'{title} ({len(mine)})')
+    for t in mine:
+        cases = ' '.join(t.get('cases') or [])
+        shots = len(tasks.shots_for(t['id']))
+        print(f\"  {t['id']:<8} {t.get('kind','task')[:4]:<4} {(t.get('priority') or '--'):<3} \"
+              f\"{t['title'][:60]:<60} \"
+              f\"{(t.get('owner') or ''):<10} {cases}\")
+s = tasks.state()
+print(f\"  {s['total']} task(s) — {s['open']} open, {s['columns']['done']} done\")" ;;
+
+  next)
+    # "Where was I": the open cards, then the cases this run has not judged.
+    # Same answer the board's Continue button gives, from the same code path.
+    "$PY" -c "
+import sys; sys.path.insert(0, '$HERE')
+import build, store, tasks
+run_id = '${2:-${QA_RUN:-}}'
+if not run_id:
+    runs = store.list_runs()
+    run_id = runs[0]['id'] if runs else 'current'
+run = store.read(run_id) or {'id': run_id, 'title': '', 'results': {}}
+judged = run.get('results', {})
+hist = store.history()
+order = {'P0':0,'P1':1,'P2':2,'P3':3,'':4}
+rank = {'doing':0,'testing':1,'todo':2}
+cards = [t for t in tasks.read()['tasks'] if t['status'] != 'done']
+cards.sort(key=lambda t: (rank.get(t['status'],9), order.get(t.get('priority') or '',9), t['id']))
+print(f\"OPEN CARDS ({len(cards)})\")
+for t in cards[:12]:
+    ids = ' '.join(t.get('cases') or [])
+    print(f\"  {t['id']:<8} {tasks.COLUMN_TITLES[t['status']]:<12} {(t.get('priority') or '--'):<3} \"
+          f\"{t.get('kind','task')[:3]:<3} {t['title'][:56]:<56} {ids}\")
+if len(cards) > 12: print(f'  ... and {len(cards)-12} more')
+cases = [c for c in build.read()['cases'] if not judged.get(c['id'])]
+cases.sort(key=lambda c: (order.get(c['priority'],9), c['id']))
+print()
+print(f\"NOT JUDGED IN {run_id} ({len(cases)})\")
+for c in cases[:15]:
+    h = hist.get(c['id'])
+    was = f\"{h['last_status']} {h['last_at'][:10]}\" if h else 'never run'
+    print(f\"  {c['id']:<22} {c['priority']:<3} {c['title'][:52]:<52} {was}\")
+if len(cases) > 15: print(f'  ... and {len(cases)-15} more')
+print()
+print(f'  QA_RUN={run_id} tools/console/console record <case> <environment> <PASS|FAIL|BLOCKED> <note>')" ;;
+
+  task)
+    exec "$PY" "$HERE/task.py" "${@:2}" ;;
+
+  *)
+    echo "usage: console serve | state | scripts [group] | run <script> | build | verify |" >&2
+    echo "       cases [surface] | record <case> <env> <status> [note] | report [run] |" >&2
+    echo "       history [case] | next [run] | tasks [column] | task add|move|shot|rm ..." >&2
+    exit 2 ;;
+esac

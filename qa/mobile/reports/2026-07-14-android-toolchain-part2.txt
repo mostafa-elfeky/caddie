@@ -1,0 +1,9 @@
+TrynBuy QA pass 2 — Android precondition evidence — 2026-07-14
+
+Command: /Users/mostafa/flutter/bin/flutter emulators
+Result: No emulator sources are available.
+
+Command: /Users/mostafa/flutter/bin/flutter doctor
+Result: Android toolchain unavailable; Android SDK cannot be located.
+
+Consequence: Android EN and AR TestRuns exist for traceability, but every mobile case is BLOCKED at precondition and none is reported as PASS or FAIL.

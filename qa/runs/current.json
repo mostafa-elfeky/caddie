@@ -1,0 +1,866 @@
+{
+  "id": "current",
+  "title": "current",
+  "created": "2026-08-31T18:19:03Z",
+  "results": {
+    "QA-STOREHUB-033": {
+      "Mobile EN — iOS": {
+        "status": "FAIL",
+        "note": "Source reproduction: StoreSectionRegistry registers HERO/LOGO_BAR at store_section_registry.dart:779, but _willRender returns false for logoBar at lines 875-877; selecting LOGO_BAR necessarily draws nothing.",
+        "by": "cli",
+        "at": "2026-08-31T18:19:03Z"
+      },
+      "Mobile AR — iOS": {
+        "status": "FAIL",
+        "note": "Source reproduction is locale-independent: StoreSectionRegistry registers HERO/LOGO_BAR at line 779, then _willRender excludes logoBar at lines 875-877, so the selected section is absent in AR too.",
+        "by": "cli",
+        "at": "2026-08-31T18:19:03Z"
+      }
+    },
+    "QA-STOREHUB-024": {
+      "Mobile EN — iOS": {
+        "status": "FAIL",
+        "note": "Source reproduction: StoreProductScreen sets bottomBar only when envelope.cartEnabled is true (store_product_screen.dart:159-166); the normal product detail has no merchant-product purchase action when false, only optional share URL. A cart-disabled product has no way to buy.",
+        "by": "cli",
+        "at": "2026-08-31T18:19:26Z"
+      },
+      "Mobile AR — iOS": {
+        "status": "FAIL",
+        "note": "Locale-independent source defect: StoreProductScreen returns null bottomBar whenever cartEnabled=false (lines 159-166) and normal product detail exposes no merchant-product purchase action, so Arabic also has no buy path.",
+        "by": "cli",
+        "at": "2026-08-31T18:19:26Z"
+      }
+    },
+    "QA-API-013": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Executed steps 1/3/4/7 locally: image+barcode=400 with no usage row; cached barcode=200 free; provider-failed barcode returned raw digits and refunded; oversized=413 and text/plain=415. Full verdict needs a working image-analysis provider, resolving/non-resolving image fixtures, a forced mid-flight failure, and a disposable account whose allowance may be exhausted.",
+        "by": "cli",
+        "at": "2026-08-31T18:39:04Z",
+        "fingerprint": "4e87ed10b7bd"
+      }
+    },
+    "QA-API-014": {
+      "Web EN — Desktop": {
+        "status": "PASS",
+        "note": "200 for EN, AR, no-match, 1-char, 500-char and metacharacter queries; 0-10 items only; samples 2.1-13.4ms. Burst of 100 requests completed in 107.2ms wall, max 61.1ms, all 200; payload contained only public product projection fields.",
+        "by": "cli",
+        "at": "2026-08-31T18:39:04Z",
+        "fingerprint": "72d8f26d3dcf"
+      }
+    },
+    "QA-API-015": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Guest cached read product 40 returned 200 and hit_count 12→13; guest refresh=401; Free disposable user refresh=429 DAILY_DUPE_SCAN_LIMIT_REACHED with dupe_scans_used=0; cached dupes saved 39.48% and 9.17%. Fresh scan/monthly-window/cache-replace steps need a disposable paid-tier user and controlled relevance/AI fixtures.",
+        "by": "cli",
+        "at": "2026-08-31T18:39:04Z",
+        "fingerprint": "30da85722ec2"
+      }
+    },
+    "QA-API-016": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Corrected contract checks observed: admin GET rate=200 {rateEgpPerKwh:1.6,version:13}; anonymous=401; -1 and 1000000 PUTs=400; product 2 computes 41.6 kWh×1.6=66.56 EGP/year and product 3 has runningCost null. Valid-rate ratio step requires mutating the global tariff, forbidden by the fixture-only settings limit.",
+        "by": "cli",
+        "at": "2026-08-31T18:39:04Z",
+        "fingerprint": "d0c76e9c6700"
+      }
+    },
+    "QA-API-017": {
+      "Web EN — Desktop": {
+        "status": "PASS",
+        "note": "Public API: product 1 LOWEST_IN_WINDOW; product 15 remains LOWEST at 639.95 vs 638.50 (+0.23%); product 10 ABOVE_TYPICAL; product 86 returns verdict:null/INSUFFICIENT_HISTORY; product 100 returns localized EN and AR server text; unknown product=404.",
+        "by": "cli",
+        "at": "2026-08-31T18:39:04Z",
+        "fingerprint": "8b78c4b40c16"
+      },
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "API classifications and EN/AR server text passed, but rendering on the in-store product screen requires iOS; CoreSimulatorService connection refused.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:55Z",
+        "fingerprint": "8b78c4b40c16"
+      },
+      "Mobile AR — iOS": {
+        "status": "BLOCKED",
+        "note": "API classifications and EN/AR server text passed, but RTL rendering on the in-store product screen requires iOS; CoreSimulatorService connection refused.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:55Z",
+        "fingerprint": "8b78c4b40c16"
+      }
+    },
+    "QA-API-018": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Corrected trust-boundary checks: signed-out POST=401; disposable user minted exactly 5 unique passes; replay returned duplicate:true with no sixth row; sixth unique ID returned capped:true even with X-Internal-Secret; GET available:true and DB=5 spendable rows. Consumption/double-spend and cooldown-expiry need a controlled cached search at cooldown and time control.",
+        "by": "cli",
+        "at": "2026-08-31T18:39:04Z",
+        "fingerprint": "9c27b43ef82e"
+      }
+    },
+    "QA-API-019": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Read-only checks: internal-secret list returned 5 APPROVED pairs; admin pending list=200; USER token=403; source confirms reverse-order pair keys are normalized/sorted. Import/backfill idempotence requires disposable candidate/comparison rows and invokes the configured AI backfill; no disposable pair/provider fixture was supplied.",
+        "by": "cli",
+        "at": "2026-08-31T18:39:04Z",
+        "fingerprint": "ed1c80f28568"
+      }
+    },
+    "QA-API-020": {
+      "Web EN — Desktop": {
+        "status": "FAIL",
+        "note": "GET /api/admin/ai-models returned 5 enabled models, but openrouter/free and stealth/ox-alpha both have null prompt and completion prices; step 1 requires every enabled model to carry its real cost. USER token was correctly refused with 403.",
+        "by": "cli",
+        "at": "2026-08-31T18:39:04Z",
+        "fingerprint": "ca263ac9f65e"
+      }
+    },
+    "QA-API-021": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Source audit corrected endpoint to PUT /api/stores/{id} and mixed null semantics. RAFEEQY_FIXTURE id=82 is reachable, but has no linked or uploaded logo; the regression needs a fixture with both visible and unexposed populated fields plus a backoffice browser save. Settings mutations are restricted to the fixture.",
+        "by": "cli",
+        "at": "2026-08-31T18:39:04Z",
+        "fingerprint": "fed437815ad4"
+      }
+    },
+    "QA-API-022": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Admin runs endpoint=200 and USER=403; five sampled runs all terminal, each SEARCH_TOPUP reconciled checked=recorded+confirmedUnchanged+rejected; product 1 source-query=200 with sourceQueryId 16 and exact query fields. Full verdict needs a disposable triggerable tracking run to observe state transition and reconcile its written rows.",
+        "by": "cli",
+        "at": "2026-08-31T18:39:04Z",
+        "fingerprint": "5af3c27109b3"
+      }
+    },
+    "QA-API-023": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Local Stripe billing is unconfigured: unsigned and wrong-signature callbacks both returned 503 Billing is not configured; subscription/payment-attempt counts stayed 0→0. Signature, raw-byte tamper, replay, handled/unhandled event and timestamp-tolerance steps need a local Stripe webhook signing secret and signed event fixture.",
+        "by": "cli",
+        "at": "2026-08-31T18:39:04Z",
+        "fingerprint": "a94384b5c1e2"
+      }
+    },
+    "QA-STOREHUB-002": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Existing RAFEEQY_FIXTURE owner reads returned only storefrontTokenSet plus the separate previewToken; admin detail likewise exposed no Storefront credential field. Full directional-secret proof needs a disposable real Shopify shop and known Storefront token to connect/reconnect; the current merchant API correctly has no token-replacement endpoint.",
+        "by": "cli",
+        "at": "2026-08-31T18:41:24Z",
+        "fingerprint": "021549f6197d"
+      }
+    },
+    "QA-STOREHUB-004": {
+      "Web EN — Desktop": {
+        "status": "PASS",
+        "note": "M2 called store detail plus all 11 corrected store-scoped endpoints for M1 RAFEEQY_FIXTURE: every call returned 400 store not found (valid document body included); lowercase and URL-encoded codes also 400; unauthenticated=401. M1 store and document response bodies were byte-identical before/after.",
+        "by": "cli",
+        "at": "2026-08-31T18:41:24Z",
+        "fingerprint": "b682db78a681"
+      }
+    },
+    "QA-BACKOFFICE-026": {
+      "Web EN — Desktop": {
+        "status": "FAIL",
+        "note": "Three distinct public beacons returned 204 and admin total rose 1→4 (+3), with exact search/product_detail/compare surface, productId=1 and queryId=16 attribution. Reproduction for step 3: POST the identical valid beacon twice immediately; app.outbound_clicks rows for that target rose 0→2. No idempotency key or dedupe exists, so a rapid duplicate is double-counted.",
+        "by": "cli",
+        "at": "2026-08-31T18:43:54Z",
+        "fingerprint": "f70d06fc4291"
+      }
+    },
+    "QA-BACKOFFICE-027": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Admin queue/stats=200 and USER=403. Disposable conflict row appeared only in CONFLICT; PUT corrected+approved it and a subsequent scan returned corrected qa product free. Disposable rejected row returned raw digits on scan. Full verdict needs controlled external-corroboration fixtures for agree/auto-approve, disagree, no-record and not-checked states.",
+        "by": "cli",
+        "at": "2026-08-31T18:45:57Z",
+        "fingerprint": "a9948b2934e6"
+      }
+    },
+    "QA-BACKOFFICE-028": {
+      "Web EN — Desktop": {
+        "status": "FAIL",
+        "note": "Disposable approved queries 9900027/9900028 produced a 0.714 candidate; USER merge=403; ADMIN merge=204, deleted source, and folded its text/match keys into canonical. UI source reproduction: both Keep buttons call mergeMutation.mutate directly (SearchQueryMergePage.tsx:286-298) with no ConfirmDialog, so one stray click performs the destructive merge, violating step 3.",
+        "by": "cli",
+        "at": "2026-08-31T18:45:57Z",
+        "fingerprint": "882eafc9dcb3"
+      }
+    },
+    "QA-STOREHUB-009": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Source check passed: all 18 DESIGN_CONTROLS keys and all CHIP/OPTION toggle keys have literal mobile consumers; actual editor-to-iOS visual effect and cold restart require a working simulator.",
+        "by": "cli",
+        "at": "2026-08-31T18:49:13Z",
+        "fingerprint": "f8affcec668f"
+      }
+    },
+    "QA-STOREHUB-010": {
+      "Web AR — Desktop": {
+        "status": "FAIL",
+        "note": "PagesEditor.tsx contains hard-coded English controls/tooltips including Collapse all, Open all, Reset and source labels; the component has no locale input, so Arabic merchant editing leaks English.",
+        "by": "cli",
+        "at": "2026-08-31T18:49:13Z",
+        "fingerprint": "c558a20a8b29"
+      },
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "English source strings exist as expected, but the control comparison needs an authenticated merchant editor browser session.",
+        "by": "cli",
+        "at": "2026-08-31T18:49:13Z",
+        "fingerprint": "c558a20a8b29"
+      }
+    },
+    "QA-MOBILE-028": {
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "Source check passed: _navShellRoutes exactly matches shell bar routes /, /deals, /plans, /profile, /cart, /orders and excludes /search; CoreSimulatorService connection refused, so route-by-route visual execution is unavailable.",
+        "by": "cli",
+        "at": "2026-08-31T18:49:13Z",
+        "fingerprint": "9c703d15f622"
+      },
+      "Mobile AR — iOS": {
+        "status": "BLOCKED",
+        "note": "Source check passed: _navShellRoutes exactly matches shell bar routes /, /deals, /plans, /profile, /cart, /orders and excludes /search; CoreSimulatorService connection refused, so RTL visual execution is unavailable.",
+        "by": "cli",
+        "at": "2026-08-31T18:49:13Z",
+        "fingerprint": "9c703d15f622"
+      }
+    },
+    "QA-MOBILE-029": {
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "Source check passed: hosted logo resolver rewrites /core-api/ to /api/ and prefixes relative paths; callers cover home comparisons, saved comparisons, compare/store logos. Runner.app exists, but CoreSimulatorService connection refused so image rendering could not be observed.",
+        "by": "cli",
+        "at": "2026-08-31T18:49:13Z",
+        "fingerprint": "662d7842487b"
+      },
+      "Mobile AR — iOS": {
+        "status": "BLOCKED",
+        "note": "Source check passed: hosted logo resolver rewrites /core-api/ to /api/ and prefixes relative paths; callers cover home comparisons, saved comparisons, compare/store logos. Runner.app exists, but CoreSimulatorService connection refused so RTL image rendering could not be observed.",
+        "by": "cli",
+        "at": "2026-08-31T18:49:13Z",
+        "fingerprint": "662d7842487b"
+      }
+    },
+    "QA-WEB-018": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Step 6 passed: all five registered guide slugs are present in public/sitemap-static.xml. Remaining guide navigation, canonical/meta and mobile layout checks require an interactive storefront browser run.",
+        "by": "cli",
+        "at": "2026-08-31T18:49:13Z",
+        "fingerprint": "28d1b8ec51ee"
+      },
+      "Web AR — Desktop": {
+        "status": "BLOCKED",
+        "note": "Step 6 passed: all five registered guide slugs are present in public/sitemap-static.xml. Remaining Arabic guide navigation, canonical/meta and RTL checks require an interactive storefront browser run.",
+        "by": "cli",
+        "at": "2026-08-31T18:49:13Z",
+        "fingerprint": "28d1b8ec51ee"
+      },
+      "Web EN — Mobile viewport": {
+        "status": "BLOCKED",
+        "note": "Step 6 passed: all five registered guide slugs are present in public/sitemap-static.xml. Remaining mobile guide layout/share checks require an interactive browser viewport.",
+        "by": "cli",
+        "at": "2026-08-31T18:49:13Z",
+        "fingerprint": "28d1b8ec51ee"
+      },
+      "Web AR — Mobile viewport": {
+        "status": "BLOCKED",
+        "note": "Step 6 passed: all five registered guide slugs are present in public/sitemap-static.xml. Remaining Arabic mobile layout/share checks require an interactive browser viewport.",
+        "by": "cli",
+        "at": "2026-08-31T18:49:14Z",
+        "fingerprint": "28d1b8ec51ee"
+      }
+    },
+    "QA-STOREHUB-029": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Cache checks passed: v1 and v2 returned 200 with Vary X-App-Version and distinct ETags; matching If-None-Match returned 304/0 bytes; v1 ETag on v2 and malformed ETag returned 200. ETag invalidation on document/cart mutation was not run because it requires publishing fixture settings.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:06Z",
+        "fingerprint": "db0c3e15fccb"
+      }
+    },
+    "QA-STOREHUB-001": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires an authenticated Shopify OAuth merchant browser flow and Shopify callback; no disposable Shopify shop/session is available.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:46Z",
+        "fingerprint": "12fad9efaeb9"
+      },
+      "Web AR — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires an authenticated Shopify OAuth merchant browser flow and Shopify callback; no disposable Shopify shop/session is available.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:46Z",
+        "fingerprint": "12fad9efaeb9"
+      }
+    },
+    "QA-STOREHUB-003": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires authenticated merchant portal UI plus editable RAFEEQY_FIXTURE settings; no merchant browser session was driven, and shared fixture design settings were not mutated.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:46Z",
+        "fingerprint": "d109a84099c2"
+      },
+      "Web AR — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires authenticated merchant portal UI plus editable RAFEEQY_FIXTURE settings; no merchant browser session was driven, and shared fixture design settings were not mutated.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:46Z",
+        "fingerprint": "d109a84099c2"
+      }
+    },
+    "QA-STOREHUB-005": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires authenticated merchant preview UI and a working device handoff; CoreSimulatorService is unavailable and no merchant browser session was driven.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:46Z",
+        "fingerprint": "c7781cd19e3e"
+      },
+      "Web AR — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires authenticated merchant preview UI and a working device handoff; CoreSimulatorService is unavailable and no merchant browser session was driven.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:46Z",
+        "fingerprint": "c7781cd19e3e"
+      },
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "Requires the preview deep-link handoff on a device; CoreSimulatorService connection refused before a device set could be initialized.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:46Z",
+        "fingerprint": "c7781cd19e3e"
+      }
+    },
+    "QA-STOREHUB-006": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires a disposable Shopify shop with products/collections plus authenticated merchant editing; no disposable real Shopify shop is available.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:46Z",
+        "fingerprint": "9547b679f752"
+      }
+    },
+    "QA-STOREHUB-007": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires authenticated merchant editor save/publish/rollback against RAFEEQY_FIXTURE and a device preview; no merchant browser session and CoreSimulatorService is unavailable.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:46Z",
+        "fingerprint": "1b9d3f332eee"
+      },
+      "Web AR — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires authenticated merchant editor save/publish/rollback against RAFEEQY_FIXTURE and a device preview; no merchant browser session and CoreSimulatorService is unavailable.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:46Z",
+        "fingerprint": "1b9d3f332eee"
+      },
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "Requires preview-versus-public publish/rollback observation on a device; CoreSimulatorService connection refused.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:46Z",
+        "fingerprint": "1b9d3f332eee"
+      }
+    },
+    "QA-STOREHUB-008": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires authenticated merchant editor drag/drop keyboard UI and publish to RAFEEQY_FIXTURE; no merchant browser session was driven.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:47Z",
+        "fingerprint": "f08e890eba55"
+      },
+      "Web AR — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires authenticated merchant editor drag/drop keyboard UI and publish to RAFEEQY_FIXTURE; no merchant browser session was driven.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:47Z",
+        "fingerprint": "f08e890eba55"
+      }
+    },
+    "QA-STOREHUB-011": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires authenticated merchant preview panel at 1280x800 with keyboard and orientation interactions; no merchant browser session was driven.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:47Z",
+        "fingerprint": "64489707a7ea"
+      },
+      "Web AR — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires authenticated merchant preview panel at 1280x800 with keyboard and orientation interactions; no merchant browser session was driven.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:47Z",
+        "fingerprint": "64489707a7ea"
+      }
+    },
+    "QA-STOREHUB-012": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires authenticated merchant AI layout generation and a controllable AI success/failure response; neither fixture is available.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:47Z",
+        "fingerprint": "3812998cb5d4"
+      },
+      "Web AR — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires authenticated merchant AI layout generation and a controllable AI success/failure response; neither fixture is available.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:47Z",
+        "fingerprint": "3812998cb5d4"
+      }
+    },
+    "QA-STOREHUB-013": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires authenticated merchant accessibility-tree inspection and paired iOS rendering; no merchant browser session and CoreSimulatorService is unavailable.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:47Z",
+        "fingerprint": "e3afab6b167e"
+      },
+      "Web AR — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires authenticated merchant accessibility-tree inspection and paired iOS rendering; no merchant browser session and CoreSimulatorService is unavailable.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:47Z",
+        "fingerprint": "e3afab6b167e"
+      },
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "Requires paired editor-to-iOS accessibility observation; CoreSimulatorService connection refused.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:47Z",
+        "fingerprint": "e3afab6b167e"
+      },
+      "Mobile AR — iOS": {
+        "status": "BLOCKED",
+        "note": "Requires paired editor-to-iOS accessibility observation; CoreSimulatorService connection refused.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:47Z",
+        "fingerprint": "e3afab6b167e"
+      }
+    },
+    "QA-STOREHUB-014": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires backoffice browser login, create/connect/edit/deactivate UI workflow, and a disposable Shopify shop; no disposable Shopify shop is available.",
+        "by": "cli",
+        "at": "2026-08-31T18:51:47Z",
+        "fingerprint": "7f83d380d920"
+      }
+    },
+    "QA-STOREHUB-020": {
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize any device set; this case requires live RAFEEQY_FIXTURE screen interaction on iOS.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:06Z",
+        "fingerprint": "ba54f3a19937"
+      },
+      "Mobile AR — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize any device set; this case requires live RAFEEQY_FIXTURE screen interaction on iOS.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:06Z",
+        "fingerprint": "ba54f3a19937"
+      }
+    },
+    "QA-STOREHUB-021": {
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize any device set; this case requires live RAFEEQY_FIXTURE screen interaction on iOS.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:06Z",
+        "fingerprint": "6d2efb7a752d"
+      },
+      "Mobile AR — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize any device set; this case requires live RAFEEQY_FIXTURE screen interaction on iOS.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:07Z",
+        "fingerprint": "6d2efb7a752d"
+      }
+    },
+    "QA-STOREHUB-022": {
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize any device set; this case requires live RAFEEQY_FIXTURE screen interaction on iOS.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:07Z",
+        "fingerprint": "6f3582963f83"
+      },
+      "Mobile AR — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize any device set; this case requires live RAFEEQY_FIXTURE screen interaction on iOS.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:07Z",
+        "fingerprint": "6f3582963f83"
+      }
+    },
+    "QA-STOREHUB-023": {
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize any device set; this case requires live RAFEEQY_FIXTURE screen interaction on iOS.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:07Z",
+        "fingerprint": "8db57504a7df"
+      },
+      "Mobile AR — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize any device set; this case requires live RAFEEQY_FIXTURE screen interaction on iOS.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:07Z",
+        "fingerprint": "8db57504a7df"
+      }
+    },
+    "QA-STOREHUB-025": {
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize any device set; this case requires live RAFEEQY_FIXTURE screen interaction on iOS.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:07Z",
+        "fingerprint": "c9135ca41d0b"
+      },
+      "Mobile AR — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize any device set; this case requires live RAFEEQY_FIXTURE screen interaction on iOS.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:07Z",
+        "fingerprint": "c9135ca41d0b"
+      }
+    },
+    "QA-STOREHUB-026": {
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize any device set; this case requires live RAFEEQY_FIXTURE screen interaction on iOS.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:07Z",
+        "fingerprint": "b2c2176b6c26"
+      },
+      "Mobile AR — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize any device set; this case requires live RAFEEQY_FIXTURE screen interaction on iOS.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:07Z",
+        "fingerprint": "b2c2176b6c26"
+      }
+    },
+    "QA-STOREHUB-027": {
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize any device set; this case requires live RAFEEQY_FIXTURE screen interaction on iOS.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:07Z",
+        "fingerprint": "a738f69175db"
+      },
+      "Mobile AR — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize any device set; this case requires live RAFEEQY_FIXTURE screen interaction on iOS.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:07Z",
+        "fingerprint": "a738f69175db"
+      }
+    },
+    "QA-STOREHUB-028": {
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize any device set; this case requires live RAFEEQY_FIXTURE screen interaction on iOS.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:07Z",
+        "fingerprint": "d6fe790721d2"
+      },
+      "Mobile AR — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize any device set; this case requires live RAFEEQY_FIXTURE screen interaction on iOS.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:07Z",
+        "fingerprint": "d6fe790721d2"
+      }
+    },
+    "QA-STOREHUB-030": {
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize any device set; this case requires live RAFEEQY_FIXTURE screen interaction on iOS.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:07Z",
+        "fingerprint": "6bae457cdf72"
+      },
+      "Mobile AR — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize any device set; this case requires live RAFEEQY_FIXTURE screen interaction on iOS.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:08Z",
+        "fingerprint": "6bae457cdf72"
+      }
+    },
+    "QA-STOREHUB-031": {
+      "Web EN — Mobile viewport": {
+        "status": "BLOCKED",
+        "note": "Requires Mobile Safari/Chrome with deep-link navigation and app-installed/app-absent states; no mobile browser/device session is available.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:08Z",
+        "fingerprint": "8b3142800ba7"
+      },
+      "Web AR — Mobile viewport": {
+        "status": "BLOCKED",
+        "note": "Requires Mobile Safari/Chrome with deep-link navigation and app-installed/app-absent states; no mobile browser/device session is available.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:08Z",
+        "fingerprint": "8b3142800ba7"
+      }
+    },
+    "QA-STOREHUB-032": {
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "Requires iOS Arabic/English at default and largest Dynamic Type while a timed code expires; CoreSimulatorService connection refused.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:08Z",
+        "fingerprint": "872ad2392fd5"
+      },
+      "Mobile AR — iOS": {
+        "status": "BLOCKED",
+        "note": "Requires iOS Arabic/English at default and largest Dynamic Type while a timed code expires; CoreSimulatorService connection refused.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:08Z",
+        "fingerprint": "872ad2392fd5"
+      }
+    },
+    "QA-MOBILE-025": {
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize a device set; route and state interactions require the iOS simulator.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:08Z",
+        "fingerprint": "d17cf9389fcd"
+      },
+      "Mobile AR — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize a device set; route and state interactions require the iOS simulator.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:08Z",
+        "fingerprint": "d17cf9389fcd"
+      }
+    },
+    "QA-MOBILE-026": {
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize a device set; route and state interactions require the iOS simulator.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:08Z",
+        "fingerprint": "698284ca3492"
+      },
+      "Mobile AR — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize a device set; route and state interactions require the iOS simulator.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:08Z",
+        "fingerprint": "698284ca3492"
+      }
+    },
+    "QA-MOBILE-027": {
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize a device set; route and state interactions require the iOS simulator.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:08Z",
+        "fingerprint": "be7d03861e10"
+      },
+      "Mobile AR — iOS": {
+        "status": "BLOCKED",
+        "note": "Runner.app is built, but CoreSimulatorService connection refused and simctl could not initialize a device set; route and state interactions require the iOS simulator.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:08Z",
+        "fingerprint": "be7d03861e10"
+      }
+    },
+    "QA-MOBILE-030": {
+      "Mobile EN — iOS": {
+        "status": "BLOCKED",
+        "note": "Requires iOS AR at default/largest Dynamic Type with EN control; CoreSimulatorService connection refused before a device could boot.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:08Z",
+        "fingerprint": "d56073b6eac7"
+      },
+      "Mobile AR — iOS": {
+        "status": "BLOCKED",
+        "note": "Requires iOS AR at default/largest Dynamic Type with EN control; CoreSimulatorService connection refused before a device could boot.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:08Z",
+        "fingerprint": "d56073b6eac7"
+      }
+    },
+    "QA-WEB-017": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires interactive guide-card navigation, language switching and layout measurement in a browser; no browser session was executed.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:37Z",
+        "fingerprint": "669dc156b55f"
+      },
+      "Web AR — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires interactive guide-card navigation, language switching and layout measurement in a browser; no browser session was executed.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:37Z",
+        "fingerprint": "669dc156b55f"
+      },
+      "Web EN — Mobile viewport": {
+        "status": "BLOCKED",
+        "note": "Requires interactive guide-card navigation, language switching and layout measurement in a browser; no browser session was executed.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:37Z",
+        "fingerprint": "669dc156b55f"
+      },
+      "Web AR — Mobile viewport": {
+        "status": "BLOCKED",
+        "note": "Requires interactive guide-card navigation, language switching and layout measurement in a browser; no browser session was executed.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:37Z",
+        "fingerprint": "669dc156b55f"
+      }
+    },
+    "QA-WEB-019": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires rendered guide claims compared with live pricing/configuration in both locales; no interactive storefront browser session was executed.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:37Z",
+        "fingerprint": "25141d602e34"
+      },
+      "Web AR — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires rendered guide claims compared with live pricing/configuration in both locales; no interactive storefront browser session was executed.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:38Z",
+        "fingerprint": "25141d602e34"
+      }
+    },
+    "QA-WEB-020": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires a disposable signed-in account, typed destructive confirmation, deletion, and post-deletion token/browser checks; no disposable browser-auth session was executed.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:38Z",
+        "fingerprint": "56a8825bca8c"
+      },
+      "Web AR — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires a disposable signed-in account, typed destructive confirmation, deletion, and post-deletion token/browser checks; no disposable browser-auth session was executed.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:38Z",
+        "fingerprint": "56a8825bca8c"
+      },
+      "Web EN — Mobile viewport": {
+        "status": "BLOCKED",
+        "note": "Requires a disposable signed-in account, typed destructive confirmation, deletion, and post-deletion token/browser checks; no disposable browser-auth session was executed.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:38Z",
+        "fingerprint": "56a8825bca8c"
+      },
+      "Web AR — Mobile viewport": {
+        "status": "BLOCKED",
+        "note": "Requires a disposable signed-in account, typed destructive confirmation, deletion, and post-deletion token/browser checks; no disposable browser-auth session was executed.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:38Z",
+        "fingerprint": "56a8825bca8c"
+      }
+    },
+    "QA-WEB-021": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires a disposable shopper, manual-payment request, admin approval/rejection and duplicate approval UI; payment settings and entitlement state were not mutated.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:38Z",
+        "fingerprint": "68fd9f626102"
+      },
+      "Web AR — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires a disposable shopper, manual-payment request, admin approval/rejection and duplicate approval UI; payment settings and entitlement state were not mutated.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:38Z",
+        "fingerprint": "68fd9f626102"
+      },
+      "Web EN — Mobile viewport": {
+        "status": "BLOCKED",
+        "note": "Requires a disposable shopper, manual-payment request, admin approval/rejection and duplicate approval UI; payment settings and entitlement state were not mutated.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:38Z",
+        "fingerprint": "68fd9f626102"
+      },
+      "Web AR — Mobile viewport": {
+        "status": "BLOCKED",
+        "note": "Requires a disposable shopper, manual-payment request, admin approval/rejection and duplicate approval UI; payment settings and entitlement state were not mutated.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:38Z",
+        "fingerprint": "68fd9f626102"
+      }
+    },
+    "QA-WEB-022": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires partner-onboarding browser copy/layout checks and a disposable Shopify token walkthrough; no disposable real Shopify shop/token is available.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:38Z",
+        "fingerprint": "8db13f2556a2"
+      },
+      "Web AR — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires partner-onboarding browser copy/layout checks and a disposable Shopify token walkthrough; no disposable real Shopify shop/token is available.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:38Z",
+        "fingerprint": "8db13f2556a2"
+      },
+      "Web EN — Mobile viewport": {
+        "status": "BLOCKED",
+        "note": "Requires partner-onboarding browser copy/layout checks and a disposable Shopify token walkthrough; no disposable real Shopify shop/token is available.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:38Z",
+        "fingerprint": "8db13f2556a2"
+      },
+      "Web AR — Mobile viewport": {
+        "status": "BLOCKED",
+        "note": "Requires partner-onboarding browser copy/layout checks and a disposable Shopify token walkthrough; no disposable real Shopify shop/token is available.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:38Z",
+        "fingerprint": "8db13f2556a2"
+      }
+    },
+    "QA-BACKOFFICE-024": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires admin home queue clicks, role-specific routing, clearing each real queue and selectively refusing one counting endpoint; no controlled admin browser/session fixtures were executed.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:55Z",
+        "fingerprint": "df364265129b"
+      }
+    },
+    "QA-BACKOFFICE-025": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires two storefront contact submissions, admin inbox UI resolution, non-admin refusal and long/script-like content in disposable messages; no authenticated storefront/backoffice browser pair was executed.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:55Z",
+        "fingerprint": "db732cbe36d5"
+      }
+    },
+    "QA-BACKOFFICE-029": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Requires mutating live plan/payment/Try/Rent settings and approving a disposable payment, then verifying storefront enforcement; shared configuration was not changed and no isolated config fixture exists.",
+        "by": "cli",
+        "at": "2026-08-31T18:52:55Z",
+        "fingerprint": "e1de6b4dab1b"
+      }
+    }
+  }
+}

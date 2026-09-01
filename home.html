@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rafeeqy console — home</title>
+<style>
+  /* Same tokens as ui.html; the two pages are one surface. */
+  :root {
+    --bg: #0e1014;
+    --panel: #15181f;
+    --panel-2: #1b1f28;
+    --line: #262b36;
+    --text: #e6e8ee;
+    --muted: #8b93a7;
+    --faint: #5c6478;
+    --accent: #8b5cf6;
+    --ok: #34d399;
+    --fail: #f87171;
+    --warn: #fbbf24;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    padding-bottom: 48px;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* The bar across the top is nav.py's, injected at <!--NAV-->. */
+
+  .panels {
+    max-width: 1180px; margin: 0 auto; padding: 20px;
+    display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+    align-items: start;
+  }
+  section {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 14px 16px 16px;
+  }
+  section.wide { grid-column: 1 / -1; }
+  /* Descendant, not child: the usage panel renders its own sub-headings inside a wrapper. */
+  section h2 {
+    margin: 0 0 10px; font-size: 10.5px; text-transform: uppercase;
+    letter-spacing: .1em; color: var(--faint); font-weight: 600;
+  }
+  .hint { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+
+  /* ---------- services ---------- */
+  .svc { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+  .svc:first-of-type { border-top: 0; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
+  .dot.up { background: var(--ok); box-shadow: 0 0 0 3px rgba(52,211,153,.15); }
+  .dot.down { background: var(--fail); }
+  .svc .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .svc .port { font: 11.5px/1 var(--mono); color: var(--muted); }
+  .svc .state { font-size: 11px; color: var(--faint); width: 52px; text-align: right; }
+
+  /* ---------- tables ---------- */
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th {
+    text-align: right; font-size: 10px; text-transform: uppercase; letter-spacing: .08em;
+    color: var(--faint); font-weight: 600; padding: 0 0 6px;
+  }
+  th:first-child, td:first-child { text-align: left; }
+  td { padding: 5px 0; border-top: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+  td.n { font-family: var(--mono); font-size: 11.5px; }
+  .vend { display: inline-block; font-size: 10.5px; padding: 1px 6px; border-radius: 4px;
+          background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
+  .hot { color: var(--warn); }
+
+  /* ---------- plan usage ---------- */
+  .qhead { margin-bottom: 12px; }
+  .quota { margin: 0 0 14px; }
+  .qtop { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+  .qtop .spacer { flex: 1; }
+  .qpct { font-size: 26px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .qwin { color: var(--muted); font-size: 12.5px; }
+  .qreset { color: var(--muted); font-size: 12.5px; }
+  .bar { height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 3px; transition: width .4s ease; }
+  .bank {
+    margin: 12px 0 0; font-size: 12.5px; padding: 7px 11px; border-radius: 7px;
+    background: var(--panel-2); border: 1px solid var(--line);
+  }
+  .bank.muted { color: var(--muted); }
+  .bank.ok { color: var(--ok); border-color: rgba(52,211,153,.3); }
+  .bank.bad { color: var(--warn); border-color: rgba(251,191,36,.3); }
+
+  /* ---------- reference ---------- */
+  .ref { margin: 0; padding: 0; list-style: none; }
+  .ref li { padding: 6px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
+  .ref li:first-child { border-top: 0; }
+  .ref b { color: var(--text); font-weight: 600; }
+  code {
+    font: 11.5px/1.4 var(--mono); background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px;
+  }
+  .cols { display: grid; gap: 0 26px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .err { color: var(--fail); font-size: 12.5px; }
+</style>
+</head>
+<body>
+
+<!--NAV-->
+
+<main class="panels">
+
+  <section>
+    <h2>Services</h2>
+    <div id="services"><p class="hint">checking ports…</p></div>
+    <p class="hint">Live TCP checks, refreshed every 5s. Start and stop them on the
+      <a href="/scripts">Scripts</a> tab.</p>
+  </section>
+
+  <section>
+    <h2>Recent runs</h2>
+    <div id="runs"><p class="hint">…</p></div>
+  </section>
+
+  <section>
+    <h2>QA and tasks</h2>
+    <div id="qa"><p class="hint">reading the board…</p></div>
+    <p class="hint">The catalogue and the four columns live on the
+      <a href="/qa">QA</a> and <a href="/tasks">Tasks</a> tabs — same server, same repository.</p>
+  </section>
+
+  <section class="wide">
+    <h2>Plan usage</h2>
+    <div id="usage"><p class="hint">reading transcripts…</p></div>
+  </section>
+
+  <section class="wide">
+    <h2>Rules that cost time when forgotten</h2>
+    <div class="cols">
+      <ul class="ref">
+        <li><b>Restart <code>rafeeqy-service</code> after every backend change.</b> bootRun keeps old
+          classes loaded — you get <code>NoSuchMethodError</code> and stale response shapes.</li>
+        <li><b>Scraper changes go into the 8011 Docker container</b> (<code>docker cp</code> +
+          <code>docker restart</code>). Editing the 8081 uvicorn does nothing for search — the most
+          repeated mistake in this repo. Use the <code>scraper-deploy</code> script.</li>
+        <li><b>Never deploy to production unless asked.</b> Clean <code>main</code> →
+          <code>./deploy/deploy.sh</code> → <code>./deploy/smoke.sh</code>. <code>prod-smoke</code> is
+          read-only and safe any time. <b>7070 backoffice is production.</b></li>
+        <li><b>Verify in the running app, not by reading code.</b> Browser on
+          <code>localhost:5173</code>, simulator for iOS, <code>adb exec-out screencap -p</code> for
+          Android.</li>
+      </ul>
+      <ul class="ref">
+        <li><b><code>pnpm</code> is not a binary here</b> — an unlinked corepack shim only. Run
+          <code>corepack pnpm --dir apps/storefront dev</code>.</li>
+        <li><b>Postgres:</b> database <code>rafeeqy</code>, schema <code>app</code>. A
+          <code>trynbuy</code> database also exists and will silently answer the wrong question.</li>
+        <li><b>Internal endpoints</b> need <code>X-Internal-Secret: dev-internal-secret</code>.
+          DB changes go in a <i>new</i> Flyway <code>V&lt;n&gt;__*.sql</code>, never an edit to an
+          applied one.</li>
+        <li><b>build_runner:</b> never combine <code>--build-filter</code> with
+          <code>--delete-conflicting-outputs</code>. <code>npx tsc</code> must pass for TS changes.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="wide">
+    <h2>The team</h2>
+    <div class="cols">
+      <ul class="ref">
+        <li><b>Qaid</b> — the lead session. Plans, reviews the diff, owns git and every release.
+          Never implements.</li>
+        <li><b>Sanad</b> — the builder, on Codex.
+          <code>tools/agents/sanad.sh senior|junior &lt;brief&gt;</code>, fix rounds via
+          <code>sanad.sh resume &lt;tier&gt; &lt;fixes&gt;</code>. Owns the local deploy; never
+          commits.</li>
+      </ul>
+      <ul class="ref">
+        <li><b>Raqeeb</b> — independent verifier, Opus. Tests adversarially, reports PASS/FAIL,
+          never fixes. Junior tier only when the steps are fully enumerated.</li>
+        <li><b>Katib</b> — the scribe, Sonnet. Runs after a PASS, and only when a documented
+          contract or runbook moved. Edits <code>.md</code> only.</li>
+      </ul>
+    </div>
+    <p class="hint">Never pair a junior builder with a junior verifier — that is the round where
+      nobody is looking hard. Visual sign-off is Mostafa's, not an agent's.</p>
+  </section>
+
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const num = (n) => (n ?? 0).toLocaleString();
+
+// Script commands are shell — quotes, angle brackets, the lot. Interpolated raw they close
+// the attribute they sit in and spill the rest of the script onto the page.
+const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
+
+function compact(n) {
+  if (n >= 1e9) return (n / 1e9).toFixed(1) + 'B';
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+  if (n >= 1e3) return (n / 1e3).toFixed(0) + 'k';
+  return String(n ?? 0);
+}
+
+function renderServices(scripts) {
+  // Only scripts that declare a port are services; everything else is one-shot.
+  const svc = scripts.filter(t => t.port);
+  if (!svc.length) return '<p class="hint">no port-backed scripts defined</p>';
+  return svc.map(t => `
+    <div class="svc">
+      <span class="dot ${t.port_open ? 'up' : 'down'}"></span>
+      <span class="nm">${esc(t.name)}</span>
+      <span class="port">:${t.port}</span>
+      <span class="state">${t.port_open ? 'up' : 'down'}</span>
+    </div>`).join('');
+}
+
+function renderRuns(runs) {
+  if (!runs || !runs.length) return '<p class="hint">nothing has run yet this session</p>';
+  return '<table><tbody>' + runs.slice(0, 7).map(r => {
+    const done = r.exit_code === 0 ? 'ok'
+      : (r.exit_code === null || r.exit_code === undefined) ? 'running' : 'exit ' + r.exit_code;
+    const cls = done === 'ok' ? '' : (done === 'running' ? '' : 'hot');
+    return `<tr><td>${esc(r.script_id)}</td><td class="n ${cls}">${done}</td></tr>`;
+  }).join('') + '</tbody></table>';
+}
+
+function since(seconds) {
+  if (seconds === null || seconds === undefined) return '';
+  const d = Math.floor(seconds / 86400), h = Math.floor((seconds % 86400) / 3600);
+  return d ? `${d}d ${h}h` : `${h}h ${Math.floor((seconds % 3600) / 60)}m`;
+}
+
+// Credits are the bank you can draw on once the window is spent. A null record means Codex
+// did not report one — which is not the same as having none, so say which it is.
+function renderBank(bank, windowSpent) {
+  if (bank === null || bank === undefined) {
+    return `<p class="bank muted">Credits — not reported on the last reading.</p>`;
+  }
+  if (bank.unlimited) return `<p class="bank ok">Credits — unlimited.</p>`;
+  if (bank.has_credits) {
+    return `<p class="bank ok">Credits banked: <b>${esc(bank.balance)}</b> —
+      available to draw on now that the window is spent.</p>`;
+  }
+  return `<p class="bank ${windowSpent ? 'bad' : 'muted'}">No credits banked${
+    bank.known ? ` (balance ${esc(bank.balance)})` : ''} — ${windowSpent
+      ? 'nothing to draw on until the reset.'
+      : 'the window is all there is.'}</p>`;
+}
+
+function renderQuota(q) {
+  if (!q) {
+    return `<p class="hint">Codex has not reported a limit yet — the figure arrives with the next
+      request it makes.</p>`;
+  }
+  const bars = q.windows.map(w => {
+    const pct = Math.min(100, w.used_percent ?? 0);
+    const tone = pct >= 90 ? 'var(--fail)' : pct >= 70 ? 'var(--warn)' : 'var(--ok)';
+    const resets = new Date(w.resets_at * 1000);
+    return `<div class="quota">
+      <div class="qtop">
+        <span class="qpct" style="color:${tone}">${w.used_percent}%</span>
+        <span class="qwin">of the ${w.label} window</span>
+        <span class="spacer"></span>
+        <span class="qreset">resets ${resets.toLocaleString([], { weekday: 'short', day: 'numeric',
+          month: 'short', hour: '2-digit', minute: '2-digit' })}
+          · in ${since(w.resets_in_seconds)}</span>
+      </div>
+      <div class="bar"><i style="width:${pct}%;background:${tone}"></i></div>
+    </div>`;
+  }).join('');
+  const at = q.as_of ? q.as_of.slice(0, 16).replace('T', ' ') + 'Z' : 'unknown';
+  const spent = q.windows.some(w => (w.used_percent ?? 0) >= 100);
+  return `<div class="qhead"><span class="vend">codex${q.plan ? ' · ' + esc(q.plan) : ''}</span></div>
+    ${bars}
+    ${renderBank(q.credits, spent)}
+    <p class="hint">Codex's own figure, echoed into its transcripts — not something computed here.
+      It only moves when Codex makes a request, so this reads <b>as of ${at}</b>. Claude Code does
+      not write its limits to disk; use <code>/usage</code> in an interactive session for that one.</p>`;
+}
+
+function renderUsage(u) {
+  if (!u || u.error) {
+    return `<p class="err">usage unavailable — ${u ? esc(u.error) : 'no response'}</p>`;
+  }
+  const vendors = Object.entries(u.vendors || {});
+  const spend = vendors.length ? `
+    <h2 style="margin-top:20px">Token spend · last ${u.days} days</h2>
+    <table><thead><tr>
+      <th>vendor</th><th>sessions</th><th>requests</th><th>avg context</th>
+      <th>context re-sent</th><th>output</th><th>in:out</th>
+    </tr></thead><tbody>` + vendors.map(([name, v]) => `<tr>
+      <td><span class="vend">${esc(name)}</span></td>
+      <td class="n">${num(v.sessions)}</td>
+      <td class="n">${num(v.requests)}</td>
+      <td class="n">${num(v.avg_context)}</td>
+      <td class="n">${compact(v.context)}</td>
+      <td class="n">${compact(v.output)}</td>
+      <td class="n ${v.ratio > u.ratio_warn ? 'hot' : ''}">${v.ratio}:1</td>
+    </tr>`).join('') + `</tbody></table>
+    <p class="hint">What the allowance above was spent on: <b>context re-sent per request</b>, not
+      prompts typed. Above ${u.ratio_warn}:1, tool output is landing in the transcript unfiltered —
+      see <b>Keep the transcript small</b> in <code>AGENTS.md</code>.
+      <code>tools/agents/usage.py --sessions</code> names the worst offenders.</p>` : '';
+  return renderQuota(u.quota) + spend;
+}
+
+// The board half, summarised: what the catalogue says and where the work sits.
+// Both are cheap to read and slow to change, so this polls a minute apart.
+function renderBoard(qa, cards) {
+  if (!qa || qa.error) return `<p class="err">the board is not answering</p>`;
+  const v = qa.verdicts || {};
+  const col = (name) => cards.filter(t => t.status === name).length;
+  const open = cards.filter(t => t.status !== 'done').length;
+  const bad = !qa.verified;
+  return `<table><tbody>
+    <tr><td>cases</td><td class="n">${num(qa.cases)}</td></tr>
+    <tr><td>ever executed</td><td class="n">${num(qa.ever_executed)}</td></tr>
+    <tr><td>never run</td><td class="n ${qa.never_executed ? 'hot' : ''}">${num(qa.never_executed)}</td></tr>
+    <tr><td>${esc(qa.run)} — pass / fail</td><td class="n ${v.FAIL ? 'hot' : ''}">${num(v.PASS)} / ${num(v.FAIL)}</td></tr>
+    <tr><td>open cards</td><td class="n">${num(open)}</td></tr>
+    <tr><td>to do · doing · testing</td><td class="n">${num(col('todo'))} · ${num(col('doing'))} · ${num(col('testing'))}</td></tr>
+  </tbody></table>
+  <p class="hint ${bad ? 'err' : ''}">${bad
+    ? esc((qa.problems || []).length + ' traceability problem(s) — a shipped entry point has no case')
+    : 'Traceability verified — every shipped route, page and controller has a case.'}</p>`;
+}
+
+async function refreshBoard() {
+  try {
+    const [qa, t] = await Promise.all([
+      fetch('/api/qa/state', { cache: 'no-store' }).then(r => r.json()),
+      fetch('/api/tasks', { cache: 'no-store' }).then(r => r.json()),
+    ]);
+    $('qa').innerHTML = renderBoard(qa, t.tasks || []);
+  } catch (err) {
+    $('qa').innerHTML = `<p class="err">the board is not answering — is serve.py still up?</p>`;
+  }
+}
+
+async function poll(url, into, render) {
+  try {
+    const res = await fetch(url, { cache: 'no-store' });
+    into.innerHTML = render(await res.json());
+    return true;
+  } catch (err) {
+    into.innerHTML = `<p class="err">${url} unreachable — is serve.py still up?</p>`;
+    return false;
+  }
+}
+
+async function refreshState() {
+  try {
+    const s = await (await fetch('/api/scripts/state', { cache: 'no-store' })).json();
+    $('services').innerHTML = renderServices(s.scripts || []);
+    $('runs').innerHTML = renderRuns(s.runs || []);
+    $('tick').textContent = 'updated ' + new Date().toLocaleTimeString();
+  } catch (err) {
+    $('tick').textContent = 'server unreachable';
+  }
+}
+
+// Services move minute to minute; the transcript scan is server-cached and far heavier.
+refreshState();
+setInterval(refreshState, 5000);
+refreshBoard();
+setInterval(refreshBoard, 60000);
+poll('/api/scripts/usage', $('usage'), renderUsage);
+setInterval(() => poll('/api/scripts/usage', $('usage'), renderUsage), 120000);
+</script>
+</body>
+</html>

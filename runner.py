@@ -1,0 +1,520 @@
+#!/usr/bin/env python3
+"""The console's script runner — the engine behind the Scripts tab.
+
+Every script in `scripts/scripts.json` is run here: on a pty, in its own
+process group, streamed into the page line by line and written to
+`.ops-runs/<timestamp>_<script>/output.log`. This module owns the processes
+and nothing else; the HTTP routes that expose them live in serve.py.
+
+Commands are shelled out — nothing here reimplements what a script already
+does. The registry is re-read on every request, so adding a script never needs
+a restart.
+
+Stdlib only. Works on the system python3 (3.9+), no venv, no dependencies.
+"""
+
+import errno
+import fcntl
+import importlib
+import json
+import os
+import pty
+import re
+import select
+import shlex
+import shutil
+import struct
+import signal
+import socket
+import subprocess
+import sys
+import termios
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+RUNS_DIR = os.path.join(REPO_ROOT, ".ops-runs")
+SCRIPTS_FILE = os.path.join(HERE, "scripts", "scripts.json")
+# Standalone pages an agent produced for a human to open — a bench of deep
+# links to tap on a phone, a report to read. The console serves them so they
+# have an address on the LAN instead of living in someone's scratch dir.
+PAGES_DIR = os.path.join(HERE, "pages")
+
+# The landing page's usage panel scans every Claude and Codex transcript — about a second
+# on a fortnight of logs, which is too slow to redo on every poll of a page that refreshes
+# itself. One shared answer, rebuilt at most this often.
+USAGE_TTL = 90.0
+_usage_cache = {"at": 0.0, "data": None}
+_usage_lock = threading.Lock()
+
+MAX_MEM_LINES = 4000     # kept in memory for the page; the log file keeps everything
+CLAUDE_TAIL = 200        # lines included in the "Copy for Claude" report
+
+# Scripts inherit the PATH of the shell that started the server. Launched from
+# Finder or a bare cron-ish context that PATH is /usr/bin:/bin, and every script
+# dies with "command not found", so top it up with the usual mac dev dirs.
+ANDROID_SDK = "/opt/homebrew/share/android-commandlinetools"
+PATH_EXTRA = [
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+    os.path.expanduser("~/flutter/bin"),
+    os.path.expanduser("~/.pub-cache/bin"),
+    ANDROID_SDK + "/platform-tools",     # adb
+    ANDROID_SDK + "/emulator",           # emulator
+]
+
+
+def corepack_shims():
+    """Where corepack keeps its `pnpm` / `yarn` executables, if anywhere.
+
+    This repo is a pnpm workspace, but pnpm is only installed here as a
+    corepack shim that nothing has linked onto PATH — and `pnpm run` scripts
+    call `pnpm` again from a nested shell. Putting the shim directory on PATH
+    makes those work without a sudo-level `corepack enable`.
+    """
+    corepack = shutil.which("corepack")
+    if not corepack:
+        return None
+    shims = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(corepack))), "shims")
+    return shims if os.path.isdir(shims) else None
+
+# Progress bars and colour codes are fine in a terminal and noise in a log file.
+ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]")
+
+
+def load_scripts():
+    with open(SCRIPTS_FILE, "r", encoding="utf-8") as fh:
+        return json.load(fh)["scripts"]
+
+
+def find_script(script_id):
+    for script in load_scripts():
+        if script["id"] == script_id:
+            return script
+    return None
+
+
+def resolve_options(script, chosen):
+    """Turn the picked choices into env vars for the process.
+
+    A script declares `options`; each choice carries the env that expresses it —
+    which is how "Deploy to iPhone" points at a local or a production backend
+    without needing two near-identical entries.
+    """
+    env, labels = {}, []
+    for opt in script.get("options", []):
+        wanted = (chosen or {}).get(opt["id"], opt.get("default"))
+        choice = next((c for c in opt["choices"] if c["id"] == wanted), None) or opt["choices"][0]
+        env.update(choice.get("env", {}))
+        labels.append({"label": opt.get("label", opt["id"]),
+                       "value": choice.get("label", choice["id"])})
+    return env, labels
+
+
+def port_open(port, timeout=0.25):
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout):
+            return True
+    except OSError:
+        return False
+
+
+class Run:
+    """One execution of one script: a process, its output, and where it landed."""
+
+    _seq = 0
+    _seq_lock = threading.Lock()
+
+    def __init__(self, script, env_extra=None, options=None):
+        self.env_extra = env_extra or {}
+        self.options = options or []
+        with Run._seq_lock:
+            Run._seq += 1
+            seq = Run._seq
+        stamp = time.strftime("%Y-%m-%dT%H-%M-%S")
+        self.id = "%s_%s" % (stamp, script["id"])
+        if os.path.exists(os.path.join(RUNS_DIR, self.id)):
+            self.id = "%s-%d" % (self.id, seq)
+
+        self.script_id = script["id"]
+        self.script_name = script.get("name", script["id"])
+        self.cmd = script["cmd"]
+        self.rel_cwd = script.get("cwd", ".")
+        self.cwd = os.path.abspath(os.path.join(REPO_ROOT, self.rel_cwd))
+        self.service = bool(script.get("service"))
+
+        self.dir = os.path.join(RUNS_DIR, self.id)
+        os.makedirs(self.dir, exist_ok=True)
+        # "read .ops-runs/latest/output.log" beats reading out a timestamp.
+        link = os.path.join(RUNS_DIR, "latest")
+        try:
+            if os.path.islink(link) or os.path.exists(link):
+                os.remove(link)
+            os.symlink(self.id, link)
+        except OSError:
+            pass
+        self.log_path = os.path.join(self.dir, "output.log")
+        self.rel_log_path = os.path.relpath(self.log_path, REPO_ROOT)
+
+        self.started = time.time()
+        self.finished = None
+        self.exit_code = None
+        self.done = False
+        self.stopped_by_user = False
+        self.lines = []
+        self.total_lines = 0
+        # The line being written right now, with no newline yet. Shown live in
+        # the page but never committed to the log file — a build that prints
+        # "Running Xcode build..." and then spins for eight minutes must not
+        # look like a hang.
+        self.partial = ""
+        self.proc = None
+        self._lock = threading.Lock()
+        self._log_fh = open(self.log_path, "w", encoding="utf-8", buffering=1)
+
+    # -- lifecycle ---------------------------------------------------------
+
+    @property
+    def full_cmd(self):
+        """The command as a line you can paste into a terminal and re-run.
+
+        `VAR=x <cmd>` is only valid when <cmd> is a *simple* command; scripts that
+        start with a `for` or an `if` turn that form into a syntax error. Show
+        the `bash -c` the server actually runs instead, so the line in the log
+        header and in the Claude report stays runnable.
+        """
+        if not self.env_extra:
+            return self.cmd
+        prefix = " ".join("%s=%s" % (k, shlex.quote(v))
+                          for k, v in sorted(self.env_extra.items()))
+        return "%s bash -c %s" % (prefix, shlex.quote(self.cmd))
+
+    def start(self):
+        self._append("$ cd %s && %s" % (self.rel_cwd, self.full_cmd))
+        self._append("")
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        master_fd, slave_fd = pty.openpty()
+        # A pty defaults to 80 columns and hard-wraps mid-word, which corrupts
+        # the log Claude has to read. Give it a wide window instead.
+        fcntl.ioctl(master_fd, termios.TIOCSWINSZ, struct.pack("HHHH", 60, 220, 0, 0))
+
+        env = dict(os.environ)
+        env["TERM"] = "xterm-256color"
+        env.setdefault("PYTHONUNBUFFERED", "1")
+        # The pty makes tools think they're interactive, so git and friends
+        # reach for a pager that nobody can page.
+        env["PAGER"] = "cat"
+        env["GIT_PAGER"] = "cat"
+        parts = env.get("PATH", "").split(":")
+        extra = [p for p in PATH_EXTRA if os.path.isdir(p)]
+        shims = corepack_shims()
+        if shims:
+            extra.append(shims)
+        env["PATH"] = ":".join(parts + [p for p in extra if p not in parts])
+        if os.path.isdir(ANDROID_SDK):
+            env.setdefault("ANDROID_HOME", ANDROID_SDK)
+            env.setdefault("ANDROID_SDK_ROOT", ANDROID_SDK)
+        env.update(self.env_extra)
+        try:
+            self.proc = subprocess.Popen(
+                ["/bin/bash", "-c", self.cmd],
+                cwd=self.cwd,
+                env=env,
+                stdin=slave_fd,
+                stdout=slave_fd,
+                stderr=slave_fd,
+                close_fds=True,
+                # Own process group, so Stop can take the whole tree (a dev
+                # server started through pnpm is several processes deep).
+                start_new_session=True,
+            )
+        except Exception as exc:  # bad cwd, missing bash, ...
+            os.close(master_fd)
+            os.close(slave_fd)
+            self._append("console: failed to start — %s" % exc)
+            self._finish(127)
+            return
+
+        os.close(slave_fd)
+        pending = ""
+        try:
+            while True:
+                try:
+                    ready, _, _ = select.select([master_fd], [], [], 0.2)
+                except (OSError, ValueError):
+                    break
+                if ready:
+                    try:
+                        chunk = os.read(master_fd, 65536)
+                    except OSError as exc:
+                        # EIO is how a pty reports "the child closed it".
+                        if exc.errno != errno.EIO:
+                            raise
+                        chunk = b""
+                    if not chunk:
+                        break
+                    pending = self._consume(pending + chunk.decode("utf-8", "replace"))
+                    self.partial = ANSI_RE.sub("", self._backspaces(pending)).rstrip()
+                elif self.proc.poll() is not None:
+                    break
+        finally:
+            try:
+                os.close(master_fd)
+            except OSError:
+                pass
+
+        if pending:
+            self._append(pending)
+        self.partial = ""
+        self._finish(self.proc.wait())
+
+    def _consume(self, text):
+        text = text.replace("\r\n", "\n")
+        parts = text.split("\n")
+        for part in parts[:-1]:
+            # A \r-rewritten line (progress bar) only needs its final state.
+            self._append(part.split("\r")[-1])
+        return parts[-1]
+
+    @staticmethod
+    def _backspaces(text):
+        """Resolve \\b the way a terminal would.
+
+        Flutter animates its spinner by printing a braille frame and backing
+        over it. Nothing here moves a cursor, so without this every frame piles
+        up and one build emits a 300-character braille snake.
+        """
+        out = []
+        for ch in text:
+            if ch == "\b":
+                if out:
+                    out.pop()
+            else:
+                out.append(ch)
+        return "".join(out)
+
+    def _append(self, line):
+        line = ANSI_RE.sub("", line)
+        if "\b" in line:
+            line = self._backspaces(line)
+        line = line.rstrip()
+        with self._lock:
+            self.lines.append(line)
+            self.total_lines += 1
+            if len(self.lines) > MAX_MEM_LINES:
+                del self.lines[: len(self.lines) - MAX_MEM_LINES]
+            try:
+                self._log_fh.write(line + "\n")
+            except ValueError:
+                pass
+
+    def _finish(self, code):
+        self.exit_code = code
+        self.finished = time.time()
+        self.done = True
+        try:
+            self._log_fh.close()
+        except Exception:
+            pass
+        with open(os.path.join(self.dir, "meta.json"), "w", encoding="utf-8") as fh:
+            json.dump(self.meta(), fh, indent=2)
+
+    @staticmethod
+    def _group_alive(pgid):
+        try:
+            os.killpg(pgid, 0)
+            return True
+        except OSError:
+            return False
+
+    def stop(self):
+        if self.done or not self.proc:
+            return False
+        self.stopped_by_user = True
+        try:
+            pgid = os.getpgid(self.proc.pid)
+        except OSError:
+            return False
+        os.killpg(pgid, signal.SIGTERM)
+        # Waiting on the shell alone is not enough: bash dies immediately while
+        # what it launched (a flutter run, a dev server) can ignore SIGTERM and
+        # outlive it, holding its port and looking stopped in the UI. Escalate
+        # on the whole group instead.
+        deadline = time.time() + 5
+        while time.time() < deadline and self._group_alive(pgid):
+            time.sleep(0.1)
+        if self._group_alive(pgid):
+            os.killpg(pgid, signal.SIGKILL)
+        return True
+
+    # -- views -------------------------------------------------------------
+
+    @property
+    def status(self):
+        if not self.done:
+            return "running"
+        if self.stopped_by_user:
+            return "stopped"
+        return "ok" if self.exit_code == 0 else "failed"
+
+    def meta(self):
+        return {
+            "id": self.id,
+            "script_id": self.script_id,
+            "script_name": self.script_name,
+            "cmd": self.cmd,
+            "cwd": self.rel_cwd,
+            "status": self.status,
+            "exit_code": self.exit_code,
+            "started": self.started,
+            "finished": self.finished,
+            "duration": round((self.finished or time.time()) - self.started, 1),
+            "log": self.rel_log_path,
+            "service": self.service,
+            "lines": self.total_lines,
+            "options": self.options,
+            "full_cmd": self.full_cmd,
+        }
+
+    def tail(self, count):
+        with self._lock:
+            return list(self.lines[-count:])
+
+    def claude_report(self):
+        """A self-contained paste for Claude Code."""
+        m = self.meta()
+        verdict = {
+            "failed": "failed with exit code %s" % m["exit_code"],
+            "ok": "succeeded (exit 0)",
+            "stopped": "was stopped by hand",
+            "running": "is still running",
+        }[m["status"]]
+        head = [
+            "The console script **%s** %s." % (m["script_name"], verdict),
+            "",
+            "- Command: `%s`" % m["full_cmd"],
+            "- Working directory: `%s`" % m["cwd"],
+        ]
+        for opt in m["options"]:
+            head.append("- %s: %s" % (opt["label"], opt["value"]))
+        head += [
+            "- Duration: %ss" % m["duration"],
+            "- Full log: `%s`" % m["log"],
+            "",
+        ]
+        lines = self.tail(CLAUDE_TAIL)
+        if self.total_lines > len(lines):
+            head.append(
+                "Last %d of %d output lines (read the log file for the rest):"
+                % (len(lines), self.total_lines)
+            )
+        else:
+            head.append("Output:")
+        head += ["", "```", "\n".join(lines), "```"]
+        if m["status"] == "failed":
+            head += ["", "Please diagnose the failure and fix it."]
+        return "\n".join(head)
+
+
+RUNS = {}            # run_id -> Run, newest last
+RUNS_LOCK = threading.Lock()
+
+
+def live_run_for(script_id):
+    with RUNS_LOCK:
+        for run in reversed(list(RUNS.values())):
+            if run.script_id == script_id and not run.done:
+                return run
+    return None
+
+
+def start_script(script_id, chosen=None):
+    script = find_script(script_id)
+    if not script:
+        return None, "unknown script: %s" % script_id
+    existing = live_run_for(script_id)
+    if existing:
+        return existing, "already running"
+    env_extra, options = resolve_options(script, chosen)
+    run = Run(script, env_extra, options)
+    with RUNS_LOCK:
+        RUNS[run.id] = run
+    run.start()
+    return run, None
+
+
+def state():
+    with RUNS_LOCK:
+        all_runs = list(RUNS.values())
+    latest = {}
+    for run in all_runs:
+        latest[run.script_id] = run
+    out = []
+    for script in load_scripts():
+        run = latest.get(script["id"])
+        entry = {
+            "id": script["id"],
+            "name": script.get("name", script["id"]),
+            "group": script.get("group", "Other"),
+            "cmd": script["cmd"],
+            "cwd": script.get("cwd", "."),
+            "note": script.get("note", ""),
+            "service": bool(script.get("service")),
+            "confirm": bool(script.get("confirm")),
+            "options": script.get("options", []),
+            "run": run.meta() if run else None,
+        }
+        if script.get("port"):
+            entry["port"] = script["port"]
+            entry["port_open"] = port_open(script["port"])
+        out.append(entry)
+    recent = [r.meta() for r in all_runs[-25:]][::-1]
+    return {"scripts": out, "runs": recent, "repo": REPO_ROOT}
+
+
+def usage_summary():
+    """Agent token spend for the landing page. Never fatal — the page degrades to a note."""
+    now = time.time()
+    with _usage_lock:
+        if _usage_cache["data"] and now - _usage_cache["at"] < USAGE_TTL:
+            return _usage_cache["data"]
+    try:
+        sys.path.insert(0, os.path.join(REPO_ROOT, "tools", "agents"))
+        import usage as usage_mod
+        importlib.reload(usage_mod)
+        data = usage_mod.summary(days=7)
+    except Exception as exc:                                  # noqa: BLE001 - reported, not raised
+        data = {"error": "%s: %s" % (type(exc).__name__, exc)}
+    with _usage_lock:
+        _usage_cache.update(at=now, data=data)
+    return data
+
+
+def pages():
+    """Every page in pages/, newest first, with the title it gives itself."""
+    try:
+        names = [n for n in os.listdir(PAGES_DIR) if n.endswith(".html")]
+    except OSError:
+        return []
+    out = []
+    for name in names:
+        path = os.path.join(PAGES_DIR, name)
+        title = name[:-5]
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                match = re.search(r"<title>(.*?)</title>", fh.read(8192), re.S | re.I)
+            if match:
+                title = match.group(1).strip()
+        except OSError:
+            pass
+        out.append({
+            "file": name,
+            "title": title,
+            "url": "/pages/" + name,
+            "modified": os.path.getmtime(path),
+        })
+    out.sort(key=lambda page: page["modified"], reverse=True)
+    return out
