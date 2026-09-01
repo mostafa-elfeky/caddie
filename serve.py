@@ -327,9 +327,6 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/scripts/state":
                 return self._json(runner.state())
 
-            if path == "/api/scripts/usage":
-                return self._json(runner.usage_summary())
-
             if path == "/api/scripts/pages":
                 return self._json({"pages": runner.pages()})
 

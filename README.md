@@ -29,7 +29,7 @@ transient and gitignored. `.ops-runs/latest/output.log` is always the newest.
 
 | Address | What it answers |
 |---|---|
-| `/` | Home — the dashboard: local services, production, and this working copy across the top, then recent runs, what QA and the board say, how many tokens the agent team has spent, and the rules that cost the most time when forgotten |
+| `/` | Home — the dashboard: local services, production, and this working copy across the top, then recent runs and what QA and the board say. The repo's traps and the agent roster fold out underneath |
 | `/scripts/local` | The script runner in the local environment: services, Docker, the database, the phones, the checks |
 | `/scripts/production` | The same runner pointed at askrafeeky.com: deploys, the smoke test, prod logs, store builds |
 | `/qa` | The 168 QA cases, what each has ever been judged, and what this run says |
@@ -302,7 +302,6 @@ curl -s localhost:7777/api/scripts/state               # scripts and live port c
 curl -s localhost:7777/api/health/prod                 # is askrafeeky.com up (cached 120s)
 curl -s "localhost:7777/api/health/prod?force=1"       # ... check it now
 curl -s localhost:7777/api/health/repo                 # branch, uncommitted count, last commit
-curl -s localhost:7777/api/scripts/usage               # agent tokens, 7d (cached 90s)
 curl -s "localhost:7777/api/scripts/report?run=<id>"   # the paste-ready report
 curl -s -X POST localhost:7777/api/scripts/run  -H 'Content-Type: application/json' \
      -d '{"script":"lint-apps"}'                       # add "options" for one that has them

@@ -15,7 +15,6 @@ Stdlib only. Works on the system python3 (3.9+), no venv, no dependencies.
 
 import errno
 import fcntl
-import importlib
 import json
 import os
 import pty
@@ -44,9 +43,6 @@ PAGES_DIR = os.path.join(HERE, "pages")
 # The landing page's usage panel scans every Claude and Codex transcript — about a second
 # on a fortnight of logs, which is too slow to redo on every poll of a page that refreshes
 # itself. One shared answer, rebuilt at most this often.
-USAGE_TTL = 90.0
-_usage_cache = {"at": 0.0, "data": None}
-_usage_lock = threading.Lock()
 
 MAX_MEM_LINES = 4000     # kept in memory for the page; the log file keeps everything
 CLAUDE_TAIL = 200        # lines included in the "Copy for Claude" report
@@ -479,24 +475,6 @@ def state():
         out.append(entry)
     recent = [r.meta() for r in all_runs[-25:]][::-1]
     return {"scripts": out, "runs": recent, "repo": REPO_ROOT}
-
-
-def usage_summary():
-    """Agent token spend for the landing page. Never fatal — the page degrades to a note."""
-    now = time.time()
-    with _usage_lock:
-        if _usage_cache["data"] and now - _usage_cache["at"] < USAGE_TTL:
-            return _usage_cache["data"]
-    try:
-        sys.path.insert(0, os.path.join(REPO_ROOT, "tools", "agents"))
-        import usage as usage_mod
-        importlib.reload(usage_mod)
-        data = usage_mod.summary(days=7)
-    except Exception as exc:                                  # noqa: BLE001 - reported, not raised
-        data = {"error": "%s: %s" % (type(exc).__name__, exc)}
-    with _usage_lock:
-        _usage_cache.update(at=now, data=data)
-    return data
 
 
 def pages():
