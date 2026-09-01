@@ -1050,7 +1050,7 @@
       "id": "T-0036",
       "kind": "task",
       "title": "Re-run the six round-2 cases whose fixes already landed",
-      "status": "doing",
+      "status": "done",
       "notes": "T-0001..T-0028 fixed these; the round-2 verdicts predate the fixes.",
       "owner": "",
       "priority": "P1",
@@ -1063,7 +1063,7 @@
         "QA-WEB-016"
       ],
       "created": "2026-09-01T14:37:28Z",
-      "updated": "2026-09-01T14:53:02Z",
+      "updated": "2026-09-01T23:35:11Z",
       "moves": [
         {
           "to": "todo",
@@ -1073,6 +1073,11 @@
         {
           "to": "doing",
           "at": "2026-09-01T14:53:02Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T23:35:11Z",
           "by": "cli"
         }
       ]
@@ -1272,7 +1277,7 @@
       "id": "T-0043",
       "kind": "bug",
       "title": "A second user's feedback overwrites the first on a shared candidate",
-      "status": "testing",
+      "status": "done",
       "notes": "PUT .../candidates/327306/feedback as user 35 (EXACT) then user 36 (UNRELATED) both return 200 and the one app.scraped_candidates row ends UNRELATED. Feedback is not user-scoped. Clicks collapse the same way: app.score_corrections has no user_id.",
       "owner": "",
       "priority": "P0",
@@ -1280,7 +1285,7 @@
         "QA-SEARCH-006"
       ],
       "created": "2026-09-01T14:39:21Z",
-      "updated": "2026-09-01T15:01:42Z",
+      "updated": "2026-09-01T18:26:45Z",
       "moves": [
         {
           "to": "todo",
@@ -1296,6 +1301,16 @@
           "to": "testing",
           "at": "2026-09-01T15:01:42Z",
           "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T18:23:44Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T18:26:45Z",
+          "by": "cli"
         }
       ]
     },
@@ -1303,7 +1318,7 @@
       "id": "T-0044",
       "kind": "bug",
       "title": "A user can read and rate another user's search request",
-      "status": "testing",
+      "status": "done",
       "notes": "User B GET of user A's request returned 200 with 5 candidates, click 204, feedback 200 and persisted EXACT. Ownership is not checked on the request or its children.",
       "owner": "",
       "priority": "P0",
@@ -1311,7 +1326,7 @@
         "QA-SEARCH-009"
       ],
       "created": "2026-09-01T14:39:21Z",
-      "updated": "2026-09-01T15:01:20Z",
+      "updated": "2026-09-01T18:23:38Z",
       "moves": [
         {
           "to": "todo",
@@ -1327,6 +1342,16 @@
           "to": "testing",
           "at": "2026-09-01T15:01:20Z",
           "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T18:20:38Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T18:23:38Z",
+          "by": "cli"
         }
       ]
     },
@@ -1334,15 +1359,15 @@
       "id": "T-0045",
       "kind": "bug",
       "title": "A paused merchant still gets a provider run planned",
-      "status": "testing",
-      "notes": "With RAFEEQY_FIXTURE enabled and category-eligible but merchant_paused=true, POST search still created one PLANNED provider run for it. A missing-category request also planned all 23 enabled stores.",
+      "status": "done",
+      "notes": "FIXED and proved. ProviderPlanningService now filters merchant_paused out of findByEnabledTrue. Measured: RAFEEQY_FIXTURE paused via SQL (the store PUT clobbers logos, so never that), a fresh internal search request ac3a3841 planned AMAZON_EG, CARREFOUR_EG, KENZZ_EG and NOON_EG and zero runs for the fixture. The card's second claim also no longer holds: a category-less query planned 4 stores, not all 23 enabled ones, each marked selected_as_fallback rather than selected_by_category. merchant_paused restored to false. Committed with the fix. QA-SEARCH-003 not re-run in full.",
       "owner": "",
       "priority": "P0",
       "cases": [
         "QA-SEARCH-003"
       ],
       "created": "2026-09-01T14:39:21Z",
-      "updated": "2026-09-01T15:08:48Z",
+      "updated": "2026-09-01T18:17:39Z",
       "moves": [
         {
           "to": "todo",
@@ -1358,6 +1383,11 @@
           "to": "testing",
           "at": "2026-09-01T15:08:48Z",
           "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T18:17:39Z",
+          "by": "qaid"
         }
       ]
     },
@@ -1365,7 +1395,7 @@
       "id": "T-0046",
       "kind": "bug",
       "title": "Arabic backfill inserts new rows instead of filling the ones it has",
-      "status": "todo",
+      "status": "done",
       "notes": "Request 81f4af9e began with 52 candidates, 0 title_ar. After the nine supports_arabic providers were scraped, 31 rows held both titles but the total went 52 to 59: seven new rows (327115-327121) were inserted for refs the Arabic pass returned. The merge must fill the same row, never open a new one.",
       "owner": "",
       "priority": "P0",
@@ -1373,11 +1403,21 @@
         "QA-SEARCH-004"
       ],
       "created": "2026-09-01T14:39:21Z",
-      "updated": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T18:43:40Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T18:29:15Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T18:43:40Z",
           "by": "cli"
         }
       ]
@@ -1417,7 +1457,7 @@
       "id": "T-0048",
       "kind": "bug",
       "title": "Relevance calls Renewed and Open Box exact matches",
-      "status": "todo",
+      "status": "done",
       "notes": "23/28 on the strict set. Three P0 false positives: Renewed Apple iPhone 15 = MATCHING 0.8932, Open Box Apple iPhone 15 = MATCHING 0.9786, Logitech MX Keys Mini for Logitech MX Keys = MATCHING 0.9952. Two Arabic false negatives: Arabic iPhone 15 and diacritized Samsung A55 came back ALTERNATIVE.",
       "owner": "",
       "priority": "P0",
@@ -1425,11 +1465,21 @@
         "QA-SEARCH-005"
       ],
       "created": "2026-09-01T14:39:21Z",
-      "updated": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T18:51:07Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T18:45:39Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T18:51:07Z",
           "by": "cli"
         }
       ]
@@ -1438,20 +1488,30 @@
       "id": "T-0049",
       "kind": "bug",
       "title": "Three Java search tests fail: best deal crowns the wrong candidate",
-      "status": "todo",
+      "status": "done",
       "notes": "SearchFlowIntegrationTest.aiCannotCrownExplicitlyNonNewCandidate returns bestDealCandidateId null instead of the brand-new candidate; a second SearchFlowIntegrationTest assertion returns null instead of 6; BestDealRankingTest chooses candidate 1 instead of 2. The Python golden corpus passes 35/35.",
-      "owner": "",
+      "owner": "sanad",
       "priority": "P0",
       "cases": [
         "QA-SEARCH-010",
         "QA-SEARCH-001"
       ],
       "created": "2026-09-01T14:39:21Z",
-      "updated": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T18:45:24Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:39:21Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T18:27:36Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T18:45:24Z",
           "by": "cli"
         }
       ]
@@ -1460,20 +1520,30 @@
       "id": "T-0050",
       "kind": "bug",
       "title": "Publishing a store document skips the merchant sign-off gate",
-      "status": "todo",
+      "status": "done",
       "notes": "StoreHubService.publish (line 945) has no approval check: it looks the hash up and sets publishedDocHash. The four guards, including publishedDocHash.equals(approvedDocHash), live only in setStatus (line 1086), which an already-LIVE store never calls again. Repro on a LIVE store approved at hash A: save any edit as draft B, then POST /api/stores/{id}/document/B/publish as admin. Observed 200, store stays LIVE, shoppers served B, approvedDocHash still A.",
-      "owner": "",
+      "owner": "sanad",
       "priority": "P0",
       "cases": [
         "QA-STOREHUB-006",
         "QA-STOREHUB-014"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T19:13:54Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T18:52:00Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T19:13:54Z",
           "by": "cli"
         }
       ]
@@ -1482,19 +1552,29 @@
       "id": "T-0051",
       "kind": "bug",
       "title": "A LIVE store can be pushed back to PREVIEW and go off the air",
-      "status": "todo",
+      "status": "done",
       "notes": "POST /api/stores/82/theme/status {\"status\":\"PREVIEW\"} on the LIVE fixture returned 200 and the shop stopped being visible to shoppers until it was set back. setStatus's PREVIEW branch is only requireDocument + mintPreviewToken, with no guard on the current status, while the LIVE branch has four.",
-      "owner": "",
+      "owner": "sanad",
       "priority": "P0",
       "cases": [
         "QA-STOREHUB-005"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T19:13:55Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T18:52:00Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T19:13:55Z",
           "by": "cli"
         }
       ]
@@ -1546,7 +1626,7 @@
       "id": "T-0054",
       "kind": "bug",
       "title": "The store product screen prints EGP 0",
-      "status": "todo",
+      "status": "done",
       "notes": "ennap-samsung-galaxy-z-fold-8-silicone-magnet-case (catalog price 0.0, available false) renders 'EGP 0' twice — the price block and the pinned bar — beside the غير متوفر badge. StoreProductCard already suppresses it correctly: the same product in the grid draws no price line at all. The no-EGP-0 rule reached the card and not the screen.",
       "owner": "",
       "priority": "P0",
@@ -1554,11 +1634,21 @@
         "QA-STOREHUB-023"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T19:02:12Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T18:52:08Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T19:02:12Z",
           "by": "cli"
         }
       ]
@@ -1567,7 +1657,7 @@
       "id": "T-0055",
       "kind": "bug",
       "title": "A shop with the cart off offers no way to buy",
-      "status": "todo",
+      "status": "done",
       "notes": "store_product_screen.dart:159 reads bottomBar: envelope.cartEnabled && product != null ? StoreAddToCartBar(...) : null, and _SellAction inside that bar is the add-to-cart button — there is no second branch. ARIIKA_EG (LIVE, cartEnabled=false) renders a full product page that simply ends. Blocked on data as well: productUrlTemplate is empty for both stores tried and webFallbackUrl is only the homepage, so the per-product merchant URL is not in the envelope yet.",
       "owner": "",
       "priority": "P0",
@@ -1575,11 +1665,21 @@
         "QA-STOREHUB-024"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T19:09:25Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T19:02:35Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T19:09:25Z",
           "by": "cli"
         }
       ]
@@ -1588,7 +1688,7 @@
       "id": "T-0056",
       "kind": "bug",
       "title": "A preview cart is memory-only and the bag opens an empty one",
-      "status": "todo",
+      "status": "done",
       "notes": "Deep-linked into a PREVIEW store with its token, add-to-cart reports success but no flutter.store_hub_cart_id_<code> key is ever written (absent after 7s, after backgrounding, after terminate); the same add with the store LIVE writes it within 6s. Separately the bag icon leads to the ROOT /cart route (store_routes.dart:175), outside the store ProviderScope: allStoreCartsProvider builds StoreCartKey(code) with NO previewToken while the product controller is keyed StoreCartKey(code, previewToken: t), so it reads a different family member and shows 'سلتك فاضية' with the bag beside it showing 4.",
       "owner": "",
       "priority": "P0",
@@ -1596,11 +1696,16 @@
         "QA-STOREHUB-028"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T19:38:32Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T19:38:32Z",
           "by": "cli"
         }
       ]
@@ -1651,7 +1756,7 @@
       "id": "T-0059",
       "kind": "bug",
       "title": "Plan status shows a Special account the Free card",
-      "status": "todo",
+      "status": "done",
       "notes": "UsageTierService.resolveForUser (UsageTierService.java:44-56) resolves pro_units>=2 to tierName SPECIAL with every limit scaled by the unit count. The screen asks usageInfoProvider for the tier name, gets SPECIAL, and looks it up with _Plan.matching (plan_status_screen.dart:268-275) in GET /api/usage/tier-plans, which lists only FREE and PRO. No match falls through to defaultAmong() and the default is FREE. A 100-unit account is told it may send 45 messages a day when the server allows 7500. The profile screen disagrees on the same launch: it reads pro_units directly and shows 'Pro +'.",
       "owner": "",
       "priority": "P0",
@@ -1659,11 +1764,21 @@
         "QA-MOBILE-026"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T19:31:48Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T19:21:46Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T19:31:48Z",
           "by": "cli"
         }
       ]
@@ -1693,7 +1808,7 @@
       "id": "T-0061",
       "kind": "bug",
       "title": "Two identical chat posts create two turns",
-      "status": "todo",
+      "status": "done",
       "notes": "Two identical authenticated POST /api/internal/chat with sessionId qa-round-g-dup, userMessage hello and empty history each returned done: first turnIndex 0, duplicate turnIndex 1. app.audit_chat_log went 0 to 2 rows and chat usage became 2. sessionId is audit-only and the request DTO exposes no idempotency key.",
       "owner": "",
       "priority": "P0",
@@ -1701,11 +1816,21 @@
         "QA-CHAT-012"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-01T23:06:34Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T22:26:55Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T23:06:34Z",
           "by": "cli"
         }
       ]
@@ -2200,7 +2325,206 @@
           "by": "qaid"
         }
       ]
+    },
+    {
+      "id": "T-0081",
+      "kind": "task",
+      "title": "Prove a MATCHING listing lands in the dupe list",
+      "status": "todo",
+      "notes": "DupeFinderService now tiers MATCHING alongside LIKELY (commit 1e95db1f) because MATCHING became a first-class match type; without that line a MATCHING listing drops out of the dupe list entirely. The line went in unproven: a fresh scan is quota-gated on DUPE_SCAN and Free's daily allowance is 0, so proving it needs a Pro or Max session, or a cached app.product_dupes row rebuilt for a product whose pool candidates come back MATCHING. Endpoints: GET /api/products/{id}/dupes and POST /api/products/{id}/dupes/refresh. Candidate products with ACTIVE status locally: 123, 122, 112, 100, 99.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-API-015"
+      ],
+      "created": "2026-09-01T18:27:05Z",
+      "updated": "2026-09-01T18:27:05Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T18:27:05Z",
+          "by": "qaid"
+        }
+      ]
+    },
+    {
+      "id": "T-0082",
+      "kind": "bug",
+      "title": "A search dies when its signed-in user has no row",
+      "status": "todo",
+      "notes": "SearchRequestAccessService.grant inserts into app.search_request_access, whose user_id carries a foreign key to app.users. When the JWT names a user id with no row, the insert throws DataIntegrityViolationException and the whole search fails - the grant is inside the search path, not beside it. Seen locally in SearchOrchestrationIntegrationTest: deniedGuestQuotaReturnsCanonicalSseErrorAndStartsNoScrape and cacheIdentityIncludesMaxPriceAndForceRefreshReusesCanonicalSlot both fail with 'Key (user_id)=(1) is not present in table users', thrown from SearchRequestAccessService.grant line 21 via grantIfAbsent. Introduced with the ownership gate in f1ead4c1. In production every live JWT normally has a row, so the exposure is a token that outlives its account - a deleted account still holding a token would 500 every search instead of simply owning nothing. Recording ownership must never be able to fail the search that earned it.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-SEARCH-009"
+      ],
+      "created": "2026-09-01T18:41:49Z",
+      "updated": "2026-09-01T18:41:49Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T18:41:49Z",
+          "by": "qaid"
+        }
+      ]
+    },
+    {
+      "id": "T-0083",
+      "kind": "bug",
+      "title": "Relevance calls a different model a match when the title says it fits the searched one",
+      "status": "todo",
+      "notes": "Logitech MX Keys Mini for Logitech MX Keys scores MATCHING 0.966 against the query Logitech MX Keys, on the running 8010 after 87d75b5d. It is neither an accessory nor the product: it is a different keyboard whose title names the searched one as compatibility. The cross-encoder reads that as near-identical text. rule_scorer already carries _ACCESSORY_COMPAT_PHRASES (compatible with, designed for, for iphone, متوافق مع) for the accessory case, but nothing catches a sibling model hiding behind for. Any rule here has to leave the honest controls alone: Logitech MX Keys Advanced Wireless Illuminated Keyboard must stay MATCHING at 0.995, and Silicone Case for Apple iPhone 15 must stay ACCESSORY. Probe script pattern is in the QA-SEARCH-005 verdict.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-SEARCH-005"
+      ],
+      "created": "2026-09-01T18:50:49Z",
+      "updated": "2026-09-01T18:50:49Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T18:50:49Z",
+          "by": "qaid"
+        }
+      ]
+    },
+    {
+      "id": "T-0084",
+      "kind": "bug",
+      "title": "Relevance calls an open-box phone an accessory",
+      "status": "todo",
+      "notes": "Open Box Apple iPhone 15 128GB Blue comes back ACCESSORY 0.29 from the cross-encoder on 8010. The exclusion is safe - it is not offered as the product - but the reason code is wrong, and QA-SEARCH-005 step 3 asks the reason code to identify the exclusion. Since 87d75b5d the condition guard demotes not-new listings only out of EXACT/MATCHING/LIKELY, and deliberately does not touch ACCESSORY, because a used accessory really is an accessory. Fixing this means letting the condition guard also correct a not-new listing the model called ACCESSORY when the title is the product itself, which needs the product/accessory distinction the guard does not currently have.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-SEARCH-005"
+      ],
+      "created": "2026-09-01T18:50:49Z",
+      "updated": "2026-09-01T18:50:49Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T18:50:49Z",
+          "by": "qaid"
+        }
+      ]
+    },
+    {
+      "id": "T-0085",
+      "kind": "bug",
+      "title": "Six LIVE shops serve a document their merchant never approved",
+      "status": "todo",
+      "notes": "AHW_EG, ARIIKA_EG, COTONIL_EG, EMBRATOR_EG, ENNAP_EG and RAHALA_EG are all store_status LIVE with published_doc_hash different from approved_doc_hash — the residue of the publish bypass closed by 971d6bc5. Shoppers are being served a version the merchant did not sign off on, and with the gate in place those six stores now refuse every further publish until the two hashes agree. Each one needs either a republish of its approved document (which the gate allows, and which changes what shoppers see) or a fresh merchant approval of what is already published. Decide per store; do not blanket-set approved_doc_hash to the published one, which would forge the sign-off this gate exists to enforce. MORESHOPPING_EG and RAFEEQY_FIXTURE are already in sync. Query: select provider_code, store_status, published_doc_hash = approved_doc_hash from app.config_store where store_hub = true.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-STOREHUB-006"
+      ],
+      "created": "2026-09-01T19:14:05Z",
+      "updated": "2026-09-01T19:14:05Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T19:14:05Z",
+          "by": "qaid"
+        }
+      ]
+    },
+    {
+      "id": "T-0086",
+      "kind": "bug",
+      "title": "A granted plan is named in English on an Arabic screen",
+      "status": "todo",
+      "notes": "plan_status_screen.dart localizedDisplayName maps FREE and PRO to l10n names and falls through to the server's displayName for anything else, so a SPECIAL account sees 'باقة Special'. Needs an Arabic name for the granted tier — either an l10n key beside pricingPlanFreeName and pricingPlanProName, or an Arabic display name on the tier row the server sends. The profile screen has the same gap: it draws 'Pro +' in Latin on the Arabic profile.",
+      "owner": "",
+      "priority": "P3",
+      "cases": [
+        "QA-MOBILE-026"
+      ],
+      "created": "2026-09-01T19:31:48Z",
+      "updated": "2026-09-01T19:31:48Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T19:31:48Z",
+          "by": "qaid"
+        }
+      ]
+    },
+    {
+      "id": "T-0087",
+      "kind": "bug",
+      "title": "Eleven storefront animations ignore prefers-reduced-motion",
+      "status": "doing",
+      "notes": "Measured on the storefront production bundle (vite preview 4173), home page, by\nwalking document.styleSheets at runtime: 8 media blocks match\nprefers-reduced-motion and carry 10 selector groups between them, but 11 of the\nelement-animations running on the home page match none of those selectors and so\nkeep playing for a shopper who asked their OS to reduce motion.\n\nEscaping: rfq-logo-entrance (2 elements), rfq-ant-bob (2), rfq-blink (2),\nstorefront-page-soft-enter (1), carousel-progress (1) and bounce (3). The three\nbounce dots are the worst of them - animation-iteration-count is infinite, so\nthey never stop.\n\nTwo are near-misses worth checking first: the reduce block lists\n.animate-content-reveal and .animate-fade-up but not .animate-page-soft-enter,\nand the logo/ant/blink keyframes are emitted per-instance with a React id suffix\n(rfq-ant-bob-_r_0_), which suggests they are inline styles no CSS selector in the\nreduce block can reach.\n\nRound-2 recorded this same list under QA-WEB-016 and it is the only part of that\nFAIL still standing; everything else in it is fixed and re-measured.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-WEB-016"
+      ],
+      "created": "2026-09-01T22:36:15Z",
+      "updated": "2026-09-01T23:28:12Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T22:36:15Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T23:28:12Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0088",
+      "kind": "bug",
+      "title": "The my-rentals tab title says Orders, the page says Bookings",
+      "status": "doing",
+      "notes": "On /my-rentals the browser tab reads \"My Orders - Rafeeky\" while the page\nheading reads \"My Bookings\" (Arabic: hujuzati). Measured on the storefront\nproduction bundle at 4173: location /my-rentals, document.title \"My Orders -\nRafeeky\", h1 \"My Bookings\".\n\nThe title comes from App.tsx:1099, case \"my-rentals\", which uses the t(\"myOrders\")\nkey - \"My Orders\" in en.ts:76, tlbaty in ar.ts:76 - while the surface itself is\nnamed Bookings. One of the two words is wrong; the page is about rentals and\nbookings, so the title key is the one to change, in both locales.\n\nRound-2 recorded this under QA-WEB-015 as F8 and it is the only item of that\nFAIL still standing; every other one is fixed and re-measured.",
+      "owner": "",
+      "priority": "P3",
+      "cases": [
+        "QA-WEB-015"
+      ],
+      "created": "2026-09-01T22:38:15Z",
+      "updated": "2026-09-01T23:28:12Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T22:38:15Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T23:28:12Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0089",
+      "kind": "bug",
+      "title": "Home loses its scroll position when you leave the tab and come back",
+      "status": "todo",
+      "notes": "Reproduced on iPhone 13 QA (iOS 26.5) against the current build, in AR and again\nin EN. Scroll Home down to the Top searches section, tap Deals, tap Home: Home\nis back at the top on Watchlist, with the scroll offset thrown away. Screenshots\nbefore and after the tab switch show the same first section.\n\nRound 2 recorded this as step-3 finding (b) of QA-MOBILE-009 and it is now the\nonly finding of that case still standing - the white launch frame, the duplicate\nstore-hub request, the Plans summary-strip truncation and the primary-feed\nfailure taking down healthy sections are all fixed and re-measured.\n\nThe case's own step 3 expects \"Route, selected tab, title, and retained state\nagree after each transition\", so QA-MOBILE-009 cannot pass until a Home\nrevisited from another tab keeps where the shopper was.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-MOBILE-009"
+      ],
+      "created": "2026-09-01T23:32:44Z",
+      "updated": "2026-09-01T23:34:23Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T23:32:44Z",
+          "by": "qaid"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-01T18:14:19Z"
+  "updated": "2026-09-01T23:35:11Z"
 }
