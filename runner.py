@@ -113,11 +113,15 @@ def resolve_options(script, chosen):
 
 
 def port_open(port, timeout=0.25):
-    try:
-        with socket.create_connection(("127.0.0.1", port), timeout):
-            return True
-    except OSError:
-        return False
+    # Both loopbacks: vite binds ::1 only, so a v4-only check called the
+    # backoffice down while it was serving pages perfectly well.
+    for host in ("127.0.0.1", "::1"):
+        try:
+            with socket.create_connection((host, port), timeout):
+                return True
+        except OSError:
+            continue
+    return False
 
 
 class Run:

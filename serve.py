@@ -43,6 +43,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import board  # noqa: E402
 import build  # noqa: E402
+import health  # noqa: E402
 import nav  # noqa: E402
 import runner  # noqa: E402
 import store  # noqa: E402
@@ -307,7 +308,20 @@ class Handler(BaseHTTPRequestHandler):
                     "runs": scripts["runs"],
                     "qa": qa_state((query.get("run") or [None])[0]),
                     "tasks": tasks.state(),
+                    # Whatever the last prod reading said. Never fetched from
+                    # here: one call for local state must not wait on a
+                    # round trip to somebody else's server.
+                    "prod": health.prod_cached(),
+                    "git": health.repo(),
                 })
+
+            # -- health ------------------------------------------------------
+            if path == "/api/health/prod":
+                forced = (query.get("force") or ["0"])[0] not in ("0", "", "false")
+                return self._json(health.prod(force=forced))
+
+            if path == "/api/health/repo":
+                return self._json(health.repo())
 
             # -- scripts ----------------------------------------------------
             if path == "/api/scripts/state":

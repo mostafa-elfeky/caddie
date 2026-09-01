@@ -29,7 +29,7 @@ transient and gitignored. `.ops-runs/latest/output.log` is always the newest.
 
 | Address | What it answers |
 |---|---|
-| `/` | Home — which services answer their port, what ran recently, what QA and the board say, how many tokens the agent team has spent, and the rules that cost the most time when forgotten |
+| `/` | Home — the dashboard: local services, production, and this working copy across the top, then recent runs, what QA and the board say, how many tokens the agent team has spent, and the rules that cost the most time when forgotten |
 | `/scripts/local` | The script runner in the local environment: services, Docker, the database, the phones, the checks |
 | `/scripts/production` | The same runner pointed at askrafeeky.com: deploys, the smoke test, prod logs, store builds |
 | `/qa` | The 168 QA cases, what each has ever been judged, and what this run says |
@@ -49,6 +49,26 @@ one thing that must not drift between them. The pages themselves are one dark
 palette now: the board used to be light-or-dark green while home and scripts
 were dark violet, which made two tabs of one tool look like two products. Lane
 and verdict colours stayed distinct — those carry meaning.
+
+### What home reads
+
+Three answers sit across the top, because the question is usually "which side is
+broken":
+
+- **Local** — the TCP check per declared port, the same one the sidebar dots use.
+  It tries both loopbacks: vite binds `::1` only, and a v4-only check called the
+  backoffice down while it was serving pages.
+- **Production** — the four read-only GETs `deploy/smoke.sh` makes against
+  askrafeeky.com (the app shell, config settings, typeahead through to postgres,
+  the price-drops feed), minus its ssh container check. No scrape, no AI call, so
+  they are safe to repeat; the answer is cached for two minutes and **re-check**
+  forces one. JSON rows are gated on the content type, because Caddy serves
+  index.html for anything it does not route — a broken API answers 200 text/html
+  and passes a status-code check.
+- **This working copy** — branch, how much is uncommitted, last commit. What is
+  checked out here, which is not what production is running.
+
+`PROD_BASE_URL` points the production column somewhere else (staging, say).
 
 ## Scripts
 
@@ -276,8 +296,12 @@ The QA and task halves need no wrapper — they are small JSON on the same port.
 **As curl:**
 
 ```bash
-curl -s localhost:7777/api/state                       # everything: scripts, ports, QA, cards
+curl -s localhost:7777/api/state                       # everything: scripts, ports, QA, cards,
+                                                       #   the last prod reading, git
 curl -s localhost:7777/api/scripts/state               # scripts and live port checks only
+curl -s localhost:7777/api/health/prod                 # is askrafeeky.com up (cached 120s)
+curl -s "localhost:7777/api/health/prod?force=1"       # ... check it now
+curl -s localhost:7777/api/health/repo                 # branch, uncommitted count, last commit
 curl -s localhost:7777/api/scripts/usage               # agent tokens, 7d (cached 90s)
 curl -s "localhost:7777/api/scripts/report?run=<id>"   # the paste-ready report
 curl -s -X POST localhost:7777/api/scripts/run  -H 'Content-Type: application/json' \

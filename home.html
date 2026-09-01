@@ -49,6 +49,35 @@
   }
   .hint { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
 
+  /* ---------- the status band ---------- */
+  /* Local and production answer the same question in the same shape, side by
+     side, because the question is usually "which of the two is broken". */
+  .status { display: grid; gap: 0 26px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .status .env { min-width: 0; }
+  .ehead { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+  .ehead h2 { margin: 0; }
+  .verdict {
+    font-size: 10px; text-transform: uppercase; letter-spacing: .08em; font-weight: 600;
+    padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--faint);
+  }
+  .verdict.up { color: var(--ok); border-color: rgba(52,211,153,.35); background: rgba(52,211,153,.08); }
+  .verdict.down { color: var(--fail); border-color: rgba(248,113,113,.35); background: rgba(248,113,113,.08); }
+  .verdict.part { color: var(--warn); border-color: rgba(251,191,36,.35); background: rgba(251,191,36,.08); }
+  .recheck {
+    margin-left: auto; border: 1px solid var(--line); background: var(--panel-2);
+    color: var(--muted); border-radius: 6px; font: 10.5px/1 inherit; padding: 5px 9px;
+    cursor: pointer;
+  }
+  .recheck:hover { color: var(--text); border-color: #3a4152; }
+  .recheck[disabled] { opacity: .5; cursor: default; }
+  .gitline { display: flex; align-items: center; gap: 10px; padding: 6px 0;
+             border-top: 1px solid var(--line); }
+  .gitline:first-of-type { border-top: 0; }
+  .gitline .k { color: var(--faint); font-size: 11px; text-transform: uppercase;
+                letter-spacing: .08em; width: 78px; flex: none; }
+  .gitline .v { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+                white-space: nowrap; }
+
   /* ---------- services ---------- */
   .svc { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
   .svc:first-of-type { border-top: 0; }
@@ -57,7 +86,9 @@
   .dot.down { background: var(--fail); }
   .svc .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .svc .port { font: 11.5px/1 var(--mono); color: var(--muted); }
-  .svc .state { font-size: 11px; color: var(--faint); width: 52px; text-align: right; }
+  .svc .state { font-size: 11px; color: var(--faint); text-align: right; white-space: nowrap; }
+  .svc .state.bad { color: var(--fail); }
+  .svc .why { display: block; font-size: 11px; color: var(--faint); margin-top: 1px; }
 
   /* ---------- tables ---------- */
   table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
@@ -109,11 +140,33 @@
 
 <main class="panels">
 
-  <section>
-    <h2>Services</h2>
-    <div id="services"><p class="hint">checking ports…</p></div>
-    <p class="hint">Live TCP checks, refreshed every 5s. Start and stop them on the
-      <a href="/scripts/local">Local</a> tab.</p>
+  <section class="wide status">
+    <div class="env">
+      <div class="ehead">
+        <h2>Local</h2>
+        <span class="verdict" id="local-verdict"></span>
+      </div>
+      <div id="services"><p class="hint">checking ports…</p></div>
+      <p class="hint">TCP checks against this machine, every 5s. Start and stop them on the
+        <a href="/scripts/local">Local</a> tab.</p>
+    </div>
+
+    <div class="env">
+      <div class="ehead">
+        <h2>Production</h2>
+        <span class="verdict" id="prod-verdict"></span>
+        <button class="recheck" id="recheck">re-check</button>
+      </div>
+      <div id="prod"><p class="hint">reading the last check…</p></div>
+      <p class="hint" id="prod-when">The four read-only checks <code>deploy/smoke.sh</code> makes —
+        no scrape, no AI call. Cached for two minutes.</p>
+    </div>
+
+    <div class="env">
+      <div class="ehead"><h2>This working copy</h2></div>
+      <div id="git"><p class="hint">reading git…</p></div>
+      <p class="hint">The branch these pages are served from — not what production is running.</p>
+    </div>
   </section>
 
   <section>
@@ -214,6 +267,44 @@ function renderServices(scripts) {
       <span class="port">:${t.port}</span>
       <span class="state">${t.port_open ? 'up' : 'down'}</span>
     </div>`).join('');
+}
+
+// Production, in the same row shape as a local service: what it is, what it
+// answered, how long it took. A failure says what it was instead of just "down"
+// — "fell through to the SPA" and "connection timed out" are different repairs.
+function renderProd(p) {
+  if (!p || !p.checked) {
+    return '<p class="hint">not checked yet this session — hit re-check.</p>';
+  }
+  return (p.checks || []).map(c => `
+    <div class="svc">
+      <span class="dot ${c.ok ? 'up' : 'down'}"></span>
+      <span class="nm">${esc(c.label)}<span class="why">${esc(c.why)}</span></span>
+      <span class="state ${c.ok ? '' : 'bad'}">${c.ok
+        ? (c.ms + ' ms')
+        : esc(c.detail || ('HTTP ' + (c.code ?? '—')))}</span>
+    </div>`).join('');
+}
+
+function renderVerdict(el, ok, labels) {
+  el.className = 'verdict ' + (ok === null ? '' : ok ? 'up' : 'down');
+  el.textContent = ok === null ? '' : ok ? labels[0] : labels[1];
+}
+
+function renderGit(g) {
+  if (!g || g.error) return '<p class="err">git unavailable</p>';
+  const clean = !g.dirty && !g.untracked;
+  const changes = clean ? 'clean'
+    : `${g.dirty} changed${g.untracked ? ` · ${g.untracked} untracked` : ''}`;
+  return `
+    <div class="gitline"><span class="k">Branch</span>
+      <span class="v">${esc(g.branch)}</span></div>
+    <div class="gitline"><span class="k">Working</span>
+      <span class="v" style="color:${clean ? 'var(--ok)' : 'var(--warn)'}">${esc(changes)}</span></div>
+    <div class="gitline"><span class="k">Last commit</span>
+      <span class="v" title="${esc(g.subject)}">${esc(g.subject)}</span></div>
+    <div class="gitline"><span class="k"></span>
+      <span class="v hint">${esc(g.commit)} · ${esc(g.when)}</span></div>`;
 }
 
 function renderRuns(runs) {
@@ -353,17 +444,57 @@ async function poll(url, into, render) {
 async function refreshState() {
   try {
     const s = await (await fetch('/api/scripts/state', { cache: 'no-store' })).json();
+    const svc = (s.scripts || []).filter(t => t.port);
     $('services').innerHTML = renderServices(s.scripts || []);
     $('runs').innerHTML = renderRuns(s.runs || []);
+    renderVerdict($('local-verdict'),
+      svc.length ? svc.every(t => t.port_open) : null,
+      ['all up', svc.filter(t => !t.port_open).length + ' down']);
     $('tick').textContent = 'updated ' + new Date().toLocaleTimeString();
   } catch (err) {
     $('tick').textContent = 'server unreachable';
   }
 }
 
+// Production is somebody else's server: read the cached answer on load, and only
+// go out to it when the cache is stale or the button asks.
+async function refreshProd(force) {
+  const button = $('recheck');
+  if (force) { button.disabled = true; button.textContent = 'checking…'; }
+  try {
+    const p = await (await fetch('/api/health/prod' + (force ? '?force=1' : ''),
+                                 { cache: 'no-store' })).json();
+    $('prod').innerHTML = renderProd(p);
+    renderVerdict($('prod-verdict'), p.checked ? p.ok : null,
+      ['healthy', (p.checks || []).filter(c => !c.ok).length + ' failing']);
+    if (p.checked) {
+      const when = new Date(p.checked * 1000).toLocaleTimeString();
+      $('prod-when').innerHTML = `${esc(p.base)} — checked ${when}. Four read-only GETs, the same
+        ones <code>deploy/smoke.sh</code> makes: no scrape, no AI call.`;
+    }
+  } catch (err) {
+    $('prod').innerHTML = '<p class="err">could not reach the console</p>';
+  } finally {
+    button.disabled = false;
+    button.textContent = 're-check';
+  }
+}
+
+async function refreshGit() {
+  try {
+    $('git').innerHTML = renderGit(await (await fetch('/api/health/repo',
+                                                      { cache: 'no-store' })).json());
+  } catch (err) { /* keep what is on screen */ }
+}
+
 // Services move minute to minute; the transcript scan is server-cached and far heavier.
 refreshState();
 setInterval(refreshState, 5000);
+refreshProd(false);
+setInterval(() => refreshProd(false), 120000);
+$('recheck').onclick = () => refreshProd(true);
+refreshGit();
+setInterval(refreshGit, 30000);
 refreshBoard();
 setInterval(refreshBoard, 60000);
 poll('/api/scripts/usage', $('usage'), renderUsage);

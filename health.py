@@ -1,0 +1,179 @@
+"""Is the other side up? — the two questions home asks that are not local ports.
+
+The Scripts tab already answers "is the local backend listening" with a TCP
+check per declared port. This module answers the two things that need more than
+a socket:
+
+  prod()  the four read-only HTTP checks `deploy/smoke.sh` makes against
+          askrafeeky.com, minus the ssh container check. They are safe to make
+          as often as you like — the file says so itself: no scrape, no AI call,
+          typeahead reads the catalogue straight out of postgres. Still, this is
+          somebody else's server, so the answer is cached and only ever refreshed
+          in one thread at a time.
+
+  repo()  branch, last commit, and how much is uncommitted. Cheap, but shelling
+          out to git on every 5s poll is not, so it is cached too.
+
+Neither ever raises: a probe that cannot answer says so in its own row, because
+the page's job is to show the state, including "we do not know".
+"""
+
+import json
+import os
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(HERE)
+
+PROD_BASE = os.environ.get("PROD_BASE_URL", "https://askrafeeky.com").rstrip("/")
+
+# label, path, what a healthy answer looks like.
+#
+# Caddy falls back to index.html for anything it does not route, so a broken API
+# route answers 200 text/html and passes a status-code-only check. Every JSON
+# row here is gated on the content type for that reason — the same gate
+# smoke.sh uses, and the same reason.
+CHECKS = [
+    ("Storefront", "/", "html", '<div id="root"', "the app shell"),
+    ("API", "/api/config/settings", "json", "rentalMode", "config settings"),
+    ("Search → DB", "/api/products/typeahead?q=iphone", "json", '"productId"',
+     "a real query against the catalogue"),
+    ("Price drops", "/api/storefront/price-drops/paged?page=0&size=1", "json",
+     '"content"', "a feed the home page depends on"),
+]
+
+PROD_TTL = 120.0        # seconds a reading stays good for
+REPO_TTL = 10.0
+TIMEOUT = 12.0
+
+_prod_lock = threading.Lock()
+_prod_cache = {"checked": None, "base": PROD_BASE, "checks": [], "ok": None}
+_prod_busy = False
+
+_repo_lock = threading.Lock()
+_repo_cache = {"read": 0.0, "value": None}
+
+
+# --- production ----------------------------------------------------------------
+
+def _one(label, path, kind, needle, why):
+    """One GET, reported the way the page wants to read it."""
+    row = {"label": label, "path": path, "why": why, "ok": False,
+           "code": None, "ms": None, "detail": ""}
+    started = time.time()
+    request = urllib.request.Request(PROD_BASE + path, method="GET",
+                                     headers={"User-Agent": "rafeeqy-console"})
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            body = response.read(200000).decode("utf-8", "replace")
+            row["code"] = response.status
+            ctype = (response.headers.get("Content-Type") or "").lower()
+    except urllib.error.HTTPError as exc:
+        row["code"] = exc.code
+        row["ms"] = int((time.time() - started) * 1000)
+        row["detail"] = "HTTP %s" % exc.code
+        return row
+    except Exception as exc:                                  # DNS, TLS, timeout
+        row["ms"] = int((time.time() - started) * 1000)
+        # URLError wraps the thing that actually went wrong; the wrapper's name
+        # ("url error") says nothing you can act on, its reason does.
+        reason = str(getattr(exc, "reason", "") or exc) or type(exc).__name__
+        row["detail"] = reason[:80]
+        return row
+
+    row["ms"] = int((time.time() - started) * 1000)
+    if kind == "json" and not ctype.startswith("application/json"):
+        # The give-away that the API is not routed: the SPA answered instead.
+        row["detail"] = ("fell through to the SPA" if ctype.startswith("text/html")
+                         else "answered %s" % (ctype.split(";")[0] or "nothing"))
+        return row
+    if needle not in body:
+        row["detail"] = "200, but not what it should say"
+        return row
+    row["ok"] = True
+    return row
+
+
+def _probe():
+    rows = [None] * len(CHECKS)
+
+    def run(i, spec):
+        rows[i] = _one(*spec)
+
+    threads = [threading.Thread(target=run, args=(i, spec), daemon=True)
+               for i, spec in enumerate(CHECKS)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(TIMEOUT + 3)
+    rows = [r for r in rows if r]
+    return {"checked": time.time(), "base": PROD_BASE, "checks": rows,
+            "ok": bool(rows) and all(r["ok"] for r in rows)}
+
+
+def prod(force=False):
+    """The last reading, refreshed if it is stale — never two refreshes at once."""
+    global _prod_busy
+    with _prod_lock:
+        cache = dict(_prod_cache)
+        fresh = cache["checked"] and (time.time() - cache["checked"]) < PROD_TTL
+        if (fresh and not force) or _prod_busy:
+            return dict(cache, stale=not fresh, checking=_prod_busy)
+        _prod_busy = True
+
+    reading = None
+    try:
+        reading = _probe()
+    finally:
+        with _prod_lock:
+            _prod_busy = False
+            if reading:
+                _prod_cache.update(reading)
+    return dict(reading, stale=False, checking=False)
+
+
+def prod_cached():
+    """What we already know, without touching the network. May be empty."""
+    with _prod_lock:
+        cache = dict(_prod_cache)
+    fresh = cache["checked"] and (time.time() - cache["checked"]) < PROD_TTL
+    return dict(cache, stale=not fresh, checking=_prod_busy)
+
+
+# --- this working copy -----------------------------------------------------------
+
+def _git(*args):
+    out = subprocess.run(("git",) + args, cwd=REPO_ROOT, capture_output=True,
+                         text=True, timeout=10)
+    return out.stdout.strip() if out.returncode == 0 else ""
+
+
+def repo():
+    with _repo_lock:
+        if _repo_cache["value"] and time.time() - _repo_cache["read"] < REPO_TTL:
+            return _repo_cache["value"]
+    try:
+        dirty = [l for l in _git("status", "--porcelain").split("\n") if l.strip()]
+        tracked = [l for l in dirty if not l.startswith("??")]
+        subject = _git("log", "-1", "--format=%h\x1f%s\x1f%cr").split("\x1f")
+        value = {
+            "branch": _git("rev-parse", "--abbrev-ref", "HEAD"),
+            "dirty": len(tracked),
+            "untracked": len(dirty) - len(tracked),
+            "commit": subject[0] if subject else "",
+            "subject": subject[1] if len(subject) > 1 else "",
+            "when": subject[2] if len(subject) > 2 else "",
+        }
+    except Exception as exc:
+        value = {"error": type(exc).__name__}
+    with _repo_lock:
+        _repo_cache.update({"read": time.time(), "value": value})
+    return value
+
+
+if __name__ == "__main__":                                    # a quick look
+    print(json.dumps({"repo": repo(), "prod": prod()}, indent=2))
