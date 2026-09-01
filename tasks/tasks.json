@@ -1221,20 +1221,30 @@
       "id": "T-0042",
       "kind": "bug",
       "title": "The relevance feedback exporter posts to a route that does not exist",
-      "status": "todo",
-      "notes": "Labeled export returns 202 but its target, POST localhost:8010/api/internal/relevance/admin-feedback, is 404 and absent from the service OpenAPI. The 202 promises an export that never happens.",
-      "owner": "",
+      "status": "done",
+      "notes": "FIXED and proved end to end. Java was right; the relevance service had no route. Sanad senior built it inside a two-file fence (routes_relevance.py, feedback_store.py) and the fence held. Verification found one real gap in the delegated work, inherited from my brief: the request model accepted only four match types while ProductCandidateMatchType holds six, and export-strong ships LIKELY by name -- LIKELY and ACCESSORY are 38,925 labels in the local DB, so they would have been lost behind a 422. Widened to all six and redeployed. Measured against the running 8010 container and the real database: 404 before, 204 after for all six, 422 for a bogus value, relabel leaves one row, a clicked row keeps user_clicked and rises to weight 3.0. Probe rows deleted. Committed 17e9347f. QA-API-009 covers more than this defect and was NOT re-executed in full, so it keeps its FAIL until someone runs the whole case.",
+      "owner": "sanad",
       "priority": "P0",
       "cases": [
         "QA-API-009"
       ],
       "created": "2026-09-01T14:39:21Z",
-      "updated": "2026-09-01T14:39:21Z",
+      "updated": "2026-09-01T18:02:31Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:39:21Z",
           "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-01T17:50:02Z",
+          "by": "qaid"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T18:02:31Z",
+          "by": "qaid"
         }
       ]
     },
@@ -2123,15 +2133,15 @@
       "id": "T-0079",
       "kind": "bug",
       "title": "LOGO_BAR hero draws the merchant's mark instead of nothing",
-      "status": "doing",
-      "notes": "",
+      "status": "done",
+      "notes": "Fixed and proved. _willRender excluded HERO/LOGO_BAR outright and _LogoHero was SizedBox.shrink(); now only NONE draws nothing. Masthead is the store surface with a hairline, heights 68/92/124, name fallback when no logo is on file. Web preview mirrors it and Height scopes to LOGO_BAR. Verified on iPhone 13 QA in AR and EN across COTONIL_EG, ENNAP_EG and RAFEEQY_FIXTURE (three LIVE stores select it, not two). Committed 8e747fba. Step 6 of the case, the editor preview, is asserted from source, not driven -- the editor is behind an admin sign-in.",
       "owner": "",
       "priority": "P1",
       "cases": [
         "QA-STOREHUB-033"
       ],
       "created": "2026-09-01T17:11:21Z",
-      "updated": "2026-09-01T17:11:44Z",
+      "updated": "2026-09-01T17:58:33Z",
       "moves": [
         {
           "to": "todo",
@@ -2142,9 +2152,14 @@
           "to": "doing",
           "at": "2026-09-01T17:11:44Z",
           "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T17:58:33Z",
+          "by": "qaid"
         }
       ]
     }
   ],
-  "updated": "2026-09-01T17:46:35Z"
+  "updated": "2026-09-01T18:02:31Z"
 }
