@@ -274,21 +274,13 @@ code{font-family:"IBM Plex Mono",monospace;font-size:.9em;background:var(--surfa
 footer{margin-top:52px;padding-top:18px;border-top:1px solid var(--line);font-size:13.5px;
   color:var(--muted);max-width:70ch}
 
-/* -- tabs ------------------------------------------------------------------
-   Two boards, one port. The tab strip sits in the header rather than the
-   sticky bar because the bar's filters belong to the QA tab alone and travel
-   with it. */
-.tabs{display:flex;align-items:center;gap:4px;margin:0;border-bottom:1px solid var(--line)}
-.tabs .act{margin-left:auto;padding-bottom:8px}
-.tabs button{border:1px solid transparent;border-bottom:0;border-radius:3px 3px 0 0;
-  padding:9px 16px;background:transparent;margin-bottom:-1px;color:var(--muted);
-  display:flex;align-items:baseline;gap:7px}
-.tabs button b{font-family:Archivo,sans-serif;font-size:12px;font-weight:700;
-  font-variant-numeric:tabular-nums;letter-spacing:0}
-.tabs button:hover{color:var(--accent)}
-.tabs button[aria-selected="true"]{background:var(--surface);border-color:var(--line);
-  color:var(--ink);text-transform:uppercase}
-.tabs button[aria-selected="true"] b{color:var(--accent)}
+/* -- the header's actions ---------------------------------------------------
+   Two boards, one port. This row used to carry a strip of tabs saying QA cases
+   and Tasks, under a bar already saying QA cases and Tasks; the bar is the only
+   switch now and what is left here is the create action for whichever board is
+   showing. */
+.acts{display:flex;align-items:center;justify-content:flex-end;margin:0;
+  min-height:38px}
 [hidden]{display:none!important}
 
 /* -- the task board --------------------------------------------------------
@@ -906,14 +898,11 @@ const COLS = [["todo", "To do"], ["doing", "In progress"],
 function tabTo(name) {
   const qa = name === "qa";
   TAB = name;
-  document.querySelectorAll(".tabs button").forEach(b => {
-    b.setAttribute("aria-selected", b.dataset.tab === name ? "true" : "false");
-  });
   document.getElementById("view-qa").hidden = !qa;
   document.getElementById("view-tasks").hidden = qa;
   // The filter bar filters cases, so it leaves with them.
   document.getElementById("qabar").hidden = !qa;
-  // The tab names the board, so the header is its create action and its figures.
+  // The bar names the board, so the header is its create action and its figures.
   document.getElementById("verify-qa").hidden = !qa;
   document.getElementById("verify-tasks").hidden = qa;
   if (qa) { stats(); renderChips(); } else taskStats();
@@ -1208,10 +1197,9 @@ function renderTasks() {
       '</h2><span class="n">' + badge + "</span></header>" +
       '<div class="drop">' + cards + "</div></section>";
   }).join("");
-  const done = TASKS.filter(t => t.status === "done").length;
-  document.getElementById("tab-tasks-n").textContent = TASKS.length ? (TASKS.length - done) : "";
   if (TAB === "tasks") taskStats();
   try { localStorage.setItem("qa-board-tasks", JSON.stringify(tstate)); } catch (e) {}
+  const done = TASKS.filter(t => t.status === "done").length;
   const bugs = TASKS.filter(t => t.kind === "bug").length;
   document.getElementById("tasknote").textContent = TASKS.length
     ? TASKS.length + " card" + (TASKS.length === 1 ? "" : "s") + " — " + bugs + " bug" +
@@ -1289,9 +1277,6 @@ document.addEventListener("drop", ev => {
 });
 
 document.addEventListener("click", ev => {
-  const tab = ev.target.closest(".tabs button");
-  if (tab) { tabTo(tab.dataset.tab); return; }
-
   // A case reference jumps to that case, on the tab that holds it.
   const ref = ev.target.closest("a.caseref");
   if (ref) {
@@ -1488,7 +1473,6 @@ async function boot() {
   }
   render();
   renderTasks();
-  document.getElementById("tab-qa-n").textContent = catalogueCount();
   // A link straight to #tasks opens the task board; otherwise the last tab wins.
   let want = INITIAL_TAB || (location.hash === "#tasks" ? "tasks" : null);
   if (!want) { try { want = localStorage.getItem("qa-board-tab"); } catch (e) {} }
@@ -1505,7 +1489,6 @@ async function boot() {
   }
 }
 
-function catalogueCount() { return CATALOGUE ? CATALOGUE.count : ""; }
 
 boot();
 """
@@ -1577,9 +1560,7 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
 {nav_bar}
 
 <header class="top"><div class="wrap">
-  <div class="tabs" role="tablist">
-    <button role="tab" data-tab="qa" aria-selected="true">QA cases <b id="tab-qa-n"></b></button>
-    <button role="tab" data-tab="tasks" aria-selected="false">Tasks <b id="tab-tasks-n"></b></button>
+  <div class="acts">
     <div class="act">
       <button class="addbtn ghost" id="nextbtn" type="button">
         <span aria-hidden="true">&#9654;</span> Continue</button>
