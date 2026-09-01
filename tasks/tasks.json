@@ -1100,8 +1100,8 @@
       "id": "T-0038",
       "kind": "bug",
       "title": "Retire the dead stealth/ox-alpha model from the AI catalogue",
-      "status": "testing",
-      "notes": "One config fault blocks six cases. stealth/ox-alpha is enabled in app.ai_models with null prompt+completion prices and OpenRouter now answers 404 for it, so query enrichment, the dupe scan, the comparison backfill and the best-deal selector all fail locally. Also blocks QA-API-015 step 3, QA-API-019 backfill, QA-SEARCH-009 selector, QA-SEARCH-010 live gates.",
+      "status": "done",
+      "notes": "SETTLED. stealth/ox-alpha is now enabled=false in app.ai_models and no enabled model is missing a price (count of enabled rows with a null prompt or completion price: 0). The four enabled models are deepseek/deepseek-v4-flash-0731, openai/gpt-5-nano, openai/gpt-5.6-luna and openrouter/free. Proved the AI path is alive rather than assuming it: POST /api/internal/chat/rephrase returned HTTP 200 in 2.9s with correct Egyptian Arabic and no Cyrillic, and recent audit_ai_interactions rows show openrouter:openai/gpt-5-nano completing PRODUCT_SUMMARY calls with status SUCCESS. No ox-alpha traffic in the last two hours. The six cases this was blocking still need their own runs; this card only proves the blocker is gone. Note for prod: openrouter/free is enabled locally, which the prod rule forbids.",
       "owner": "",
       "priority": "P0",
       "cases": [
@@ -1109,7 +1109,7 @@
         "QA-SEARCH-002"
       ],
       "created": "2026-09-01T14:39:21Z",
-      "updated": "2026-09-01T14:51:59Z",
+      "updated": "2026-09-01T18:04:59Z",
       "moves": [
         {
           "to": "todo",
@@ -1120,6 +1120,11 @@
           "to": "testing",
           "at": "2026-09-01T14:51:59Z",
           "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T18:04:59Z",
+          "by": "qaid"
         }
       ]
     },
@@ -1127,8 +1132,8 @@
       "id": "T-0039",
       "kind": "bug",
       "title": "Child routes serve an inactive product the parent 404s",
-      "status": "testing",
-      "notes": "GET /api/products/121 = 404 but provider-offers, best-deal, availability, reviews, suggestions and ai-review-summaries all = 200; provider-offers leaked a live AMAZON_EG offer. Typeahead has the same hole: anonymous q='probe slot' returns INACTIVE productId 121 with its title. Repro: curl -o /dev/null -w '%{http_code}' localhost:8080/api/products/121/provider-offers => 200, expected 404.",
+      "status": "done",
+      "notes": "FIXED and proved against the running service. A single ProductReadEligibilityInterceptor now gates the aggregate and every GET child below /api/products/{id}: products 120 and 121, the two INACTIVE rows, return 404 on parent, provider-offers, best-deal, availability, reviews, suggestions and ai-review-summaries; ACTIVE product 123 still returns 200 on parent and provider-offers. Typeahead for 'probe slot' returns an empty items array. SecurityIntegrationTest 18/18. Committed 4f5659b2. The typeahead half of the fix costs a real feature -- filed separately as its own card.",
       "owner": "",
       "priority": "P0",
       "cases": [
@@ -1136,7 +1141,7 @@
         "QA-API-014"
       ],
       "created": "2026-09-01T14:39:21Z",
-      "updated": "2026-09-01T15:05:35Z",
+      "updated": "2026-09-01T18:14:19Z",
       "moves": [
         {
           "to": "todo",
@@ -1152,6 +1157,11 @@
           "to": "testing",
           "at": "2026-09-01T15:05:35Z",
           "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T18:14:19Z",
+          "by": "qaid"
         }
       ]
     },
@@ -1159,15 +1169,15 @@
       "id": "T-0040",
       "kind": "bug",
       "title": "Admin product preview accepts a javascript: URL",
-      "status": "testing",
-      "notes": "ADMIN POST /api/admin/products/preview {url:javascript:alert(1)} returns 200. Review media with javascript:/data: is correctly rejected 400; this path is not. anon/user are 401/403, so it is authenticated-admin only, but the scheme allow-list belongs here too.",
+      "status": "done",
+      "notes": "FIXED and proved over HTTP, not just at the unit boundary. The admin endpoint needs an admin session, so the guard was exercised through /api/internal/ingestion/product-search/preview-from-url, which calls the same ProductPreviewService.preview method: javascript:alert(1), data:text/html,payload, file:///etc/passwd and /relative each returned 400 'Only http(s) retailer URLs are allowed', while https://www.amazon.eg/dp/B0CHX1W1XY scraped normally and returned its EN and AR titles. ProductPreviewServiceTest covers the same five cases, 1 test, 0 failures. Committed with the fix.",
       "owner": "",
       "priority": "P0",
       "cases": [
         "QA-API-003"
       ],
       "created": "2026-09-01T14:39:21Z",
-      "updated": "2026-09-01T15:06:28Z",
+      "updated": "2026-09-01T18:10:03Z",
       "moves": [
         {
           "to": "todo",
@@ -1183,6 +1193,11 @@
           "to": "testing",
           "at": "2026-09-01T15:06:28Z",
           "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T18:10:03Z",
+          "by": "qaid"
         }
       ]
     },
@@ -1190,15 +1205,15 @@
       "id": "T-0041",
       "kind": "bug",
       "title": "Admin-only config lists answer anonymous callers",
-      "status": "testing",
-      "notes": "GET /api/coupons, /api/config/locations?activeOnly=false and /api/config/store-hours all return 200 to anon and USER while every sibling admin list is 401/403.",
+      "status": "done",
+      "notes": "FIXED and proved against the running service. GET /api/coupons is ADMIN (anon 401) while the public projection /api/coupons/active still returns its rows anonymously, which is what the storefront banner, the storefront coupons page and the mobile coupons screen actually call. /api/config/locations defaults to activeOnly=true (anon 200) and activeOnly=false is staff-only (anon 403). /api/config/store-hours needs locationId; with a disposable active/inactive pair, anon got 200 for the active location and 404 for the inactive one. Disposable locations deleted, table back to 0 rows. Committed with the fix. QA-API-010 covers more than these three lists and was not re-run in full.",
       "owner": "",
       "priority": "P0",
       "cases": [
         "QA-API-010"
       ],
       "created": "2026-09-01T14:39:21Z",
-      "updated": "2026-09-01T15:03:24Z",
+      "updated": "2026-09-01T18:07:36Z",
       "moves": [
         {
           "to": "todo",
@@ -1214,6 +1229,11 @@
           "to": "testing",
           "at": "2026-09-01T15:03:24Z",
           "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T18:07:36Z",
+          "by": "qaid"
         }
       ]
     },
@@ -2159,7 +2179,28 @@
           "by": "qaid"
         }
       ]
+    },
+    {
+      "id": "T-0080",
+      "kind": "bug",
+      "title": "Dormant catalogue products can no longer be added to a plan",
+      "status": "todo",
+      "notes": "Introduced by 4f5659b2 while closing T-0039. ProductTypeaheadController now filters to status='ACTIVE'. But INACTIVE is not a hidden or withdrawn product: ProductService.syncProductStatus (line ~230) sets ACTIVE if the product is rentable, tryable, price-tracked or has a PENDING plan item, and INACTIVE otherwise -- a dormant catalogue row. The removed comment said the inclusion was deliberate: picking such a row from the add bar is what re-activates its tracking. Measured now: product 121 'Probe slot 1 replacement part component' and 120 'zzz gadget qa accessories' are both INACTIVE and typeahead returns an empty list for 'probe', 'slot'. Consumers are user surfaces, not staff ones: storefront PlanDetailPage.tsx:1183 and mobile plans_repository.dart:113. So the catalogue add bar can now only offer products somebody already tracks, and a product that goes dormant cannot be picked up again from it. The disclosure hole itself is already closed by the interceptor, which 404s the child routes regardless of what typeahead lists, so the two halves need to agree on one answer: either a dormant product is publicly addressable (interceptor should allow the parent read for it) or it is not (and the plan add bar needs another route to it). Product call, not a mechanical fix.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-API-014"
+      ],
+      "created": "2026-09-01T18:14:19Z",
+      "updated": "2026-09-01T18:14:19Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-01T18:14:19Z",
+          "by": "qaid"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-01T18:02:31Z"
+  "updated": "2026-09-01T18:14:19Z"
 }
