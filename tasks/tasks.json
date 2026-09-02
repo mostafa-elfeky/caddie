@@ -1881,19 +1881,24 @@
       "id": "T-0064",
       "kind": "bug",
       "title": "The rate-limit refusal reaches an Arabic merchant in English",
-      "status": "todo",
+      "status": "doing",
       "notes": "The 16th connect attempt returns 429 with Retry-After 3479 and body 'too many connection attempts; try again in 3479 seconds'. merchantApi.ts parses Retry-After into MerchantApiError.retryAfterSeconds, and MerchantPage.tsx (283, 417) renders only caught.message — so the merchant sees the server's English sentence and a raw seconds count. The portal has full Arabic copy but no Arabic path for this refusal and never uses retryAfterSeconds. The API answers the same English with Accept-Language: ar.",
-      "owner": "",
+      "owner": "sanad",
       "priority": "P1",
       "cases": [
         "QA-STOREHUB-003"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-02T00:39:59Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T00:39:59Z",
           "by": "cli"
         }
       ]
@@ -1989,19 +1994,24 @@
       "id": "T-0069",
       "kind": "bug",
       "title": "The home page loads the 312 kB charts bundle with no chart on it",
-      "status": "todo",
+      "status": "doing",
       "notes": "Four route chunks statically import PriceSparkline — HomeFeedExperience.tsx:47, PlanDetailPage.tsx:4, ProductDetailPage.tsx:47, RegistryPage.tsx:10 — so Rollup hoists the chart into a shared chunk the home page loads. Read off the built graph: that chunk opens with import{R,C,a,X,Y,T,b,A,L} from ./charts-vendor-XwQ0ZIYe.js (311.92 kB raw / 88.35 kB gzip). Every call site draws the chart behind a toggle or below the fold, so React.lazy at the call site is the fix. The PriceDelta half is already done: the pure trend helper moved to @/components/priceTrend so a card that needs only the number no longer drags recharts in.",
-      "owner": "",
+      "owner": "sanad",
       "priority": "P1",
       "cases": [
         "QA-PLATFORM-001"
       ],
       "created": "2026-09-01T15:00:45Z",
-      "updated": "2026-09-01T15:00:45Z",
+      "updated": "2026-09-02T00:39:59Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T15:00:45Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T00:39:59Z",
           "by": "cli"
         }
       ]
@@ -2414,20 +2424,30 @@
       "id": "T-0085",
       "kind": "bug",
       "title": "Six LIVE shops serve a document their merchant never approved",
-      "status": "todo",
-      "notes": "AHW_EG, ARIIKA_EG, COTONIL_EG, EMBRATOR_EG, ENNAP_EG and RAHALA_EG are all store_status LIVE with published_doc_hash different from approved_doc_hash — the residue of the publish bypass closed by 971d6bc5. Shoppers are being served a version the merchant did not sign off on, and with the gate in place those six stores now refuse every further publish until the two hashes agree. Each one needs either a republish of its approved document (which the gate allows, and which changes what shoppers see) or a fresh merchant approval of what is already published. Decide per store; do not blanket-set approved_doc_hash to the published one, which would forge the sign-off this gate exists to enforce. MORESHOPPING_EG and RAFEEQY_FIXTURE are already in sync. Query: select provider_code, store_status, published_doc_hash = approved_doc_hash from app.config_store where store_hub = true.",
+      "status": "done",
+      "notes": "CLOSED. Product owner's decision, verbatim: \"let's approve for them but till now these stores like a demo for others later we either get approval or remove them\" — these six are demo shops we stood up ourselves, so the approval is ours to give, and the real choice (obtain a merchant sign-off, or take the shop down) stays open.\n\nApplied approved_doc_hash = published_doc_hash on AHW_EG, ARIIKA_EG, COTONIL_EG, EMBRATOR_EG, ENNAP_EG and RAHALA_EG, with merchant_approved_by = \"Rafeeqy internal (demo store, merchant sign-off not yet obtained)\" and merchant_approved_at stamped now, so the row never claims a merchant signed anything. Not done through POST /api/stores/{id}/theme/merchant-approval because that endpoint refuses a LIVE store — see T-0090, which is the gap this card walked into.\n\nProof: before, all six refused POST /api/stores/{id}/document/{publishedHash}/publish with 400 \"the merchant approved a different version of this store\". After, the same call returns 200 on all six, republishing the identical document, so nothing a shopper sees changed. All six still answer GET /api/store-hub/stores/{code}/theme with 200 and still appear in the public store list; http://localhost:5173/store/ENNAP_EG renders the Ennap shop.\n\nStill open, deliberately: these six carry an internal approval, not a merchant one. Either get the merchants to sign off, or remove the shops.",
       "owner": "",
       "priority": "P0",
       "cases": [
         "QA-STOREHUB-006"
       ],
       "created": "2026-09-01T19:14:05Z",
-      "updated": "2026-09-01T19:14:05Z",
+      "updated": "2026-09-02T00:43:13Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T19:14:05Z",
           "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T00:36:00Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T00:43:13Z",
+          "by": "cli"
         }
       ]
     },
@@ -2534,7 +2554,28 @@
           "by": "qaid"
         }
       ]
+    },
+    {
+      "id": "T-0090",
+      "kind": "bug",
+      "title": "A LIVE shop can never record a fresh merchant approval",
+      "status": "todo",
+      "notes": "Proved on the running backend, store 5 (ENNAP_EG, LIVE): POST /api/stores/5/theme/merchant-approval returns 400 \"an active preview is required before merchant approval can be recorded\" because StoreHubService.recordMerchantApproval (line 1143) demands store_status = PREVIEW with an unexpired preview token, and POST /api/stores/5/theme/status with PREVIEW returns 400 \"a live store cannot move back to preview or draft\" because setStatus (line 1067) makes LIVE a one-way door. MerchantService.submitForReview goes through the same recordMerchantApproval, and MerchantService.startPreview refuses a LIVE store too, so the merchant's own path is shut as well.\n\nThe consequence: the moment a LIVE shop's published_doc_hash stops matching approved_doc_hash, publish (line 951 to requireLiveStore, line 1410) refuses every further publish, and there is no call in the system that can record a fresh approval to unstick it. That is exactly the state the six shops on T-0085 were in, and the only way out was a hand-written UPDATE. The gate needs a door: either allow recordMerchantApproval on a LIVE store against its own published or draft document, or allow a LIVE store to take a preview without going off the air.\n\nSettle it against QA-STOREHUB-006, which currently passes only because the residue was cleared by hand.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-STOREHUB-006"
+      ],
+      "created": "2026-09-02T00:43:03Z",
+      "updated": "2026-09-02T00:43:03Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T00:43:03Z",
+          "by": "qaid"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-02T00:27:47Z"
+  "updated": "2026-09-02T00:43:13Z"
 }

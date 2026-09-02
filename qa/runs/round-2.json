@@ -502,6 +502,13 @@
         "by": "qaid",
         "at": "2026-09-01T19:13:54Z",
         "fingerprint": "9547b679f752"
+      },
+      "Local — backend 8080, storefront 5173": {
+        "status": "PASS",
+        "note": "Local, backend 8080 + storefront 5173, all six LIVE Store Hub shops.\n\nBefore: AHW_EG, ARIIKA_EG, COTONIL_EG, EMBRATOR_EG, ENNAP_EG and RAHALA_EG were LIVE with published_doc_hash different from approved_doc_hash. Reproduced the consequence on all six: POST /api/stores/{id}/document/{publishedHash}/publish returned 400 \"the merchant approved a different version of this store; publish the approved document or ask them to approve this one before going LIVE\" for every one of them. So the gate was doing its job and the six shops could not be republished at all.\n\nAlso proved the gate has no recovery door for a LIVE shop: POST /api/stores/5/theme/merchant-approval returns 400 \"an active preview is required before merchant approval can be recorded\", and POST /api/stores/5/theme/status with PREVIEW returns 400 \"a live store cannot move back to preview or draft\". Both approval paths (admin endpoint and merchant submitForReview) require PREVIEW, and LIVE is a one-way door — so once a LIVE shop drifts, no API call can ever re-approve it. Filed as its own card.\n\nDecision recorded by the product owner: these six are demo shops we stood up ourselves, so approve on the merchants' behalf now and either obtain a real sign-off or remove the shop later. Applied approved_doc_hash = published_doc_hash on the six, with merchant_approved_by set to the literal string \"Rafeeqy internal (demo store, merchant sign-off not yet obtained)\" and merchant_approved_at stamped now, so the row says plainly who approved rather than carrying a merchant name nobody gave.\n\nAfter: all nine store_hub rows now have published_doc_hash = approved_doc_hash except TAWHEED_EG, which is DRAFT and therefore serves no shopper. Re-ran the same publish call on all six: HTTP 200 each, republishing the identical hash, so nothing a shopper sees changed. GET /api/store-hub/stores/{code}/theme still 200 for all six and all six still appear in GET /api/store-hub/stores (8 rows). Opened http://localhost:5173/store/ENNAP_EG in the browser: the Ennap shop renders with its own title and Home Screen prompt.\n\nPASS on the gate itself, which refused every unapproved publish before the fix and accepted the approved one after. The residue is cleared and the six shops are publishable again.",
+        "by": "qaid",
+        "at": "2026-09-02T00:42:51Z",
+        "fingerprint": "9547b679f752"
       }
     },
     "QA-API-006": {
