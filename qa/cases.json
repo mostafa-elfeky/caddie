@@ -7254,7 +7254,7 @@
       "type": "Functional / Security / Integration",
       "requirement": "`HUB-A1`; `POST /api/merchant/stores/connect`",
       "matrix": "EN/LTR and AR/RTL desktop",
-      "fingerprint": "12fad9efaeb9",
+      "fingerprint": "70a20b0da361",
       "objective": "Prove that a shop is only connected when it is real, reachable and unclaimed, and that each refusal tells the merchant what to change.",
       "steps": [
         [

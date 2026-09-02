@@ -34,12 +34,18 @@ tells the merchant what to change.
 | Run | Shop address | Token | Expected refusal |
 |---|---|---|---|
 | A | valid | empty | "a Storefront API access token is required" |
-| B | `myshop.example` (no scheme) | valid | "shop address must be a valid http or https URL" |
-| C | unreachable host | valid | "we could not reach this shop: …" |
+| B | `https://` (no host) | valid | "shop address must be a valid http or https URL" |
+| C | unreachable host, and `myshop.example` (no scheme) | valid | "we could not reach this shop: …" |
 | D | reachable, password-protected | valid | the shop-is-closed sentence, verbatim from the server |
 | E | valid | wrong token | the bad-token sentence, verbatim from the server |
 | F | the shop already connected elsewhere | valid | "this shop is already connected to Rafeeky." |
 | G | valid | valid | connected |
+
+A scheme-less address is not a malformed one. `MerchantService.normalizeUrl` prepends `https://`
+to anything the merchant types without a scheme, deliberately, so `myshop.example` is a shop we
+go and knock on — it earns the unreachable sentence of run C, not a refusal about URL shape. The
+shape sentence belongs to an address with no host at all, which is what run B now submits; a blank
+address answers "shop address is required" instead.
 
 ### Steps and expected results
 
