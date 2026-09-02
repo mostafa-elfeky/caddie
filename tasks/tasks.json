@@ -2456,7 +2456,7 @@
       "id": "T-0087",
       "kind": "bug",
       "title": "Eleven storefront animations ignore prefers-reduced-motion",
-      "status": "doing",
+      "status": "done",
       "notes": "Measured on the storefront production bundle (vite preview 4173), home page, by\nwalking document.styleSheets at runtime: 8 media blocks match\nprefers-reduced-motion and carry 10 selector groups between them, but 11 of the\nelement-animations running on the home page match none of those selectors and so\nkeep playing for a shopper who asked their OS to reduce motion.\n\nEscaping: rfq-logo-entrance (2 elements), rfq-ant-bob (2), rfq-blink (2),\nstorefront-page-soft-enter (1), carousel-progress (1) and bounce (3). The three\nbounce dots are the worst of them - animation-iteration-count is infinite, so\nthey never stop.\n\nTwo are near-misses worth checking first: the reduce block lists\n.animate-content-reveal and .animate-fade-up but not .animate-page-soft-enter,\nand the logo/ant/blink keyframes are emitted per-instance with a React id suffix\n(rfq-ant-bob-_r_0_), which suggests they are inline styles no CSS selector in the\nreduce block can reach.\n\nRound-2 recorded this same list under QA-WEB-016 and it is the only part of that\nFAIL still standing; everything else in it is fixed and re-measured.",
       "owner": "",
       "priority": "P2",
@@ -2464,7 +2464,7 @@
         "QA-WEB-016"
       ],
       "created": "2026-09-01T22:36:15Z",
-      "updated": "2026-09-01T23:28:12Z",
+      "updated": "2026-09-01T23:43:22Z",
       "moves": [
         {
           "to": "todo",
@@ -2475,6 +2475,11 @@
           "to": "doing",
           "at": "2026-09-01T23:28:12Z",
           "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T23:43:22Z",
+          "by": "cli"
         }
       ]
     },
@@ -2482,7 +2487,7 @@
       "id": "T-0088",
       "kind": "bug",
       "title": "The my-rentals tab title says Orders, the page says Bookings",
-      "status": "doing",
+      "status": "done",
       "notes": "On /my-rentals the browser tab reads \"My Orders - Rafeeky\" while the page\nheading reads \"My Bookings\" (Arabic: hujuzati). Measured on the storefront\nproduction bundle at 4173: location /my-rentals, document.title \"My Orders -\nRafeeky\", h1 \"My Bookings\".\n\nThe title comes from App.tsx:1099, case \"my-rentals\", which uses the t(\"myOrders\")\nkey - \"My Orders\" in en.ts:76, tlbaty in ar.ts:76 - while the surface itself is\nnamed Bookings. One of the two words is wrong; the page is about rentals and\nbookings, so the title key is the one to change, in both locales.\n\nRound-2 recorded this under QA-WEB-015 as F8 and it is the only item of that\nFAIL still standing; every other one is fixed and re-measured.",
       "owner": "",
       "priority": "P3",
@@ -2490,7 +2495,7 @@
         "QA-WEB-015"
       ],
       "created": "2026-09-01T22:38:15Z",
-      "updated": "2026-09-01T23:28:12Z",
+      "updated": "2026-09-01T23:43:22Z",
       "moves": [
         {
           "to": "todo",
@@ -2500,6 +2505,11 @@
         {
           "to": "doing",
           "at": "2026-09-01T23:28:12Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-01T23:43:22Z",
           "by": "cli"
         }
       ]
@@ -2524,7 +2534,26 @@
           "by": "qaid"
         }
       ]
+    },
+    {
+      "id": "T-0090",
+      "kind": "bug",
+      "title": "The storefront build fails its own bundle budget",
+      "status": "todo",
+      "notes": "npm run build in apps/storefront ends with node check-bundle-size.mjs, which\nthrows when any dist/assets chunk is over 500,000 bytes. It is over: the main\nchunk builds at 532,147 bytes, so the build script exits 1 every time, on a tree\nwith no local changes to the bundle at all.\n\nMeasured by stashing the only working-tree edits to storefront source, running\nnpx vite build, and checking the artefact: 532,147 B for index-BOXqqWfJ.js. With\nthe reduced-motion and title fixes applied the same chunk is 532,212 B, i.e. the\nfixes add 65 bytes and are not the cause.\n\nTwo things to settle, and they are different decisions: whether the main chunk\nshould be split so it fits the budget it was given, or whether the budget was\nset below what this app can honestly hit and should move. Until one of them\nhappens, every build reports a failure that says nothing about the change being\nbuilt, which is how a real regression gets waved through.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-02T00:24:12Z",
+      "updated": "2026-09-02T00:24:12Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T00:24:12Z",
+          "by": "qaid"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-01T23:35:11Z"
+  "updated": "2026-09-02T00:24:12Z"
 }
