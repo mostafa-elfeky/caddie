@@ -1969,14 +1969,14 @@
       "kind": "bug",
       "title": "The storefront bundle is over its own budget and the build fails",
       "status": "todo",
-      "notes": "pnpm build in apps/storefront: vite builds fine, then check-bundle-size.mjs throws — index-esZrBEGE.js is 532.15 kB against a 500 kB per-chunk budget. The build exits 1, so a release cannot be cut from this branch until the entry chunk is split or the budget is deliberately raised.",
+      "notes": "pnpm build in apps/storefront: vite builds fine, then check-bundle-size.mjs\nthrows — the entry chunk is over the 500,000 byte per-chunk budget, so the build\nexits 1 and a release cannot be cut from this branch until the chunk is split or\nthe budget is deliberately raised.\n\nRe-measured 2026-09-02 and it is not drifting from anything local: with every\nworking-tree edit to storefront source stashed, npx vite build produces\nindex-BOXqqWfJ.js at 532,147 bytes. With the reduced-motion and my-rentals title\nfixes applied the same chunk is 532,212 bytes, so those add 65 bytes and are not\nthe cause. The budget has simply been below what this entry chunk weighs.\n\nTwo different decisions, and one of them has to be taken: split the entry chunk\nso it fits the budget it was given, or move the budget to a number this app can\nhonestly hit. Until then every build reports a failure that says nothing about\nthe change being built, which is exactly how a real regression gets waved\nthrough.",
       "owner": "",
       "priority": "P1",
       "cases": [
         "QA-PLATFORM-001"
       ],
       "created": "2026-09-01T14:54:25Z",
-      "updated": "2026-09-01T14:54:25Z",
+      "updated": "2026-09-02T00:27:47Z",
       "moves": [
         {
           "to": "todo",
@@ -2534,26 +2534,7 @@
           "by": "qaid"
         }
       ]
-    },
-    {
-      "id": "T-0090",
-      "kind": "bug",
-      "title": "The storefront build fails its own bundle budget",
-      "status": "todo",
-      "notes": "npm run build in apps/storefront ends with node check-bundle-size.mjs, which\nthrows when any dist/assets chunk is over 500,000 bytes. It is over: the main\nchunk builds at 532,147 bytes, so the build script exits 1 every time, on a tree\nwith no local changes to the bundle at all.\n\nMeasured by stashing the only working-tree edits to storefront source, running\nnpx vite build, and checking the artefact: 532,147 B for index-BOXqqWfJ.js. With\nthe reduced-motion and title fixes applied the same chunk is 532,212 B, i.e. the\nfixes add 65 bytes and are not the cause.\n\nTwo things to settle, and they are different decisions: whether the main chunk\nshould be split so it fits the budget it was given, or whether the budget was\nset below what this app can honestly hit and should move. Until one of them\nhappens, every build reports a failure that says nothing about the change being\nbuilt, which is how a real regression gets waved through.",
-      "owner": "",
-      "priority": "P2",
-      "cases": [],
-      "created": "2026-09-02T00:24:12Z",
-      "updated": "2026-09-02T00:24:12Z",
-      "moves": [
-        {
-          "to": "todo",
-          "at": "2026-09-02T00:24:12Z",
-          "by": "qaid"
-        }
-      ]
     }
   ],
-  "updated": "2026-09-02T00:24:12Z"
+  "updated": "2026-09-02T00:27:47Z"
 }
