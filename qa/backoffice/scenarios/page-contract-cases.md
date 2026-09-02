@@ -190,37 +190,40 @@ Verify template metadata, sections/items, ordering, localization, status, clonin
 
 - Nested CRUD, order, publish, clone, localization, propagation, and deletion integrity pass.
 
-## `QA-BACKOFFICE-015` — Users, tier assignment, overrides, usage, and status remain scoped
+## `QA-BACKOFFICE-015` — Users, capacity, ban, usage, and tier plans remain scoped
 
 | Field | Value |
 |---|---|
-| Requirement/scenario | `/users` (`UsersPage`, `TierPlansTab`); tier assignment, override, ban, tier-plan APIs |
+| Requirement/scenario | `/users` (`UsersPage`, `TierPlansTab`); capacity, ban, tier-plan APIs |
 | Priority | `P0` |
 | Type | Functional / Security / Data integrity |
 | Execution | Manual |
 
 ### Objective
 
-Verify user lookup, direct plan assignment, Special override, ban, and global tier-plan edits stay scoped and isolated.
+Verify user lookup, capacity (the one tier lever), ban enforcement, and global tier-plan edits stay scoped and isolated.
 
 ### Preconditions and data
 
-- Users on Free/Pro/Max, one carrying a Special override; usage near limits; global tier-plan definitions; rentals operator; second unrelated account.
+- Users on Free (0 units), Pro (1 unit) and Special (2+ units); usage near limits; global tier-plan definitions; rentals operator; second unrelated account.
+- **Capacity is the whole tier model.** `PUT .../tier/capacity` with `{"proUnits","discountPercent"}` is the only assignment endpoint: 0 = Free, 1 = Pro, 2+ = Special at N× **Pro** (not a multiple of MAX). The older `PUT .../tier` and `PUT|DELETE .../tier/override` were removed with their tables (V121); `PUT .../tier` answers 405 and the override routes answer 404 — a step expecting them is testing an endpoint that no longer exists.
+- A disposable account whose token is captured **before** it is banned (needed for step 5).
 
 ### Steps and expected results
 
 | Step | Action | Expected result |
 |---:|---|---|
-| 1 | Search/filter/direct-open a user and inspect profile, current tier, and usage | Row/detail identity agrees; sensitive fields are minimized; usage-vs-limit is readable. |
-| 2 | Assign a base plan (`PUT .../tier`) with invalid then valid Free/Pro/Max, and repeat the valid call | Invalid rejected; valid assignment persists once; any existing Special override is deleted; repeat is idempotent. |
-| 3 | Assign Special (`.../tier/override`) as a multiplier of MAX, then invalid multiplier | Valid override applies the multiplied limits over MAX; invalid multiplier rejected; effective policy is visible. |
-| 4 | Block a user (`BANNED`) and confirm access effect; note lapse auto-downgrade | Ban takes effect (no deactivate control exists); lapsed user auto-downgrades to Free per contract. |
-| 5 | In `TierPlansTab`, edit a global tier-plan limit definition (`PUT /admin/tier-plans`) or toggle enable/disable | Change persists and applies immediately to every user on that tier — a fleet-wide effect, not per-user. |
-| 6 | Attempt tier/ban APIs as rentals user and re-open a second account | Server denies admin APIs; no state or cached detail crosses between users. |
+| 1 | Search/filter/direct-open a user and inspect profile, current capacity, and usage | Row/detail identity agrees; sensitive fields are minimized; usage-vs-limit is readable. |
+| 2 | Set capacity (`PUT .../tier/capacity`) to 0, then 1, then N≥2, repeating one of the valid calls | Each value persists once and `GET .../tier` reflects it; 0 shows Free, 1 Pro, N Special with every consumption limit multiplied by N while cooldowns, cache TTL, ad-free and queue priority stay at Pro's values; repeat is idempotent. Dropping to 0 also winds up a live subscription (CANCELED, ended now, reason on the row); raising capacity never creates or revives one. |
+| 3 | Send invalid capacity: `proUnits` `-1` and `101`, `discountPercent` `-1` and `101` | Each answers **400** with a `detail` naming the field and its range (0–100). Nothing is clamped and nothing is written: re-reading `GET .../tier` shows the capacity and discount from before the call, and no subscription was wound up. The backoffice shows the server's sentence, not a generic failure. |
+| 4 | Edit the discount alone (valid, then out of range) from the plan modal | A valid discount persists and never changes limits; an invalid one is refused with the server's message and the stored discount is unchanged. |
+| 5 | Block a user (`PATCH .../status?status=BANNED`) and replay a token issued **before** the ban | Every authenticated call with that token answers **401** immediately — no sign-out, rotation or restart needed — including `GET /api/auth/me` and `POST /api/auth/refresh`. Public/guest reads with the same token still answer 200 (a ban ends the session, it does not close the catalogue). Signing in again answers **403** with a `detail` saying the account is blocked. `INACTIVE` behaves the same as `BANNED`; setting `ACTIVE` again makes the same token work. An invalid status value is 400. |
+| 6 | In `TierPlansTab`, edit a global tier-plan limit definition (`PUT /admin/tier-plans`) or toggle enable/disable | Change persists and applies immediately to every user on that tier — a fleet-wide effect, not per-user. |
+| 7 | Attempt capacity/ban APIs as rentals user and anonymously, then re-open a second account | Anonymous is 401 and a non-admin token is 403; no state or cached detail crosses between users. |
 
 ### Pass criteria
 
-- Plan assignment, override replacement, ban, global tier-plan edits, roles, and cross-user isolation are correct and auditable.
+- Capacity assignment (including Special as N× Pro), invalid-value refusal with nothing written, ban taking effect on already-issued tokens, global tier-plan edits, roles, and cross-user isolation are correct and auditable.
 
 ## `QA-BACKOFFICE-016` — AI settings, providers, training, relevance, and cost propagate safely
 
