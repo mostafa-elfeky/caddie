@@ -1583,8 +1583,8 @@
       "id": "T-0052",
       "kind": "bug",
       "title": "A LIVE store's preview link still carries a preview token",
-      "status": "todo",
-      "notes": "previewDeepLink (apps/backoffice/src/lib/storeHubApi.ts:295) appends previewToken whenever the store has one and returns null only when it has none; going LIVE does not clear the token (only DRAFT does). Read off the running page: AHW_EG LIVE -> rafeeqy:///store/AHW_EG?previewToken=1128..., RAFEEQY_FIXTURE LIVE -> ...?previewToken=t_4BO_fj. Expected a token for a non-LIVE store and none for a LIVE one.",
+      "status": "doing",
+      "notes": "FIXED and proved on the running backoffice. previewDeepLink now returns the plain rafeeqy:///store/{code} for a LIVE store and only appends previewToken below LIVE, which is what the merchant portal's own previewDeepLink has always done, so the two surfaces finally agree.\n\nWhy the token mattered rather than being merely untidy: a valid token makes publicTheme serve the DRAFT document, so the link the backoffice handed out for a LIVE shop opened the unpublished draft instead of the shop; and isVisible lets a token through merchant_paused on purpose, so that same link kept opening a shop the merchant had closed to everyone else. The token itself is correctly kept on going live, because that is how a paused merchant previews before reopening, so the fix is on the link, not on the token.\n\nThe panel is now honest about what it is showing: for a LIVE store it reads \"Shop link\" with a PUBLIC LINK badge and \"Shop deep link\" over the link, drops the expiry line and the \"Put back in preview\" button that the server refuses anyway, and when a LIVE store also has an unpublished draft it says that the link opens the published shop rather than the draft. Revoke and re-mint stay available, with a line explaining what revoking takes away.\n\nRead off the running page after the fix: AHW_EG LIVE gives rafeeqy:///store/AHW_EG, RAFEEQY_FIXTURE LIVE gives rafeeqy:///store/RAFEEQY_FIXTURE, TAWHEED_EG DRAFT still gives rafeeqy:///store/TAWHEED_EG?previewToken=terbcDDWMvtNhjW4yITR1dCGBPrxnTtyIoaA81h8NRY under the unchanged \"Private preview\" heading. tsc -b clean. QA-STOREHUB-014 PASS on all seven steps; QA-STOREHUB-005 BLOCKED on steps 1 to 6 because LIVE is a one-way door, which is T-0090.",
       "owner": "",
       "priority": "P1",
       "cases": [
@@ -1592,11 +1592,16 @@
         "QA-STOREHUB-014"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-02T00:53:59Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T00:43:37Z",
           "by": "cli"
         }
       ]
@@ -2577,5 +2582,5 @@
       ]
     }
   ],
-  "updated": "2026-09-02T00:43:13Z"
+  "updated": "2026-09-02T00:53:59Z"
 }
