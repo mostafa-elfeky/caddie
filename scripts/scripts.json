@@ -54,6 +54,25 @@
               }
             }
           ]
+        },
+        {
+          "id": "otp",
+          "label": "Sign-in OTP",
+          "default": "sent",
+          "choices": [
+            {
+              "id": "sent",
+              "label": "Delivered only",
+              "env": {}
+            },
+            {
+              "id": "exposed",
+              "label": "Also in the response (test logins)",
+              "env": {
+                "OTP_EXPOSE_IN_RESPONSE": "true"
+              }
+            }
+          ]
         }
       ]
     },
