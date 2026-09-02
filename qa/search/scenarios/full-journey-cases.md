@@ -188,7 +188,7 @@ Verify key dimensions, request reuse, candidate dedup, concurrent creation, TTL,
 
 - Cache keys, concurrency, dedup, TTL, refresh, invalidation, and persistence pass deterministically.
 
-## `QA-SEARCH-008` — Blocked providers and deep search expand safely without corrupting results
+## `QA-SEARCH-008` — Blocked providers, scoped re-runs and repeats widen a search without corrupting it
 
 | Field | Value |
 |---|---|
@@ -199,24 +199,30 @@ Verify key dimensions, request reuse, candidate dedup, concurrent creation, TTL,
 
 ### Objective
 
-Verify blocked/circuit/rate handling, search-more selection, merge, repeat, cancellation, and usage.
+Verify blocked/circuit/rate handling, and that every way a shopper can widen or re-run a search - scoping it to one store, repeating it, refreshing it, running two at once - stays isolated, idempotent and correctly charged.
 
 ### Preconditions and data
 
-- Healthy/blocked/rate-limited/timed-out providers, initial partial results, eligible additional stores, duplicate candidates.
+- Healthy/blocked/rate-limited/timed-out providers, initial partial results, a store to scope a
+  re-run to, and a caller whose plan still has a refresh pass.
+
+There is no search-more, deep-batch, merge or cancel API, and steps 2-4 do not pretend otherwise.
+A store-scoped search is an isolated request by design (`V79`): it takes its own canonical row and
+is never merged back into the all-store one. If an expansion feature is ever built, it earns its own
+case rather than being smuggled into this one.
 
 ### Steps and expected results
 
 | Step | Action | Expected result |
 |---:|---|---|
 | 1 | Run initial search with blocked/failed provider | Healthy batches complete; incomplete/provider reason is explicit; terminal state is reachable. |
-| 2 | Request more stores with eligible, exhausted and explicitly selected providers | Only permitted unsearched providers run; exhausted/no-op response is truthful. |
-| 3 | Merge late/deep batches containing duplicates and a new winner | Existing evidence stays stable; dedup/eligibility rerun; winner changes only for valid better offer. |
-| 4 | Repeat/cancel/concurrently request deep search and inspect quota | Work/usage is idempotent and bounded; stale cancelled events cannot mutate current result. |
+| 2 | Re-run the same query scoped to one store (`providerCode` with `forceRefresh`) | The scoped run takes its own canonical row (`scoped_provider_code`); it never claims, clobbers or refills the all-store row's candidates, is never served back as the all-store cached result, and leaves top-searches and popularity untouched. |
+| 3 | Repeat the same query unscoped, then again with `forceRefresh` past the cooldown | Both land on the one canonical row for that query instead of creating a second; candidates are deduplicated rather than doubled; the winner changes only for a genuinely better offer, and the refresh is gated by the caller's plan. |
+| 4 | Abort a stream mid-flight, then repeat it and run two of the same search at once, and inspect quota | Concurrent callers agree on one access grant rather than racing it; no allowance is spent twice for one search, and an aborted stream leaves nothing behind that a later repeat is charged for again. |
 
 ### Pass criteria
 
-- Provider failure, expansion eligibility, merge, winner, cancel, idempotency, and usage pass.
+- Provider failure, scoped isolation, canonical dedup, winner, refresh gating, concurrency, idempotency and usage all pass.
 
 ## `QA-SEARCH-009` — Quotas, validation, security, failures, retry, and observability agree
 

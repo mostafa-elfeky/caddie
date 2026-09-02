@@ -6284,7 +6284,7 @@
     },
     {
       "id": "QA-SEARCH-008",
-      "title": "Blocked providers and deep search expand safely without corrupting results",
+      "title": "Blocked providers, scoped re-runs and repeats widen a search without corrupting it",
       "surface": "search",
       "surface_name": "Search",
       "group": "Full Journey QA Cases",
@@ -6294,8 +6294,8 @@
       "type": "Provider resilience / Async workflow / Usage",
       "requirement": "Search plan G1–G14",
       "matrix": "",
-      "fingerprint": "b437ba14ebdc",
-      "objective": "Verify blocked/circuit/rate handling, search-more selection, merge, repeat, cancellation, and usage.",
+      "fingerprint": "7f3d18e2f3d9",
+      "objective": "Verify blocked/circuit/rate handling, and that every way a shopper can widen or re-run a search - scoping it to one store, repeating it, refreshing it, running two at once - stays isolated, idempotent and correctly charged.",
       "steps": [
         [
           "1",
@@ -6304,22 +6304,22 @@
         ],
         [
           "2",
-          "Request more stores with eligible, exhausted and explicitly selected providers",
-          "Only permitted unsearched providers run; exhausted/no-op response is truthful."
+          "Re-run the same query scoped to one store (`providerCode` with `forceRefresh`)",
+          "The scoped run takes its own canonical row (`scoped_provider_code`); it never claims, clobbers or refills the all-store row's candidates, is never served back as the all-store cached result, and leaves top-searches and popularity untouched."
         ],
         [
           "3",
-          "Merge late/deep batches containing duplicates and a new winner",
-          "Existing evidence stays stable; dedup/eligibility rerun; winner changes only for valid better offer."
+          "Repeat the same query unscoped, then again with `forceRefresh` past the cooldown",
+          "Both land on the one canonical row for that query instead of creating a second; candidates are deduplicated rather than doubled; the winner changes only for a genuinely better offer, and the refresh is gated by the caller's plan."
         ],
         [
           "4",
-          "Repeat/cancel/concurrently request deep search and inspect quota",
-          "Work/usage is idempotent and bounded; stale cancelled events cannot mutate current result."
+          "Abort a stream mid-flight, then repeat it and run two of the same search at once, and inspect quota",
+          "Concurrent callers agree on one access grant rather than racing it; no allowance is spent twice for one search, and an aborted stream leaves nothing behind that a later repeat is charged for again."
         ]
       ],
       "pass_criteria": [
-        "Provider failure, expansion eligibility, merge, winner, cancel, idempotency, and usage pass."
+        "Provider failure, scoped isolation, canonical dedup, winner, refresh gating, concurrency, idempotency and usage all pass."
       ],
       "missing": []
     },
