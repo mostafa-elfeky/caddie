@@ -10,6 +10,13 @@
         "by": "qaid",
         "at": "2026-08-31T22:55:16Z",
         "fingerprint": "d17cf9389fcd"
+      },
+      "Local — apps/mobile widget tests, real screen and notifier": {
+        "status": "PASS",
+        "note": "Local, apps/mobile widget tests against the real BrowseScreen and the real CatalogBrowseNotifier with a counting fake repository. That boundary is where this claim is observable at all: the case's own last criterion is about network calls, and the device shows a populated grid whether the app asked once or three times.\n\nBefore: entering the Deals tab recorded [buy-tags, price-drops, price-drops] — two reads of the drops feed for one entry. The cause was two microtasks racing around construction. BrowseScreen.initState defers applyEntryFilters to a microtask, and reading the notifier there is what first constructs it, so the notifier's own build() queued a second _refresh behind the one applyEntryFilters fired. The _requestId guard threw the first response away, but the request had already gone out.\n\nAfter: build() no longer refreshes on its own, and applyEntryFilters — the one entry point every mount calls — always fetches on its first call. Entering the Deals tab now records exactly one price-drops read and zero buy-catalog reads.\n\nChecked the half that could regress silently. The plain Browse tab arrives with exactly the filters the fresh default state already has, so with build() no longer fetching, it depends entirely on the new first-call rule. Added a standing test for it, and proved the test is not vacuous by removing the first-call condition and watching it fail with zero buy-catalog reads while the Deals test still passed. Restored, both pass.\n\nflutter test test/qa_mobile_025_deals_one_feed_test.dart: 2 tests, all passed. flutter analyze lib/features/browse: no issues beyond two pre-existing prefer_const_constructors infos in the test file.\n\nNot covered here: the routing half of this case, that /deals, /price-drops and /hot-deals all reach one screen with the tab selection following, was executed on a device in an earlier round and is unaffected by this change. A device re-check of the Deals tab still populating is queued behind the other mobile cards in flight, because building the app right now would compile a half-edited tree.",
+        "by": "qaid",
+        "at": "2026-09-02T01:08:27Z",
+        "fingerprint": "d17cf9389fcd"
       }
     },
     "QA-MOBILE-026": {

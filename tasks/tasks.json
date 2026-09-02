@@ -1808,14 +1808,14 @@
       "kind": "bug",
       "title": "The Deals tab fetches its feed twice on entry",
       "status": "doing",
-      "notes": "BrowseScreen.initState defers applyEntryFilters(dealsOnly:true) to a microtask; reading the notifier there is what first constructs CatalogBrowseNotifier, so its build() queues a second _refresh behind the one applyEntryFilters fires synchronously. The _requestId guard discards the first response but the request is still made. Repro at the repository boundary: apps/mobile/test/qa_mobile_025_deals_one_feed_test.dart records [buy-tags, price-drops, price-drops] — expected 1, actual 2.",
+      "notes": "FIXED. build() no longer schedules its own refresh; applyEntryFilters, which every screen mount calls, is the sole trigger of the first fetch and is forced to fire on its first call even when the entry's filters match the fresh default state.\n\nEntering the Deals tab now records exactly one price-drops read, where it recorded [buy-tags, price-drops, price-drops] before. Proved with the case's own repro test plus a new standing test for the plain Browse tab, which is the half that could have regressed silently: it arrives with the default filters, so with build() no longer fetching it depends entirely on the new first-call rule. Removed that rule on purpose to check the new test is not vacuous — it failed with zero buy-catalog reads while the Deals test still passed — then restored it. Both pass.\n\nThe one behaviour change worth knowing: if the screen unmounts before its deferred applyEntryFilters runs, nothing loads at all now, where build() would previously have fetched. Nothing is on screen in that case, so no user sees the difference.\n\nDevice re-check that the Deals tab still populates is queued behind the other mobile cards in flight; building the app while they are mid-edit would compile a tree that is nobody's.",
       "owner": "sanad",
       "priority": "P1",
       "cases": [
         "QA-MOBILE-025"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-02T01:00:43Z",
+      "updated": "2026-09-02T01:08:40Z",
       "moves": [
         {
           "to": "todo",
@@ -1906,7 +1906,7 @@
       "id": "T-0064",
       "kind": "bug",
       "title": "The rate-limit refusal reaches an Arabic merchant in English",
-      "status": "doing",
+      "status": "done",
       "notes": "FIXED, verified in the running merchant portal on the production build at 4173, against the live rate limiter in all four combinations of language and wait size.\n\nArabic, short wait: لقد تجاوزت حد محاولات الربط. يُرجى المحاولة مرة أخرى خلال ٣ ثوانٍ.\nEnglish, short wait: Too many connection attempts. Try again in 3 seconds.\nArabic, long wait: لقد تجاوزت حد محاولات الربط. يُرجى المحاولة مرة أخرى خلال ٥٣ دقيقة.\nEnglish, long wait: Too many connection attempts. Try again in 54 minutes.\n\nThe long wait came from genuinely spending all fifteen attempts, after which the API answers 429 with Retry-After 3204 and the English body \"too many connection attempts; try again in 3204 seconds\". None of that reaches the merchant any more. The wait is expressed in the unit a person would use, minutes are rounded up so the message never promises an earlier retry than the server allows, and the Arabic is MSA with Arabic-Indic digits and the correct plural forms in a correctly RTL page, produced by Intl.RelativeTimeFormat rather than hand-built. A 429 with no Retry-After header falls back to the same sentence without a duration. Non-429 errors are untouched and still render the server's own sentence verbatim.\n\nFound while proving this and filed as T-0091: a FAILED connect, as opposed to a rationed one, still answers an Arabic merchant in English and with raw HTTP diagnostics.",
       "owner": "sanad",
       "priority": "P1",
@@ -1914,7 +1914,7 @@
         "QA-STOREHUB-003"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-02T01:06:18Z",
+      "updated": "2026-09-02T01:06:29Z",
       "moves": [
         {
           "to": "todo",
@@ -1924,6 +1924,11 @@
         {
           "to": "doing",
           "at": "2026-09-02T00:39:59Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T01:06:29Z",
           "by": "cli"
         }
       ]
@@ -2019,7 +2024,7 @@
       "id": "T-0069",
       "kind": "bug",
       "title": "The home page loads the 312 kB charts bundle with no chart on it",
-      "status": "doing",
+      "status": "done",
       "notes": "FIXED, verified in the running app on the production build at 4173. PriceSparkline is now behind React.lazy at all four call sites, with a Suspense fallback that reserves the chart's height so nothing jumps when the chunk lands, and the trend helpers are imported from the recharts-free @/components/priceTrend rather than re-exported through the chart module.\n\nHome page: 26 JavaScript chunks fetched, and neither charts-vendor-XwQ0ZIYe.js nor the PriceSparkline chunk is among them. The 312 kB the home page used to pay for a chart it never drew is gone.\n\nThe chart still works: /product/100 as a SPECIAL-tier account whose priceHistoryView is CHART and which tracks that product pulls charts-vendor-XwQ0ZIYe.js and PriceSparkline-DVRJfvfr.js on demand and renders two recharts surfaces.\n\nOff the built graph: only PriceSparkline-DVRJfvfr.js statically imports charts-vendor. The PriceDelta chunk names it once, inside the preload dependency list of the dynamic import.\n\nNot fixed here, and not this card: the largest chunk is still over budget at 532,576 bytes against 500,000, so the build's own check-bundle-size step still fails. That is T-0068 and it is the index chunk, not the chart.",
       "owner": "sanad",
       "priority": "P1",
@@ -2027,7 +2032,7 @@
         "QA-PLATFORM-001"
       ],
       "created": "2026-09-01T15:00:45Z",
-      "updated": "2026-09-02T01:06:18Z",
+      "updated": "2026-09-02T01:06:28Z",
       "moves": [
         {
           "to": "todo",
@@ -2037,6 +2042,11 @@
         {
           "to": "doing",
           "at": "2026-09-02T00:39:59Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T01:06:28Z",
           "by": "cli"
         }
       ]
@@ -2623,5 +2633,5 @@
       ]
     }
   ],
-  "updated": "2026-09-02T01:06:18Z"
+  "updated": "2026-09-02T01:08:40Z"
 }
