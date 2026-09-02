@@ -1737,7 +1737,7 @@
         "QA-STOREHUB-032"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-02T01:00:42Z",
+      "updated": "2026-09-02T01:16:25Z",
       "moves": [
         {
           "to": "todo",
@@ -1755,20 +1755,25 @@
       "id": "T-0058",
       "kind": "bug",
       "title": "The app's own screens break at the largest accessibility text size",
-      "status": "todo",
+      "status": "doing",
       "notes": "At accessibility-extra-extra-extra-large: /deals draws BOTTOM OVERFLOWED BY 98 PIXELS on every product card and pushes the price row out of the card; /search overflows 3px on each الأكثر بحثًا card; the app bar clips its own title on /profile and /notifications; home category chips collapse to bare ellipses; store tile names, the search placeholder and every bottom-nav label truncate mid-word. The drawer and /plan are the good cases — they wrap and grow. At content_size large everything is clean.",
-      "owner": "",
+      "owner": "sanad",
       "priority": "P1",
       "cases": [
         "QA-MOBILE-030"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-02T01:16:25Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:40:05Z",
           "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T01:16:25Z",
+          "by": "qaid"
         }
       ]
     },
@@ -1807,7 +1812,7 @@
       "id": "T-0060",
       "kind": "bug",
       "title": "The Deals tab fetches its feed twice on entry",
-      "status": "doing",
+      "status": "done",
       "notes": "FIXED. build() no longer schedules its own refresh; applyEntryFilters, which every screen mount calls, is the sole trigger of the first fetch and is forced to fire on its first call even when the entry's filters match the fresh default state.\n\nEntering the Deals tab now records exactly one price-drops read, where it recorded [buy-tags, price-drops, price-drops] before. Proved with the case's own repro test plus a new standing test for the plain Browse tab, which is the half that could have regressed silently: it arrives with the default filters, so with build() no longer fetching it depends entirely on the new first-call rule. Removed that rule on purpose to check the new test is not vacuous — it failed with zero buy-catalog reads while the Deals test still passed — then restored it. Both pass.\n\nThe one behaviour change worth knowing: if the screen unmounts before its deferred applyEntryFilters runs, nothing loads at all now, where build() would previously have fetched. Nothing is on screen in that case, so no user sees the difference.\n\nDevice re-check that the Deals tab still populates is queued behind the other mobile cards in flight; building the app while they are mid-edit would compile a tree that is nobody's.",
       "owner": "sanad",
       "priority": "P1",
@@ -1825,6 +1830,11 @@
         {
           "to": "doing",
           "at": "2026-09-02T01:00:42Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T01:08:40Z",
           "by": "cli"
         }
       ]
@@ -2003,20 +2013,30 @@
       "id": "T-0068",
       "kind": "bug",
       "title": "The storefront bundle is over its own budget and the build fails",
-      "status": "todo",
+      "status": "done",
       "notes": "pnpm build in apps/storefront: vite builds fine, then check-bundle-size.mjs\nthrows — the entry chunk is over the 500,000 byte per-chunk budget, so the build\nexits 1 and a release cannot be cut from this branch until the chunk is split or\nthe budget is deliberately raised.\n\nRe-measured 2026-09-02 and it is not drifting from anything local: with every\nworking-tree edit to storefront source stashed, npx vite build produces\nindex-BOXqqWfJ.js at 532,147 bytes. With the reduced-motion and my-rentals title\nfixes applied the same chunk is 532,212 bytes, so those add 65 bytes and are not\nthe cause. The budget has simply been below what this entry chunk weighs.\n\nTwo different decisions, and one of them has to be taken: split the entry chunk\nso it fits the budget it was given, or move the budget to a number this app can\nhonestly hit. Until then every build reports a failure that says nothing about\nthe change being built, which is exactly how a real regression gets waved\nthrough.",
-      "owner": "",
+      "owner": "sanad",
       "priority": "P1",
       "cases": [
         "QA-PLATFORM-001"
       ],
       "created": "2026-09-01T14:54:25Z",
-      "updated": "2026-09-02T00:27:47Z",
+      "updated": "2026-09-02T01:28:40Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:54:25Z",
           "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T01:16:25Z",
+          "by": "qaid"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T01:28:40Z",
+          "by": "qaid"
         }
       ]
     },
@@ -2354,19 +2374,29 @@
       "id": "T-0080",
       "kind": "bug",
       "title": "Dormant catalogue products can no longer be added to a plan",
-      "status": "todo",
+      "status": "done",
       "notes": "Introduced by 4f5659b2 while closing T-0039. ProductTypeaheadController now filters to status='ACTIVE'. But INACTIVE is not a hidden or withdrawn product: ProductService.syncProductStatus (line ~230) sets ACTIVE if the product is rentable, tryable, price-tracked or has a PENDING plan item, and INACTIVE otherwise -- a dormant catalogue row. The removed comment said the inclusion was deliberate: picking such a row from the add bar is what re-activates its tracking. Measured now: product 121 'Probe slot 1 replacement part component' and 120 'zzz gadget qa accessories' are both INACTIVE and typeahead returns an empty list for 'probe', 'slot'. Consumers are user surfaces, not staff ones: storefront PlanDetailPage.tsx:1183 and mobile plans_repository.dart:113. So the catalogue add bar can now only offer products somebody already tracks, and a product that goes dormant cannot be picked up again from it. The disclosure hole itself is already closed by the interceptor, which 404s the child routes regardless of what typeahead lists, so the two halves need to agree on one answer: either a dormant product is publicly addressable (interceptor should allow the parent read for it) or it is not (and the plan add bar needs another route to it). Product call, not a mechanical fix.",
-      "owner": "",
+      "owner": "qaid",
       "priority": "P1",
       "cases": [
         "QA-API-014"
       ],
       "created": "2026-09-01T18:14:19Z",
-      "updated": "2026-09-01T18:14:19Z",
+      "updated": "2026-09-02T01:36:47Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T18:14:19Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T01:25:41Z",
+          "by": "qaid"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T01:36:47Z",
           "by": "qaid"
         }
       ]
@@ -2396,19 +2426,29 @@
       "id": "T-0082",
       "kind": "bug",
       "title": "A search dies when its signed-in user has no row",
-      "status": "todo",
+      "status": "done",
       "notes": "SearchRequestAccessService.grant inserts into app.search_request_access, whose user_id carries a foreign key to app.users. When the JWT names a user id with no row, the insert throws DataIntegrityViolationException and the whole search fails - the grant is inside the search path, not beside it. Seen locally in SearchOrchestrationIntegrationTest: deniedGuestQuotaReturnsCanonicalSseErrorAndStartsNoScrape and cacheIdentityIncludesMaxPriceAndForceRefreshReusesCanonicalSlot both fail with 'Key (user_id)=(1) is not present in table users', thrown from SearchRequestAccessService.grant line 21 via grantIfAbsent. Introduced with the ownership gate in f1ead4c1. In production every live JWT normally has a row, so the exposure is a token that outlives its account - a deleted account still holding a token would 500 every search instead of simply owning nothing. Recording ownership must never be able to fail the search that earned it.",
-      "owner": "",
+      "owner": "qaid",
       "priority": "P1",
       "cases": [
         "QA-SEARCH-009"
       ],
       "created": "2026-09-01T18:41:49Z",
-      "updated": "2026-09-01T18:41:49Z",
+      "updated": "2026-09-02T01:25:26Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T18:41:49Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T01:16:25Z",
+          "by": "qaid"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T01:25:26Z",
           "by": "qaid"
         }
       ]
@@ -2417,19 +2457,29 @@
       "id": "T-0083",
       "kind": "bug",
       "title": "Relevance calls a different model a match when the title says it fits the searched one",
-      "status": "todo",
+      "status": "done",
       "notes": "Logitech MX Keys Mini for Logitech MX Keys scores MATCHING 0.966 against the query Logitech MX Keys, on the running 8010 after 87d75b5d. It is neither an accessory nor the product: it is a different keyboard whose title names the searched one as compatibility. The cross-encoder reads that as near-identical text. rule_scorer already carries _ACCESSORY_COMPAT_PHRASES (compatible with, designed for, for iphone, متوافق مع) for the accessory case, but nothing catches a sibling model hiding behind for. Any rule here has to leave the honest controls alone: Logitech MX Keys Advanced Wireless Illuminated Keyboard must stay MATCHING at 0.995, and Silicone Case for Apple iPhone 15 must stay ACCESSORY. Probe script pattern is in the QA-SEARCH-005 verdict.",
-      "owner": "",
+      "owner": "sanad",
       "priority": "P1",
       "cases": [
         "QA-SEARCH-005"
       ],
       "created": "2026-09-01T18:50:49Z",
-      "updated": "2026-09-01T18:50:49Z",
+      "updated": "2026-09-02T01:31:56Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T18:50:49Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T01:16:25Z",
+          "by": "qaid"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T01:31:56Z",
           "by": "qaid"
         }
       ]
@@ -2438,19 +2488,29 @@
       "id": "T-0084",
       "kind": "bug",
       "title": "Relevance calls an open-box phone an accessory",
-      "status": "todo",
+      "status": "done",
       "notes": "Open Box Apple iPhone 15 128GB Blue comes back ACCESSORY 0.29 from the cross-encoder on 8010. The exclusion is safe - it is not offered as the product - but the reason code is wrong, and QA-SEARCH-005 step 3 asks the reason code to identify the exclusion. Since 87d75b5d the condition guard demotes not-new listings only out of EXACT/MATCHING/LIKELY, and deliberately does not touch ACCESSORY, because a used accessory really is an accessory. Fixing this means letting the condition guard also correct a not-new listing the model called ACCESSORY when the title is the product itself, which needs the product/accessory distinction the guard does not currently have.",
-      "owner": "",
+      "owner": "sanad",
       "priority": "P2",
       "cases": [
         "QA-SEARCH-005"
       ],
       "created": "2026-09-01T18:50:49Z",
-      "updated": "2026-09-01T18:50:49Z",
+      "updated": "2026-09-02T01:31:56Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T18:50:49Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T01:16:25Z",
+          "by": "qaid"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T01:31:56Z",
           "by": "qaid"
         }
       ]
@@ -2594,19 +2654,29 @@
       "id": "T-0090",
       "kind": "bug",
       "title": "A LIVE shop can never record a fresh merchant approval",
-      "status": "todo",
+      "status": "done",
       "notes": "Proved on the running backend, store 5 (ENNAP_EG, LIVE): POST /api/stores/5/theme/merchant-approval returns 400 \"an active preview is required before merchant approval can be recorded\" because StoreHubService.recordMerchantApproval (line 1143) demands store_status = PREVIEW with an unexpired preview token, and POST /api/stores/5/theme/status with PREVIEW returns 400 \"a live store cannot move back to preview or draft\" because setStatus (line 1067) makes LIVE a one-way door. MerchantService.submitForReview goes through the same recordMerchantApproval, and MerchantService.startPreview refuses a LIVE store too, so the merchant's own path is shut as well.\n\nThe consequence: the moment a LIVE shop's published_doc_hash stops matching approved_doc_hash, publish (line 951 to requireLiveStore, line 1410) refuses every further publish, and there is no call in the system that can record a fresh approval to unstick it. That is exactly the state the six shops on T-0085 were in, and the only way out was a hand-written UPDATE. The gate needs a door: either allow recordMerchantApproval on a LIVE store against its own published or draft document, or allow a LIVE store to take a preview without going off the air.\n\nSettle it against QA-STOREHUB-006, which currently passes only because the residue was cleared by hand.",
-      "owner": "",
+      "owner": "sanad",
       "priority": "P1",
       "cases": [
         "QA-STOREHUB-006"
       ],
       "created": "2026-09-02T00:43:03Z",
-      "updated": "2026-09-02T00:43:03Z",
+      "updated": "2026-09-02T01:40:36Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-02T00:43:03Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T01:24:02Z",
+          "by": "qaid"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T01:40:36Z",
           "by": "qaid"
         }
       ]
@@ -2631,7 +2701,250 @@
           "by": "qaid"
         }
       ]
+    },
+    {
+      "id": "T-0092",
+      "kind": "task",
+      "title": "iOS App Store release — post-enrolment path",
+      "status": "testing",
+      "notes": "Apple Developer membership approved 2026-09-02 (enrolment CRNYYJY2CR). Work: read paid Team ID, update DEVELOPMENT_TEAM x3 in project.pbxproj, enable SIWA+Push on the App ID, APNs key to Firebase, register app in App Store Connect, real AdMob ids + SKAdNetworkItems, 6.9in screenshots, bump build number, build-ios-release.sh, upload.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [],
+      "created": "2026-09-02T01:24:46Z",
+      "updated": "2026-09-02T11:50:59Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T01:24:46Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T01:24:51Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T06:52:09Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0093",
+      "kind": "bug",
+      "title": "An over-quota guest pays for an AI enrichment call before anything refuses the search",
+      "status": "todo",
+      "notes": "Uncovered while fixing T-0082, which was masking it. With the foreign-key abort gone,\nSearchOrchestrationIntegrationTest.deniedGuestQuotaReturnsCanonicalSseErrorAndStartsNoScrape now\nfails further along: NullPointerException \"Cannot invoke QueryEnrichmentResult.failed() because\nenrichment is null\" at ProductSearchService line 2474.\n\nThe immediate cause is a test gap: the test stubs guestUsageService to deny the quota but never\nstubs queryEnrichmentService.enrich, and the unstubbed MockitoBean returns null. The reason it\nnever mattered is that the search used to die at the access grant before it ever reached\nenrichment.\n\nBut the reason enrichment is reached at all is the part worth a decision. The guest quota gate is\nat ProductSearchService line 271, AFTER initializeSearch at line 264 — so a guest who is already\nover quota has the canonical request row created and an AI enrichment call made and paid for\nbefore anything checks whether they were allowed to search. On denial, releaseUsageCharge frees the\nclaim but the request row stays: the test's closing assertion, that no row named the query, encodes\nthe older contract where the denial came first.\n\nTwo things to settle, and they are one decision:\n - should the quota denial happen before the enrichment spend, so a refused search costs nothing;\n - and does the persisted row for a refused search count as the impossible state QA-SEARCH-009\n   step 3 forbids, or is it deliberate (the canonical slot has to exist for the atomic claim)?\n\nWhichever way it goes, the test then needs to encode the answer rather than the 2026-08 one.\nMeasured 2026-09-02 on the local backend: 5 tests in the class, 4 pass, this one fails.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-SEARCH-009"
+      ],
+      "created": "2026-09-02T01:25:00Z",
+      "updated": "2026-09-02T01:25:00Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T01:25:00Z",
+          "by": "qaid"
+        }
+      ]
+    },
+    {
+      "id": "T-0094",
+      "kind": "bug",
+      "title": "Splitting the storefront entry chunk did not make the first paint lighter",
+      "status": "todo",
+      "notes": "Left standing by T-0068. Splitting the message tables and the guide prose out of the entry chunk\ntook it from 532,576 to 280,553 bytes and put the build back under its 500 kB budget, but it did\nnot make the first paint any lighter: both new chunks are static dependencies of the entry, so\nVite emits modulepreload for them and the browser fetches them before the first render anyway.\n\nMeasured on the built bundle at localhost:4173 on 2026-09-02: loading the HOME page fetches\nguides-content (69,631 bytes) even though the shopper never opened a guide. Critical-path JS went\nfrom 6 files / 1,008,794 bytes to 8 files / 1,009,208 bytes — 414 bytes heavier, not lighter.\n\nSo the budget is honest again but the original concern behind it is not addressed. Two changes\nwould actually cut the critical path, and both are behaviour changes rather than build config,\nwhich is why T-0068 deliberately did not make them:\n\n 1. guides-content is in the entry graph because App.tsx imports getGuide/guideCopy from\n    @/guides/registry and resolves each guide's SEO title and description SYNCHRONOUSLY\n    (App.tsx around lines 1085, 1188 and 3493). Deferring it means splitting the registry into\n    synchronous metadata and asynchronous bodies, or making the SEO application async — which\n    changes when the title lands, on pages that exist to be crawlable for AdSense. That is a\n    product call.\n 2. locales ships both languages, 182,806 bytes, when only one ever renders. src/locales/index.ts\n    imports en and ar statically because tr() is synchronous and the language toggles at runtime.\n    Loading the inactive language on demand changes tr's contract.\n\nNeither is urgent — nothing is broken — but the budget will keep being the only thing anyone looks\nat until one of them is taken.",
+      "owner": "",
+      "priority": "P3",
+      "cases": [
+        "QA-PLATFORM-001"
+      ],
+      "created": "2026-09-02T01:28:17Z",
+      "updated": "2026-09-02T01:28:17Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T01:28:17Z",
+          "by": "qaid"
+        }
+      ]
+    },
+    {
+      "id": "T-0095",
+      "kind": "bug",
+      "title": "Relevance calls MX Keys Mini and MX Keys S a match for MX Keys",
+      "status": "todo",
+      "notes": "Measured end to end on 2026-09-02, on a real forceRefresh search for \"Logitech MX Keys\" through\nthe running backend into the deployed 8010 cross-encoder: 76 candidates, no errors, 42 of them\nMATCHING. Among those 42 are Logitech MX Keys Mini, MX Keys S, MX Keys S Combo and MX Keys Combo\nfor Business — every one a different SKU from the MX Keys the shopper asked for, all at p=0.96 to\n0.98.\n\nThe cross-encoder handles this correctly for phones and not for keyboards. QA-SEARCH-005 step 2\nis satisfied for Apple: \"Apple iPhone 15 Pro Max 256GB\" against \"Apple iPhone 15\" comes back\nALTERNATIVE 0.5647 and is not rescued to a match. The same relationship in the Logitech family —\na suffix that names a different model in the same line — is read as the product itself.\n\nThis is NOT what T-0083 fixed. T-0083 was the narrow structural case, a title naming the searched\nproduct after a compatibility connector, and that shape is now demoted correctly. This is the\nbroader one: a model suffix (Mini, S, Combo, Pro, Plus, Max, Lite) that the query did not ask for\nshould push a candidate to ALTERNATIVE the way Pro Max already does, whatever the family.\n\nWhy it matters beyond a label: best-deal ranking picks from the MATCHING set, so a cheaper Mini\ncan win the pick for a shopper who asked for the full-size keyboard, and the price comparison is\nthen between two different products. Worth checking that specific consequence before deciding how\nhard to fix it.\n\nRelated: _unrequested_variant_modifiers and VARIANT_MODIFIER_TERMS already exist in rule_scorer.py\nfor roughly this purpose, so the shape of an answer may already be in the file.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-SEARCH-005"
+      ],
+      "created": "2026-09-02T01:31:34Z",
+      "updated": "2026-09-02T01:31:34Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T01:31:34Z",
+          "by": "qaid"
+        }
+      ]
+    },
+    {
+      "id": "T-0096",
+      "kind": "bug",
+      "title": "Archiving a plan leaves every product in it ACTIVE for ever",
+      "status": "todo",
+      "notes": "Found while proving T-0080 end to end on 2026-09-02, and NOT caused by it — T-0080 only changed\nwhat the typeahead lists.\n\nMeasured on the running backend. Removing a plan ITEM does the right thing: added product 120 to a\nplan (status went INACTIVE to ACTIVE), deleted the item, and it went straight back to INACTIVE,\nbecause removeItem calls deactivateProductIfOrphaned. Deleting the PLAN does not: added product 121\nto plan 187, deleted the plan (204... 200 OK), and 121 stayed ACTIVE and publicly readable. I had to\nclear it by hand.\n\nThe reason is that DELETE /api/plans/{id} is not a delete. ShoppingPlanController line 165 maps it\nto planService.archive, and archive (ShoppingPlanService line 496) does exactly one thing: sets the\nplan's status to ARCHIVED. It never revisits the products of the plan's items, so every item stays\nPENDING, hasPendingPlan stays true for each product, and syncProductStatus would keep every one of\nthem ACTIVE even if something asked it.\n\nSo a shopper who archives a plan leaves every product in it ACTIVE indefinitely. Two consequences\nworth separating before deciding anything:\n\n - ACTIVE is what the price-tracking scheduler filters on, so archived plans may keep costing\n   scrapes. Check whether the sweep also requires track_price before assuming a real cost — if it\n   does, the practical cost is small and this is mostly a correctness untidiness.\n - ACTIVE is also what ProductReadEligibilityInterceptor uses to decide public readability, so\n   archiving a plan silently leaves its products publicly addressable. That is the more interesting\n   half, given that whole gate exists to answer exactly this question.\n\nIt may well be deliberate: an archived plan can presumably be restored, and its prices should be\ncurrent when it is. If so the code should say so, because right now the asymmetry between removing\nan item and archiving the plan that holds it looks like an oversight rather than a decision.",
+      "owner": "",
+      "priority": "P3",
+      "cases": [
+        "QA-API-014"
+      ],
+      "created": "2026-09-02T01:36:16Z",
+      "updated": "2026-09-02T01:36:16Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T01:36:16Z",
+          "by": "qaid"
+        }
+      ]
+    },
+    {
+      "id": "T-0097",
+      "kind": "task",
+      "title": "iOS: no ads while a build carries Google's test ad units",
+      "status": "done",
+      "notes": "showAds now returns false when AdsConfig.usingTestIds. iOS ships ad-free (test ids); Android release keeps ads via injected real unit ids.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-02T01:43:30Z",
+      "updated": "2026-09-02T06:52:09Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T01:43:30Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T06:26:33Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T06:29:45Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T06:52:09Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0098",
+      "kind": "bug",
+      "title": "Sign in with Apple is hidden on iOS — guideline 4.8 rejection",
+      "status": "done",
+      "notes": "sign_in_screen.dart _appleLoginEnabled=false while Google is unconditional. Paid team + SIWA capability + entitlement all landed 2026-09-02; the flag was not flipped. Verified on the iPhone 17 Pro Max simulator: the sign-in sheet shows Google and email only.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [],
+      "created": "2026-09-02T08:49:34Z",
+      "updated": "2026-09-02T09:08:21Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T08:49:34Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T08:49:44Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T09:02:50Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T09:08:21Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0099",
+      "kind": "bug",
+      "title": "iOS privacy manifest named a purpose Apple does not define",
+      "status": "done",
+      "notes": "PrivacyInfo.xcprivacy used NSPrivacyCollectedDataTypePurposeCustomerSupport in three entries. Apple defines six purposes and that is not one of them. Fixed in d20f4c8a; shipped in build 1.4.0(8).",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-02T09:02:50Z",
+      "updated": "2026-09-02T09:02:55Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T09:02:50Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T09:02:55Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0100",
+      "kind": "task",
+      "title": "EU App Store availability is off until trader status is verified",
+      "status": "todo",
+      "notes": "Apple's DSA trader declaration blocks EU distribution. Verification failed on 2026-09-02: neither SMS nor the voice call from id.apple.com reached the Egyptian number, so the trader contact could not be confirmed. The 27 EU member-state storefronts were deselected in App Store Connect (Pricing and Availability -> App Availability, now 148 available / 27 not available) so the listing and reality agree and 1.4.0 can ship. To undo: use a phone that receives international SMS or calls, complete Business -> Agreements -> Compliance -> Digital Services Act, then re-add the 27 territories via Manage Availability. Availability changes appear on the App Store within 24h and need no new build.",
+      "owner": "",
+      "priority": "P3",
+      "cases": [],
+      "created": "2026-09-02T11:50:54Z",
+      "updated": "2026-09-02T11:50:54Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T11:50:54Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0101",
+      "kind": "task",
+      "title": "Plan comments are user-to-user content — Guideline 1.2 needs report/block",
+      "status": "todo",
+      "notes": "The App Privacy and app-review answers now declare Messaging and Chat = Yes, because plan items carry a comment thread shared with plan members (apps/mobile/lib/features/plans/presentation/screens/plan_detail_screen.dart:2097, plans_repository.dart:186). Guideline 1.2 expects UGC apps to offer a way to report objectionable content and block an abusive member. Neither exists today. Not a submission blocker for 1.4.0, but it is the most likely reason a future review pushes back.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-02T11:50:59Z",
+      "updated": "2026-09-02T11:50:59Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T11:50:59Z",
+          "by": "cli"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-02T01:08:40Z"
+  "updated": "2026-09-02T11:50:59Z"
 }
