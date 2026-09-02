@@ -2707,12 +2707,12 @@
       "kind": "task",
       "title": "iOS App Store release — post-enrolment path",
       "status": "testing",
-      "notes": "1.4.0 (8) SUBMITTED 2026-09-02 — 'Waiting for Review'. Availability is EGYPT ONLY. Release option is 'Automatically release this version', so approval puts it live with no further click. The APNs key must be in Firebase BEFORE that or push is dead for real users on day one: console -> rafeeky-d4f74 -> Cloud Messaging -> iOS app 1:924689756547:ios:85f6d192210d1d2e7c46b6, key JXVGKQ668R, team B336A68VNB.",
+      "notes": "1.4.0 (8) SUBMITTED 2026-09-02, 'Waiting for Review'. Availability EGYPT ONLY. Auto-release on approval. APNs key UPLOADED to Firebase 2026-09-02: production slot shows JXVGKQ668R / B336A68VNB, verified after reload. NOT yet proved end-to-end — zero fcm:// rows in app.user_push_subscriptions, so no device has ever registered; the simulator gets no APNs token. First real test needs an iPhone on the TestFlight build. NOTE the key id is JXVGKQ668R with a DIGIT 8; it was recorded as ...66BR for hours, including in the .p8 filename.",
       "owner": "",
       "priority": "P1",
       "cases": [],
       "created": "2026-09-02T01:24:46Z",
-      "updated": "2026-09-02T12:20:23Z",
+      "updated": "2026-09-02T12:45:48Z",
       "moves": [
         {
           "to": "todo",
@@ -2946,5 +2946,5 @@
       ]
     }
   ],
-  "updated": "2026-09-02T12:20:23Z"
+  "updated": "2026-09-02T12:45:48Z"
 }
