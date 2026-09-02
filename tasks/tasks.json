@@ -2707,7 +2707,7 @@
       "kind": "task",
       "title": "iOS App Store release — post-enrolment path",
       "status": "testing",
-      "notes": "1.4.0 (8) SUBMITTED 2026-09-02 — 'Waiting for Review'. Availability is EGYPT ONLY. Release option is 'Automatically release this version', so approval puts it live with no further click. The APNs key must be in Firebase BEFORE that or push is dead for real users on day one: console -> rafeeky-d4f74 -> Cloud Messaging -> iOS app 1:924689756547:ios:85f6d192210d1d2e7c46b6, key JXVGKQ66BR, team B336A68VNB.",
+      "notes": "1.4.0 (8) SUBMITTED 2026-09-02 — 'Waiting for Review'. Availability is EGYPT ONLY. Release option is 'Automatically release this version', so approval puts it live with no further click. The APNs key must be in Firebase BEFORE that or push is dead for real users on day one: console -> rafeeky-d4f74 -> Cloud Messaging -> iOS app 1:924689756547:ios:85f6d192210d1d2e7c46b6, key JXVGKQ668R, team B336A68VNB.",
       "owner": "",
       "priority": "P1",
       "cases": [],
