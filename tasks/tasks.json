@@ -2707,12 +2707,12 @@
       "kind": "task",
       "title": "iOS App Store release — post-enrolment path",
       "status": "testing",
-      "notes": "Apple Developer membership approved 2026-09-02 (enrolment CRNYYJY2CR). Work: read paid Team ID, update DEVELOPMENT_TEAM x3 in project.pbxproj, enable SIWA+Push on the App ID, APNs key to Firebase, register app in App Store Connect, real AdMob ids + SKAdNetworkItems, 6.9in screenshots, bump build number, build-ios-release.sh, upload.",
+      "notes": "1.4.0 (8) SUBMITTED 2026-09-02 — App Store Connect state 'Waiting for Review'. Release option is 'Automatically release this version', so approval puts it live in 148 countries with no further click. The APNs key must be in Firebase BEFORE that happens or push is dead for real users on day one (T-0092 note: console -> rafeeky-d4f74 -> Cloud Messaging -> iOS app 1:924689756547:ios:85f6d192210d1d2e7c46b6, key JXVGKQ66BR, team B336A68VNB).",
       "owner": "",
       "priority": "P1",
       "cases": [],
       "created": "2026-09-02T01:24:46Z",
-      "updated": "2026-09-02T11:50:59Z",
+      "updated": "2026-09-02T12:16:05Z",
       "moves": [
         {
           "to": "todo",
@@ -2946,5 +2946,5 @@
       ]
     }
   ],
-  "updated": "2026-09-02T11:50:59Z"
+  "updated": "2026-09-02T12:16:05Z"
 }
