@@ -2707,12 +2707,12 @@
       "kind": "task",
       "title": "iOS App Store release — post-enrolment path",
       "status": "testing",
-      "notes": "1.4.0 (8) SUBMITTED 2026-09-02 — App Store Connect state 'Waiting for Review'. Release option is 'Automatically release this version', so approval puts it live in 148 countries with no further click. The APNs key must be in Firebase BEFORE that happens or push is dead for real users on day one (T-0092 note: console -> rafeeky-d4f74 -> Cloud Messaging -> iOS app 1:924689756547:ios:85f6d192210d1d2e7c46b6, key JXVGKQ66BR, team B336A68VNB).",
+      "notes": "1.4.0 (8) SUBMITTED 2026-09-02 — 'Waiting for Review'. Availability is EGYPT ONLY. Release option is 'Automatically release this version', so approval puts it live with no further click. The APNs key must be in Firebase BEFORE that or push is dead for real users on day one: console -> rafeeky-d4f74 -> Cloud Messaging -> iOS app 1:924689756547:ios:85f6d192210d1d2e7c46b6, key JXVGKQ66BR, team B336A68VNB.",
       "owner": "",
       "priority": "P1",
       "cases": [],
       "created": "2026-09-02T01:24:46Z",
-      "updated": "2026-09-02T12:16:05Z",
+      "updated": "2026-09-02T12:20:23Z",
       "moves": [
         {
           "to": "todo",
@@ -2912,12 +2912,12 @@
       "kind": "task",
       "title": "EU App Store availability is off until trader status is verified",
       "status": "todo",
-      "notes": "Apple's DSA trader declaration blocks EU distribution. Verification failed on 2026-09-02: neither SMS nor the voice call from id.apple.com reached the Egyptian number, so the trader contact could not be confirmed. The 27 EU member-state storefronts were deselected in App Store Connect (Pricing and Availability -> App Availability, now 148 available / 27 not available) so the listing and reality agree and 1.4.0 can ship. To undo: use a phone that receives international SMS or calls, complete Business -> Agreements -> Compliance -> Digital Services Act, then re-add the 27 territories via Manage Availability. Availability changes appear on the App Store within 24h and need no new build.",
+      "notes": "Availability is now EGYPT ONLY (1 of 175), set 2026-09-02 at the user's instruction — so the EU is off along with 146 other territories, not specially. The DSA trader declaration is still the thing that gates the EU in particular whenever expansion happens: verification failed because neither Apple's SMS nor its voice call reaches the Egyptian number, and the honest answer is 'trader' (ad revenue is commercial activity). Before adding any EU territory: Business -> Agreements -> Compliance -> Digital Services Act, verified from a phone that takes international SMS. Adding territories needs no new build; changes appear within 24h.",
       "owner": "",
       "priority": "P3",
       "cases": [],
       "created": "2026-09-02T11:50:54Z",
-      "updated": "2026-09-02T11:50:54Z",
+      "updated": "2026-09-02T12:20:23Z",
       "moves": [
         {
           "to": "todo",
@@ -2946,5 +2946,5 @@
       ]
     }
   ],
-  "updated": "2026-09-02T12:16:05Z"
+  "updated": "2026-09-02T12:20:23Z"
 }
