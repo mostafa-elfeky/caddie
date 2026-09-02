@@ -1583,7 +1583,7 @@
       "id": "T-0052",
       "kind": "bug",
       "title": "A LIVE store's preview link still carries a preview token",
-      "status": "doing",
+      "status": "done",
       "notes": "FIXED and proved on the running backoffice. previewDeepLink now returns the plain rafeeqy:///store/{code} for a LIVE store and only appends previewToken below LIVE, which is what the merchant portal's own previewDeepLink has always done, so the two surfaces finally agree.\n\nWhy the token mattered rather than being merely untidy: a valid token makes publicTheme serve the DRAFT document, so the link the backoffice handed out for a LIVE shop opened the unpublished draft instead of the shop; and isVisible lets a token through merchant_paused on purpose, so that same link kept opening a shop the merchant had closed to everyone else. The token itself is correctly kept on going live, because that is how a paused merchant previews before reopening, so the fix is on the link, not on the token.\n\nThe panel is now honest about what it is showing: for a LIVE store it reads \"Shop link\" with a PUBLIC LINK badge and \"Shop deep link\" over the link, drops the expiry line and the \"Put back in preview\" button that the server refuses anyway, and when a LIVE store also has an unpublished draft it says that the link opens the published shop rather than the draft. Revoke and re-mint stay available, with a line explaining what revoking takes away.\n\nRead off the running page after the fix: AHW_EG LIVE gives rafeeqy:///store/AHW_EG, RAFEEQY_FIXTURE LIVE gives rafeeqy:///store/RAFEEQY_FIXTURE, TAWHEED_EG DRAFT still gives rafeeqy:///store/TAWHEED_EG?previewToken=terbcDDWMvtNhjW4yITR1dCGBPrxnTtyIoaA81h8NRY under the unchanged \"Private preview\" heading. tsc -b clean. QA-STOREHUB-014 PASS on all seven steps; QA-STOREHUB-005 BLOCKED on steps 1 to 6 because LIVE is a one-way door, which is T-0090.",
       "owner": "",
       "priority": "P1",
@@ -1603,6 +1603,11 @@
           "to": "doing",
           "at": "2026-09-02T00:43:37Z",
           "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T00:53:59Z",
+          "by": "cli"
         }
       ]
     },
@@ -1610,19 +1615,24 @@
       "id": "T-0053",
       "kind": "bug",
       "title": "A paused shop tells the shopper the wrong reason",
-      "status": "todo",
+      "status": "doing",
       "notes": "Opening a paused store draws the generic 'المتجر غير متاح / قد لا يكون المتجر منشورا بعد، أو أن رابط المعاينة لم يعد صالحا' — neither clause is true of a paused shop. The API answers a paused store with the same 404 'Store Hub store not found' as an unpublished or unknown one, so the app cannot tell them apart, and there is no closed/paused string in intl_en.arb or intl_ar.arb.",
-      "owner": "",
+      "owner": "sanad",
       "priority": "P1",
       "cases": [
         "QA-STOREHUB-007"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-02T01:00:42Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T01:00:42Z",
           "by": "cli"
         }
       ]
@@ -1719,19 +1729,24 @@
       "id": "T-0057",
       "kind": "bug",
       "title": "Store screens break at the largest accessibility text size",
-      "status": "todo",
+      "status": "doing",
       "notes": "At accessibility-extra-extra-extra-large: (1) collection grid price renders as a bare 'EGP' with no digits — StorePrice's non-stacked branch (store_primitives.dart:840-849) is a Wrap of Text(maxLines:1) with no ellipsis and no FittedBox, while the stacked branch above it IS protected; (2) the add-to-cart bar overflows right by 16px (store_add_to_cart_bar.dart:73-98, Expanded(StorePrice) + fixed-intrinsic button); (3) the cart checkout row overflows by 230px. At content_size large every screen is clean.",
-      "owner": "",
+      "owner": "sanad",
       "priority": "P1",
       "cases": [
         "QA-STOREHUB-032"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-02T01:00:42Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T01:00:42Z",
           "by": "cli"
         }
       ]
@@ -1792,19 +1807,24 @@
       "id": "T-0060",
       "kind": "bug",
       "title": "The Deals tab fetches its feed twice on entry",
-      "status": "todo",
+      "status": "doing",
       "notes": "BrowseScreen.initState defers applyEntryFilters(dealsOnly:true) to a microtask; reading the notifier there is what first constructs CatalogBrowseNotifier, so its build() queues a second _refresh behind the one applyEntryFilters fires synchronously. The _requestId guard discards the first response but the request is still made. Repro at the repository boundary: apps/mobile/test/qa_mobile_025_deals_one_feed_test.dart records [buy-tags, price-drops, price-drops] — expected 1, actual 2.",
-      "owner": "",
+      "owner": "sanad",
       "priority": "P1",
       "cases": [
         "QA-MOBILE-025"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-02T01:00:43Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T01:00:42Z",
           "by": "cli"
         }
       ]
@@ -1887,14 +1907,14 @@
       "kind": "bug",
       "title": "The rate-limit refusal reaches an Arabic merchant in English",
       "status": "doing",
-      "notes": "The 16th connect attempt returns 429 with Retry-After 3479 and body 'too many connection attempts; try again in 3479 seconds'. merchantApi.ts parses Retry-After into MerchantApiError.retryAfterSeconds, and MerchantPage.tsx (283, 417) renders only caught.message — so the merchant sees the server's English sentence and a raw seconds count. The portal has full Arabic copy but no Arabic path for this refusal and never uses retryAfterSeconds. The API answers the same English with Accept-Language: ar.",
+      "notes": "FIXED, verified in the running merchant portal on the production build at 4173, against the live rate limiter in all four combinations of language and wait size.\n\nArabic, short wait: لقد تجاوزت حد محاولات الربط. يُرجى المحاولة مرة أخرى خلال ٣ ثوانٍ.\nEnglish, short wait: Too many connection attempts. Try again in 3 seconds.\nArabic, long wait: لقد تجاوزت حد محاولات الربط. يُرجى المحاولة مرة أخرى خلال ٥٣ دقيقة.\nEnglish, long wait: Too many connection attempts. Try again in 54 minutes.\n\nThe long wait came from genuinely spending all fifteen attempts, after which the API answers 429 with Retry-After 3204 and the English body \"too many connection attempts; try again in 3204 seconds\". None of that reaches the merchant any more. The wait is expressed in the unit a person would use, minutes are rounded up so the message never promises an earlier retry than the server allows, and the Arabic is MSA with Arabic-Indic digits and the correct plural forms in a correctly RTL page, produced by Intl.RelativeTimeFormat rather than hand-built. A 429 with no Retry-After header falls back to the same sentence without a duration. Non-429 errors are untouched and still render the server's own sentence verbatim.\n\nFound while proving this and filed as T-0091: a FAILED connect, as opposed to a rationed one, still answers an Arabic merchant in English and with raw HTTP diagnostics.",
       "owner": "sanad",
       "priority": "P1",
       "cases": [
         "QA-STOREHUB-003"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-02T00:39:59Z",
+      "updated": "2026-09-02T01:06:18Z",
       "moves": [
         {
           "to": "todo",
@@ -2000,14 +2020,14 @@
       "kind": "bug",
       "title": "The home page loads the 312 kB charts bundle with no chart on it",
       "status": "doing",
-      "notes": "Four route chunks statically import PriceSparkline — HomeFeedExperience.tsx:47, PlanDetailPage.tsx:4, ProductDetailPage.tsx:47, RegistryPage.tsx:10 — so Rollup hoists the chart into a shared chunk the home page loads. Read off the built graph: that chunk opens with import{R,C,a,X,Y,T,b,A,L} from ./charts-vendor-XwQ0ZIYe.js (311.92 kB raw / 88.35 kB gzip). Every call site draws the chart behind a toggle or below the fold, so React.lazy at the call site is the fix. The PriceDelta half is already done: the pure trend helper moved to @/components/priceTrend so a card that needs only the number no longer drags recharts in.",
+      "notes": "FIXED, verified in the running app on the production build at 4173. PriceSparkline is now behind React.lazy at all four call sites, with a Suspense fallback that reserves the chart's height so nothing jumps when the chunk lands, and the trend helpers are imported from the recharts-free @/components/priceTrend rather than re-exported through the chart module.\n\nHome page: 26 JavaScript chunks fetched, and neither charts-vendor-XwQ0ZIYe.js nor the PriceSparkline chunk is among them. The 312 kB the home page used to pay for a chart it never drew is gone.\n\nThe chart still works: /product/100 as a SPECIAL-tier account whose priceHistoryView is CHART and which tracks that product pulls charts-vendor-XwQ0ZIYe.js and PriceSparkline-DVRJfvfr.js on demand and renders two recharts surfaces.\n\nOff the built graph: only PriceSparkline-DVRJfvfr.js statically imports charts-vendor. The PriceDelta chunk names it once, inside the preload dependency list of the dynamic import.\n\nNot fixed here, and not this card: the largest chunk is still over budget at 532,576 bytes against 500,000, so the build's own check-bundle-size step still fails. That is T-0068 and it is the index chunk, not the chart.",
       "owner": "sanad",
       "priority": "P1",
       "cases": [
         "QA-PLATFORM-001"
       ],
       "created": "2026-09-01T15:00:45Z",
-      "updated": "2026-09-02T00:39:59Z",
+      "updated": "2026-09-02T01:06:18Z",
       "moves": [
         {
           "to": "todo",
@@ -2580,7 +2600,28 @@
           "by": "qaid"
         }
       ]
+    },
+    {
+      "id": "T-0091",
+      "kind": "bug",
+      "title": "A failed shop connect answers an Arabic merchant in English HTTP diagnostics",
+      "status": "todo",
+      "notes": "Found while proving T-0064 in the running merchant portal. With the portal in Arabic, a failed connect draws this, verbatim, in an Arabic RTL page:\n\nwe could not reach this shop: Could not reach https://qa-probe-nonexistent.myshopify.com/meta.json - HTTP 404 no content type, 13 bytes\n\nTwo problems in one sentence. It is English to an Arabic merchant, the same class of defect T-0064 fixed for the rate-limit refusal. And it is not a sentence for a shop owner at all: a probe URL, an HTTP status, a content-type remark and a byte count are our diagnostics, and they tell the merchant nothing they can act on. The whole string comes from the server, so MerchantPage renders it verbatim by design.\n\nWhat the merchant needs is which of the small number of things went wrong: the address does not resolve, the shop is not a Shopify storefront, or the token is not valid for it. That is a short closed set, so it can be a reason code the portal renders in its own two languages, the way the rate-limit refusal now is. The diagnostic string stays useful in the server log.\n\nSettle against QA-STOREHUB-003, the same case as T-0064.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-STOREHUB-003"
+      ],
+      "created": "2026-09-02T01:03:02Z",
+      "updated": "2026-09-02T01:03:02Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T01:03:02Z",
+          "by": "qaid"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-02T00:53:59Z"
+  "updated": "2026-09-02T01:06:18Z"
 }
