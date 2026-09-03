@@ -4657,7 +4657,59 @@
           "by": "cli"
         }
       ]
+    },
+    {
+      "id": "T-0147",
+      "kind": "task",
+      "title": "Re-run QA-BACKOFFICE-009 step 2 now that its three defects are fixed",
+      "status": "done",
+      "notes": "Done. Step 2 re-executed in full on the running Backoffice and passes: field errors now name the field, an invalid submit sends no request and persists nothing, a server rejection says so, a created product round-trips every field exactly, tags persist across saves, an uploaded image attaches and the product then saves three times at 200 with one image row, and media policy still rejects on bytes.\n\nThe case verdict is BLOCKED, not PASS, because the row actions menu on /products would not open for me, and it is the only route to the destructive action step 3 asks for. That is filed as T-0148 and needs one look in a real browser to say whether it is a bug or the browser tool.\n\nFull evidence in the QA-BACKOFFICE-009 verdict for run current.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-BACKOFFICE-009"
+      ],
+      "created": "2026-09-03T08:41:26Z",
+      "updated": "2026-09-03T08:53:11Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-03T08:41:26Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-03T08:41:28Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T08:53:11Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0148",
+      "kind": "bug",
+      "title": "Row actions menu on /products opens but renders nothing",
+      "status": "todo",
+      "notes": "Seen re-running QA-BACKOFFICE-009. Not reproduced by a human yet, and not proved to be a product defect - which is exactly why it needs settling.\n\nOn /products, clicking the row's \"More actions\" button flips its aria-expanded to true and renders nothing at all: no [role=menuitem] anywhere in the document, and the Mantine shared portal node holds only the Notifications roots. Tried with the browser tool's click by ref, with a JS element.click(), and with the keyboard (focus then Space and Return) at viewport 1280x800 after a fresh reload, with layout and hit-testing agreeing (elementFromPoint at the button's centre returns the button's own icon). ProductsPage.tsx is unmodified in the working tree and last changed in 26e41bb9.\n\nThat menu is the only way to reach Delete, Price history, Re-track price and the three availability toggles, so if it is real it is a P1 and the case cannot pass on that step. The earlier execution of QA-BACKOFFICE-009 in this same run did open it - it recorded the delete modal naming the product in both languages and the catalogue going 110 to 109 - so either something regressed since, or the browser tool cannot drive this particular Mantine Menu and the earlier evidence came from a state I have not reproduced.\n\nSettle it by opening localhost:5174/products in a real browser and clicking the three-dot button on any row. If the menu opens for a human, this is a tooling artefact and the card closes with that note. If it does not, it is a P1 bug and this becomes its card.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-BACKOFFICE-009"
+      ],
+      "created": "2026-09-03T08:52:14Z",
+      "updated": "2026-09-03T08:52:14Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-03T08:52:14Z",
+          "by": "qaid"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-03T08:40:57Z"
+  "updated": "2026-09-03T08:53:11Z"
 }
