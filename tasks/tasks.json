@@ -4611,23 +4611,33 @@
       "id": "T-0146",
       "kind": "bug",
       "title": "A product with an uploaded image cannot be saved again",
-      "status": "todo",
-      "notes": "Found executing QA-BACKOFFICE-009 step 2. Attach an uploaded image to a product,\nthen save that product again -- any edit at all -- and PUT /api/products/{id}\nthrows.\n\nLive proof on the running service: product 5131 with one image row saved\ncleanly until image reference 77 was attached; every save after that returned\n500, twice in a row, and the backoffice showed nothing whatsoever -- no\nnotification, no field error, the page simply stayed put. The backend log names\nit: duplicate key value violates unique constraint\n\"uq_product_images_product_file\" (V73 unique index on\napp.product_images(product_id, stored_file_id)), raised from\nProductService.update at the flush inside toResponse.\n\nCause: ProductService.replaceImages clears product.getImages() and re-adds a\nProductImage for the same (product, stored_file_id). Hibernate orders the\ninserts before the collection deletes in the same flush, so the row it is about\nto delete is still there when the identical row is inserted. Keeping the rows\nthat are still wanted, or flushing the delete first, both fix it; re-adding\nidentical children never can.\n\nNothing in the local catalogue has an uploaded image row yet, so no shipped\nproduct hits this today -- but create a product, upload a picture, come back and\nchange the title, and it is unfixable through the UI.",
+      "status": "done",
+      "notes": "FIXED and proved on the restarted service and in the running Backoffice.\n\nreplaceImages reconciles by stored file id instead of clearing the collection\nand re-adding identical children, so the flush no longer inserts a row it is\nabout to delete. The two image resolvers sort by display order, because inside\nthe save that reordered them the collection is still in the order it was loaded\nin and the caller should see what it just asked for.\n\nMeasured on product 5136 with two real uploaded PNGs attached: three identical\nsaves 200/200/200 keeping [78, 79] (the first of those was a 500 before);\nremoving one leaves [79]; re-adding it puts [78, 79] back in the order asked\nfor; app.product_images ends with exactly two rows at display order 0 and 1. In\nthe Backoffice, renaming that product saved and returned to the list with\n\"Product updated\" -- the same click that did nothing at all an hour ago.\n\nRegression cover: new ProductImageReferenceApiTest, 2 tests, uploading real\nPNGs because app.product_images has a foreign key to app.product_files. Product\nsuites swept: 6 classes, 36 tests, 0 failures.\n\nProbe product and stored files 78/79 deleted; catalogue back to 105,\napp.product_images back to 0.",
       "owner": "",
       "priority": "P0",
       "cases": [
         "QA-BACKOFFICE-009"
       ],
       "created": "2026-09-03T08:15:02Z",
-      "updated": "2026-09-03T08:15:02Z",
+      "updated": "2026-09-03T08:27:20Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-03T08:15:02Z",
           "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-03T08:19:51Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T08:27:20Z",
+          "by": "cli"
         }
       ]
     }
   ],
-  "updated": "2026-09-03T08:19:38Z"
+  "updated": "2026-09-03T08:27:20Z"
 }
