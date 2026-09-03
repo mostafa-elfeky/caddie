@@ -2039,7 +2039,7 @@
       "kind": "task",
       "title": "Re-run the six cases blocked by this machine, not by the product",
       "status": "doing",
-      "notes": "None of these six recorded a product defect. API-007 needs an SSRF-permitted import target and an inducible storage failure; API-015 step 3 needs a working model (T-0038) and step 5 needs any day after the 2nd of a month; API-017 needs a simulator this agent can reach; BACKOFFICE-027 needs a deterministic provider-corroboration fixture; CHAT-003 needs a browser for the two-locale UI half; SEARCH-007 needs the guest search allowance back and a two-stream probe held to completion.",
+      "notes": "None of these six recorded a product defect. API-007 needs an SSRF-permitted import target and an inducible storage failure; API-015 step 3 needs a working model (T-0038) and step 5 needs any day after the 2nd of a month; API-017 needs a simulator this agent can reach; BACKOFFICE-027 needs a deterministic provider-corroboration fixture; CHAT-003 needs a browser for the two-locale UI half; SEARCH-007 needs the guest search allowance back and a two-stream probe held to completion.\n\nPROGRESS 2026-09-03:\n- QA-SEARCH-007 EXECUTED and recorded FAIL. It did not need the guest allowance after all — driving it\n  as a signed-in FREE user against :8080 gave a stable quota identity and made the per-plan TTL and\n  cooldown readable. Steps 1, 2 and 4 pass with measured evidence; step 3 fails on T-0157 (P1), a\n  degraded_classification flag that is never cleared, so 52 queries in this database can never be\n  served from cache again and re-scrape and bill on every repeat. T-0158 files the separate product\n  decision about variant spellings. The clean TTL-boundary measurement is owed once T-0157 is fixed —\n  it cannot be taken before, because aging the canonical hands the cache lookup to the degraded row.\n- QA-API-015 and QA-API-017 (Web) already carry PASS verdicts in the current run, so the remaining\n  blocked slice of this card is: QA-API-007, QA-API-017 on iOS (x2), QA-BACKOFFICE-027, QA-CHAT-003.",
       "owner": "",
       "priority": "P2",
       "cases": [
@@ -2051,7 +2051,7 @@
         "QA-SEARCH-007"
       ],
       "created": "2026-09-01T14:40:17Z",
-      "updated": "2026-09-03T12:20:05Z",
+      "updated": "2026-09-03T13:14:52Z",
       "moves": [
         {
           "to": "todo",
@@ -4978,7 +4978,49 @@
           "by": "qaid"
         }
       ]
+    },
+    {
+      "id": "T-0157",
+      "kind": "bug",
+      "title": "A degraded search row never clears its flag, so that query never uses the cache again",
+      "status": "todo",
+      "notes": "A search request whose enrichment ran degraded gets degraded_classification=true. ProductSearchService\nthen deliberately bypasses the cache for it, so the next search re-classifies the candidates against\nthe now-healthy query understanding — and its own comment says \"the fresh run clears the degraded flag\".\nThe fresh run does not clear it. The row stays degraded for ever, so EVERY later search of that query\nbypasses the cache, re-scrapes every provider, and charges the caller a fresh search.\n\nMEASURED live on :8080 (backend run 2026-09-03T15-57-59), user 72 on FREE (cache TTL 72h, fresh-search\ncooldown 240 min). A/B on the same two rows for query 57 \"Xbox Series S 512GB\", one variable changed:\n\n  A) canonical 67965bbf aged to 1h old, complete, degraded=false;\n     secondary 292bce68 is the newest row, degraded=TRUE\n     -> Smart cache matched 292bce68, cache BYPASSED\n     -> full re-scrape, canonical last_searched_at moved to now, refresh_count 7->8,\n        fresh_searches_used 5->6\n  B) identical rows and ordering, 292bce68 degraded flag cleared by hand\n     -> Smart cache matched 292bce68, cache SERVED\n     -> no scrape, last_searched_at unchanged, refresh_count unchanged at 8,\n        fresh_searches_used 6->6\n\nNothing else differed. After A, 292bce68 was still degraded — the fresh run wrote to the canonical\n(already false) and never touched the flag on the row that caused the bypass.\n\nNOT A ONE-ROW PROBLEM. In this database 62 requests carry degraded_classification=true, and 52 of\nthem belong to a query whose enrichment is now healthy (category_code and enriched_query_en both\npresent) — i.e. 52 queries that can never be served from cache again. One of them,\n\"portable monitor 15 inch\" (3d82dce2), has search_count 2 and refresh_count 2: searched twice,\nre-scraped twice, still degraded.\n\nWHAT IT COSTS: a paid fresh-search unit per repeat, a full provider sweep per repeat, and a cache\nthat silently does nothing for those queries. The user sees their daily allowance drain on searches\nthey have already run.\n\nTWO THINGS TO FIX, and they are separable:\n1. Clear degraded_classification on the row the fresh run actually re-classified. That closes the\n   loop for a canonical row.\n2. The bypass reads the flag off whichever row the cache lookup returned, which can be a SECONDARY\n   row (source_request_id set) whose candidates live on the canonical. Even with (1), a degraded\n   secondary shadows a healthy canonical whenever it is the fresher of the two. Either clear the flag\n   on the matched row as well, or read the flag from the row the candidates actually come from.\n\nHOW THE SECONDARY ROW APPEARS (worth knowing, it is not exotic): searching a canonical query with\ndifferent whitespace or case — \"  xbox   series  s  512gb \" for \"Xbox Series S 512GB\" — resolves to\nthe same query_id but creates a secondary request row linked by source_request_id. That row was born\ndegraded here. See T-0158 for the separate cost question about that path.\n\nREPRO WITHOUT THE HAND EDIT: search any query, search it again with extra spaces, then search the\noriginal spelling — the third search re-scrapes and bills.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-SEARCH-007"
+      ],
+      "created": "2026-09-03T13:13:25Z",
+      "updated": "2026-09-03T13:13:25Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-03T13:13:25Z",
+          "by": "qaid"
+        }
+      ]
+    },
+    {
+      "id": "T-0158",
+      "kind": "task",
+      "title": "Decide whether a variant spelling should re-scrape when the canonical cache is fresh",
+      "status": "todo",
+      "notes": "OBSERVED live on :8080 while executing QA-SEARCH-007.\n\n\"Xbox Series S 512GB\" had a complete canonical row (67965bbf), last searched 33 minutes earlier,\n20 persisted candidates, incompleteProviderCodes empty. Searching the exact same string served it\nfrom cache: search_count 36->37, last_searched_at unchanged, nothing billed. Correct.\n\nSearching \"  xbox   series  s  512gb \" — the same words, extra spaces, lower case — did NOT hit\nthat cache. It:\n  - correctly resolved to the SAME canonical query (query_id 57; the spelling was added to that\n    query's variant_queries and match_keys), and correctly did NOT create a competing canonical row\n    (the partial unique index ux_ssr_primary_canonical held);\n  - created a secondary request row 292bce68 with source_request_id pointing at the canonical;\n  - re-scraped all providers, streamed 48 raw candidates, persisted 20 deduped onto the CANONICAL;\n  - charged a fresh search (app.user_daily_usage.fresh_searches_used +1).\n\nGET /product-search/292bce68/candidates then answers with requestId 67965bbf and the canonical's\ncandidates — so the secondary row is a pointer, and the storage side of \"reuses the documented slot\"\nholds. It is only the CACHE side that does not: the same response advertises\nrefreshAvailableAt = last_searched_at + 4h and the plan's cache TTL is 72h, so the system's own\nopinion was that no refresh was due for four hours. A user who typed two extra spaces paid for a\nprovider sweep anyway.\n\nWhether that is intended is a product call, not something QA can settle:\n - if a variant spelling really can surface different products, the scrape is justified and the\n   cost is the price of that;\n - if it cannot, the variant should be served the canonical's fresh cache exactly as the exact\n   spelling is.\nThe reason this is worth deciding rather than leaving: the variant row here was ALSO born with\ndegraded_classification=true, which then permanently defeated the cache for the whole query\n(T-0157). The two together turn one stray keystroke into an unbounded scrape loop.\n\nNot filed as a defect with a fix attached — this card is the decision, and T-0157 is the bug.",
+      "owner": "",
+      "priority": "P3",
+      "cases": [
+        "QA-SEARCH-007"
+      ],
+      "created": "2026-09-03T13:13:43Z",
+      "updated": "2026-09-03T13:13:43Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-03T13:13:43Z",
+          "by": "qaid"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-03T13:00:19Z"
+  "updated": "2026-09-03T13:14:52Z"
 }
