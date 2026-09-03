@@ -4817,19 +4817,24 @@
       "id": "T-0151",
       "kind": "bug",
       "title": "Re-inviting the same contact to a plan returns 500 instead of 409",
-      "status": "todo",
-      "notes": "REPRO (local, backend :8080, owner = user id 70 token, plan 199):\n1) POST /api/plans/199/members {\"contact\":\"٠١٠٩٠٠٠٠٥٥٥\",\"role\":\"VIEWER\"} -> 201, row id 9 invited_phone=+201090000555 PENDING.\n2) POST /api/plans/199/members {\"contact\":\"0020 1090000555\",\"role\":\"EDITOR\"} (SAME number, different raw format) -> HTTP 500 {\"status\":500,\"error\":\"Internal Server Error\",\"path\":\"/api/plans/199/members\"}.\nSame for email: invite raqeeb.invitee@test.local -> 201; re-invite RAQEEB.Invitee@test.local (different case) -> 500.\n\nCAUSE: ShoppingPlanService.inviteMember (services/rafeeqy-service/src/main/java/com/rafeeqy/domain/plan/ShoppingPlanService.java:528) saves PlanMember with no pre-check and no catch. The partial unique indexes uq_plan_members_pending_phone / uq_plan_members_pending_email (app.plan_members) fire and DataIntegrityViolationException escapes to the dispatcher.\nLOG: 'ERROR: duplicate key value violates unique constraint \"uq_plan_members_pending_email\" Detail: Key (plan_id, lower(invited_email::text))=(199, raqeeb.invitee@test.local) already exists' then 'Servlet.service() ... threw exception ... DataIntegrityViolationException'.\n\nDATA IS SAFE: no duplicate row persisted, app.plan_members for plan 199 stayed at 3 rows. This is a response-contract defect, not corruption.\nIMPACT: inviting the same person twice is an ordinary user action, and PhoneNumbers.canonicalize makes it MORE likely — 01090000555, +201090000555, '0020 1090000555' and Arabic-Indic ٠١٠٩٠٠٠٠٥٥٥ all collapse to one canonical number, so a user re-typing the number in any other format gets a 500. Email dedup is case-insensitive at the DB, so different capitalisation 500s too.\nEXPECTED: 409 (or idempotent 200 returning the existing pending invite), with a message the UI can show.\nNOT FIXED — reported by Raqeeb under T-0150.",
+      "status": "doing",
+      "notes": "FIXED and verified live on :8080 (backend run 2026-09-03T15-48-17, pid 58093, restarted at 15:48 with OTP echo on).\n\nWHAT WAS WRONG: two partial unique indexes on app.plan_members already made a second\ninvite impossible to store, but the violation escaped as DataIntegrityViolationException,\ni.e. HTTP 500. The data was never wrong; the answer was. The phone channel makes it easy\nto hit by accident because PhoneNumbers.canonicalize collapses 01090000555, +201090000555,\n0020 1090000555 and the Arabic-Indic spelling onto one E.164 number, so a second invite\nthat looks different to the inviter is the same row to the database.\n\nTHE FIX (ShoppingPlanService.inviteMember + PlanMemberRepository):\n- two finders mirroring the two partial indexes: findByPlanIdAndInvitedPhoneAndInviteStatus\n  and findByPlanIdAndInvitedEmailIgnoreCaseAndInviteStatus;\n- a pre-check on whichever channel the contact is, and an existsByPlanIdAndUserId guard for\n  the contact that resolves to a real account (that one lands ACCEPTED, so uq_plan_member is\n  the index it hits, not the pending ones);\n- saveAndFlush inside try/catch (DataIntegrityViolationException) -> 409, as the backstop for\n  a second request arriving between the read and the write. Flushed on purpose: without it the\n  violation would surface at commit, outside the try, as a 500 again.\n\nLIVE EVIDENCE, plan 201 owned by user 72, each line an actual response:\n  invite  0109...555 in Arabic-Indic  -> 201 Created, row 13 invited_phone=+201090000555 PENDING\n  invite  0020 1090000555             -> 409 \"This person already has an invite waiting on this plan.\"\n  invite  +201090000555               -> 409 same\n  invite  01090000555                 -> 409 same\n  invite  T0151.Probe@Test.local      -> 201 Created, row 14 PENDING\n  invite  t0151.probe@test.local      -> 409 same message\n  invite  T0151.PROBE@TEST.LOCAL      -> 409 same message\n  invite  rafeeky74@gmail.com         -> 201 Created, row 15 user_id=4 ACCEPTED\n  invite  rafeeky74@gmail.com again   -> 409 \"This person is already on this plan.\"\nEvery 409 is a ProblemDetail with a readable detail, not a stack trace. No duplicate row was\nwritten in any case; app.plan_members for the plan held exactly the three intended rows.\n\nTESTS: PlanMemberInviteConflictApiTest, 3 tests, 0 failures (counts read from the JUnit XML,\nnot from BUILD SUCCESSFUL). Whole plan package re-run: 20 classes, 143 tests, 0 failures.\n\nPROBE DATA REMOVED: plan 201 archived then deleted, its 4 plan_members rows deleted, count back\nto 0.\n\nONE THING THIS DID NOT FIX, filed separately: inviting RAFEEKY74@GMAIL.COM (an existing account,\ndifferent capitalisation) still answered 201 and created a redundant PENDING invite for somebody\nalready an ACCEPTED member, because the user lookup in the invite path is case-sensitive while\nthe pending-invite index is on lower(email). Wrong outcome, not a crash, so out of this card.",
       "owner": "",
       "priority": "P2",
       "cases": [
         "QA-API-012"
       ],
       "created": "2026-09-03T12:28:00Z",
-      "updated": "2026-09-03T12:28:00Z",
+      "updated": "2026-09-03T12:51:03Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-03T12:28:00Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-03T12:41:16Z",
           "by": "cli"
         }
       ]
@@ -4916,7 +4921,28 @@
           "by": "cli"
         }
       ]
+    },
+    {
+      "id": "T-0155",
+      "kind": "bug",
+      "title": "Inviting an existing member in different capitalisation creates a duplicate pending invite",
+      "status": "todo",
+      "notes": "OBSERVED live on :8080 while verifying T-0151, plan 201 owned by user 72:\n\n  POST /api/plans/201/members {\"contact\":\"rafeeky74@gmail.com\"}  -> 201, row 15, user_id=4, ACCEPTED\n  POST /api/plans/201/members {\"contact\":\"rafeeky74@gmail.com\"}  -> 409 \"This person is already on this plan.\"  (correct)\n  POST /api/plans/201/members {\"contact\":\"RAFEEKY74@GMAIL.COM\"}  -> 201, row 16, user_id=NULL, PENDING          (wrong)\n\nThe same person ends up on the plan twice: once as an accepted member and once as a pending\ninvite carrying a live invite token. The invitee gets asked to join a plan they are already on,\nand the members list shows them twice.\n\nCAUSE: ShoppingPlanService.inviteMember resolves the contact with userRepository.findByEmail,\nwhich is case-sensitive (app.users has a case-sensitive unique index users_email_key on email).\nThe pending-invite side is already case-insensitive, because uq_plan_members_pending_email is on\nlower(invited_email) and the finder added in T-0151 is IgnoreCase — which is exactly why\nT0151.Probe@Test.local vs t0151.probe@test.local correctly 409s while this case does not. The two\nhalves of the same check disagree about what \"the same contact\" means.\n\nNOT a one-line change to findByEmailIgnoreCase: that finder returns Optional and would throw\nIncorrectResultSizeDataAccessException if two accounts ever differed only by case, which the\ncase-sensitive unique index permits. There are no such rows today (checked: no lower(email) group\nhas count > 1), but the fix should refuse to guess when the match is ambiguous rather than silently\npick one account. Fence the change to the invite path; findByEmail is also the identity-matching\npath for sign-in and must not be loosened there.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-API-012"
+      ],
+      "created": "2026-09-03T12:51:18Z",
+      "updated": "2026-09-03T12:51:18Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-03T12:51:18Z",
+          "by": "qaid"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-03T12:40:42Z"
+  "updated": "2026-09-03T12:51:18Z"
 }
