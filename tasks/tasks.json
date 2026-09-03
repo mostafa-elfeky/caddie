@@ -2038,7 +2038,7 @@
       "id": "T-0066",
       "kind": "task",
       "title": "Re-run the six cases blocked by this machine, not by the product",
-      "status": "todo",
+      "status": "doing",
       "notes": "None of these six recorded a product defect. API-007 needs an SSRF-permitted import target and an inducible storage failure; API-015 step 3 needs a working model (T-0038) and step 5 needs any day after the 2nd of a month; API-017 needs a simulator this agent can reach; BACKOFFICE-027 needs a deterministic provider-corroboration fixture; CHAT-003 needs a browser for the two-locale UI half; SEARCH-007 needs the guest search allowance back and a two-stream probe held to completion.",
       "owner": "",
       "priority": "P2",
@@ -2051,11 +2051,16 @@
         "QA-SEARCH-007"
       ],
       "created": "2026-09-01T14:40:17Z",
-      "updated": "2026-09-01T14:40:17Z",
+      "updated": "2026-09-03T12:20:05Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:40:17Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-03T12:20:05Z",
           "by": "cli"
         }
       ]
@@ -2806,14 +2811,14 @@
       "kind": "bug",
       "title": "A failed shop connect answers an Arabic merchant in English HTTP diagnostics",
       "status": "done",
-      "notes": "Found while proving T-0064 in the running merchant portal. With the portal in Arabic, a failed connect draws this, verbatim, in an Arabic RTL page:\n\nwe could not reach this shop: Could not reach https://qa-probe-nonexistent.myshopify.com/meta.json - HTTP 404 no content type, 13 bytes\n\nTwo problems in one sentence. It is English to an Arabic merchant, the same class of defect T-0064 fixed for the rate-limit refusal. And it is not a sentence for a shop owner at all: a probe URL, an HTTP status, a content-type remark and a byte count are our diagnostics, and they tell the merchant nothing they can act on. The whole string comes from the server, so MerchantPage renders it verbatim by design.\n\nWhat the merchant needs is which of the small number of things went wrong: the address does not resolve, the shop is not a Shopify storefront, or the token is not valid for it. That is a short closed set, so it can be a reason code the portal renders in its own two languages, the way the rate-limit refusal now is. The diagnostic string stays useful in the server log.\n\nSettle against QA-STOREHUB-003, the same case as T-0064.",
+      "notes": "Found while proving T-0064 in the running merchant portal. With the portal in Arabic, a failed connect draws this, verbatim, in an Arabic RTL page:\n\nwe could not reach this shop: Could not reach https://qa-probe-nonexistent.myshopify.com/meta.json - HTTP 404 no content type, 13 bytes\n\nTwo problems in one sentence. It is English to an Arabic merchant, the same class of defect T-0064 fixed for the rate-limit refusal. And it is not a sentence for a shop owner at all: a probe URL, an HTTP status, a content-type remark and a byte count are our diagnostics, and they tell the merchant nothing they can act on. The whole string comes from the server, so MerchantPage renders it verbatim by design.\n\nWhat the merchant needs is which of the small number of things went wrong: the address does not resolve, the shop is not a Shopify storefront, or the token is not valid for it. That is a short closed set, so it can be a reason code the portal renders in its own two languages, the way the rate-limit refusal now is. The diagnostic string stays useful in the server log.\n\nSettle against QA-STOREHUB-003, the same case as T-0064.\n\n--- 2026-09-03 close-out. The agent that did this died on the session limit right after committing, with a parting note that the English fallback might still carry the diagnostic. It does not; checked. ---\nEvery connect refusal in MerchantService.connect (lines 347-392) now passes a shop-owner sentence as the message and the probe's diagnostic only as the log argument — refused(host, report.detail(), CODE, message) logs the detail at info and returns MerchantRequestException(message, reason). CATALOGUE_CLOSED, ADDRESS_UNRESOLVED, NOT_A_SHOPIFY_SHOP, SHOP_DID_NOT_ANSWER, NO_CURRENCY, TOKEN_REJECTED and TOKEN_OTHER_SHOP all read as sentences a shop owner can act on. No 'HTTP 404 no content type, 13 bytes' survives into any of them.\nVerified by running the tests it left: MerchantConnectRefusalTest and ShopifyStorefrontProbeTest both pass.\nThe three remaining MerchantRequestException(ex.getMessage()) call sites (startPreview, submitForReview, saveDocument) are OUTSIDE the connect flow and carry no reason code — the class docstring says so deliberately ('Null on the refusals outside the connect flow, which stay verbatim'). They are a separate card if anyone wants them localized.",
       "owner": "",
       "priority": "P2",
       "cases": [
         "QA-STOREHUB-003"
       ],
       "created": "2026-09-02T01:03:02Z",
-      "updated": "2026-09-03T02:51:48Z",
+      "updated": "2026-09-03T10:52:59Z",
       "moves": [
         {
           "to": "todo",
@@ -3130,13 +3135,13 @@
       "id": "T-0101",
       "kind": "task",
       "title": "Plan comments are user-to-user content — Guideline 1.2 needs report/block",
-      "status": "doing",
-      "notes": "The App Privacy and app-review answers now declare Messaging and Chat = Yes, because plan items carry a comment thread shared with plan members (apps/mobile/lib/features/plans/presentation/screens/plan_detail_screen.dart:2097, plans_repository.dart:186). Guideline 1.2 expects UGC apps to offer a way to report objectionable content and block an abusive member. Neither exists today. Not a submission blocker for 1.4.0, but it is the most likely reason a future review pushes back.",
+      "status": "testing",
+      "notes": "--- 2026-09-03: built and verified end to end. Commit 3159d5aa. ---\n\nAll four Guideline 1.2 gaps are closed.\n\n1. REPORT. A ••• appears only on somebody else's note (never your own) in the\n   plan-detail notes sheet. It opens Report / Block; Report opens five reasons\n   in the shopper's own words. On device: report → app.content_reports row 2\n   (reporter 62, comment 5, HARASSMENT) with the words snapshotted into\n   content_excerpt. Reporting the same note twice returns the first report.\n\n2. BLOCK. Confirm dialog → app.user_blocks row → the note leaves the open sheet\n   immediately, the item's note count goes 2→1, and the plan card behind it\n   agrees. One-directional and silent: the author keeps their place in the plan\n   and everyone else's thread is untouched. Filtering had to go into BOTH\n   listComments and the plan-detail batch load — doing only the first hides a\n   note in the sheet and leaves it on the card behind it.\n\n3. MODERATOR. Backoffice → Support → Reported content (localhost:5174/content-\n   reports), the fifth moderation queue, same audit contract as the other four:\n   a rejection must say why (400 without), a decision is final (409 on a second),\n   and one app.moderation_decisions row per report. Filed a real REJECTED\n   decision with a reason; app.content_reports id 2 → REJECTED / staff:ADMIN /\n   \"Personal abuse aimed at another shopper in a shared plan\"; the Waiting tab\n   emptied to \"Nothing is waiting. Every report has been answered.\"; the All tab\n   still shows report #4 whose underlying comment had been deleted — proving the\n   excerpt snapshot survives the content it was taken from. That is the case\n   worth keeping: an author about to be moderated deletes the note first.\n\n4. TERMS. \"Your content and conduct\" now publishes the mechanism, not just the\n   prohibition — what carries a report action, what blocking does, and that a\n   person answers within 24 hours. EN and AR, both bumped to version 1.2,\n   effective 3 September 2026. Verified live on localhost:5173/terms-of-use in\n   both languages (AR renders dir=\"rtl\").\n\nArabic/RTL verified on device for the whole flow: actions sheet, reason picker\nin عامية, and \"تم التبليغ. شكرًا ليك — حد هيبص عليها.\" with the ••• correctly on\nthe leading edge.\n\nTESTS: ContentReportModerationAuditApiTest (5 tests) — the snapshot outliving\nits comment, one report per reader per comment, the 400, the 409 + exactly one\naudit row, and a block hiding an author from the blocker only. All five\nmoderation suites green together: 23 tests, 0 failures.\n\nTRAP WORTH KEEPING: a SnackBar raised from a modal bottom sheet is drawn by the\nScaffold underneath it, so it is invisible on device — the reporter taps a\nreason, sees nothing, and reports again. My four messages now render as a strip\ninside the sheet. The pre-existing _post and _delete error paths in the SAME\nsheet still use ScaffoldMessenger and are equally invisible; not fixed here\nbecause it is out of this card's scope, but it is a real second bug.\n\nAlso note: my own diagnosis of that was wrong once. I blamed ref.invalidate for\ndestroying the notice; instrumentation showed it rendered fine and the 4-second\ntimer had simply expired between the tap and the screenshot, because each\nsimulator tool round-trip costs seconds. Arm the capture before the tap.\n\nCLEANUP: the hand-made probe (plan 198 \"QA T-0101 safety probe\", its items and\ncomments, the planted plan_members row, content_reports 1-2 and their\nCONTENT_REPORT audit rows) is removed from the local DB.",
       "owner": "",
       "priority": "P2",
       "cases": [],
       "created": "2026-09-02T11:50:59Z",
-      "updated": "2026-09-02T22:42:58Z",
+      "updated": "2026-09-03T11:52:46Z",
       "moves": [
         {
           "to": "todo",
@@ -3146,6 +3151,21 @@
         {
           "to": "doing",
           "at": "2026-09-02T22:42:58Z",
+          "by": "cli"
+        },
+        {
+          "to": "todo",
+          "at": "2026-09-03T10:51:54Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-03T10:54:04Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-03T11:52:46Z",
           "by": "cli"
         }
       ]
@@ -4155,12 +4175,12 @@
       "kind": "bug",
       "title": "Notify support when a contact message arrives",
       "status": "done",
-      "notes": "Found while closing T-0029 (storefront contact form, commit 6204c0cf). POST /api/support/messages persists to app.support_messages for the backoffice Support Inbox, but nothing is emailed or SMSed to support when a message lands — support only learns about it by opening the inbox. The repo already has the SMS+Email delivery layer; wiring it in means editing SupportMessageService.java, which was outside T-0029's fence. Affects every surface that posts support messages (mobile and now the storefront), not just the new form.",
+      "notes": "ALREADY SHIPPED — this card was a duplicate. Closing with evidence rather than building it twice.\n\nI filed it off the T-0029 agent's report, which said support learns about a message only by opening the backoffice inbox. That was true when that agent looked (its fence excluded services/rafeeqy-service, so it never saw the wiring), but a parallel session had already built it: commit 11e36e63 'Tell support a message arrived instead of waiting to be checked on', in HEAD.\n\nWHAT EXISTS: SupportMessageNotifier pushes each arrival through the existing EmailSender/SmsSender delivery layer — no second mailer. SupportMessageService line 144 calls it via afterCommit, so the alert goes out only once the row is durably committed and a notifier that throws cannot turn into a 500 on a form the shopper already saw succeed. The alert carries who wrote, how to answer them and what they said — deliberately not the client-supplied diagnostics blob and not the client IP.\n\nVERIFIED LIVE on :8080, not by reading: POST /api/support/messages -> 201 {\"id\":22}, and the running backend logged, verbatim:\n  SupportMessageService  : Support message 22 filed by a guest\n  SupportMessageNotifier : Support message 22 filed — no support.notify.email configured, skipping the email alert\nSo the hook fires on arrival and the config gate behaves as documented. Probe row deleted afterwards.\n\nTHE ONE THING GENUINELY LEFT, and it is ops not code: both channels are off until a recipient is set. Nothing is sent anywhere — local or PROD — until support.notify.email (and optionally support.notify.sms) is configured, with the Resend/Twilio provider configured too. Anyone expecting support alerts in production has to set those env vars; the code will otherwise sit there logging skips forever.",
       "owner": "",
       "priority": "P2",
       "cases": [],
       "created": "2026-09-02T22:42:29Z",
-      "updated": "2026-09-03T02:51:48Z",
+      "updated": "2026-09-03T10:53:52Z",
       "moves": [
         {
           "to": "todo",
@@ -4180,6 +4200,16 @@
         {
           "to": "done",
           "at": "2026-09-03T02:51:48Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-03T10:53:02Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T10:53:52Z",
           "by": "cli"
         }
       ]
@@ -4486,19 +4516,29 @@
       "id": "T-0141",
       "kind": "bug",
       "title": "Enrichment edit accepts a subcategory as the category and silently drops a bad subcategory",
-      "status": "todo",
-      "notes": "Found while running QA-BACKOFFICE-013 step 4 (edit-before-approve).\n\nPUT /api/admin/enrichments/{requestId} validates the edited categoryCode with\nsearchCategoryResolver.isKnownActiveCategory(), which accepts ANY active row in\napp.product_search_categories -- including a subcategory. Sending\ncategoryCode=FASHION_BAGS (a real subcategory whose parent is FASHION) plus an\nout-of-vocabulary subCategoryCode=CROSSBODY returned 200 and persisted\ncategory_code=FASHION_BAGS, sub_category_code=NULL on query 26750: a subcategory\ncode sitting in the category column, and the moderator's subcategory silently\ndropped with only a server-side log.warn to show for it.\n\nThat pair then gets approved and frozen, and an approved enrichment is reused\nforever without another AI call, so one mis-click permanently mis-routes the\nquery: store category routing (V80) matches on category_code, and FASHION_BAGS\nmatches no store category, so the search falls back to general providers.\n\nRepro: PUT that body against any PENDING enrichment, then read\napp.search_queries for the row. Verified on query 26750 and repaired by hand\nafterwards.\n\nFix: isKnownActiveCategory must require parent_code IS NULL (a top-level\ncategory), and an unknown subCategoryCode should be a 400 naming the offending\ncode rather than a silent drop -- a moderator who typed it deserves to be told.",
+      "status": "testing",
+      "notes": "--- 2026-09-03: fixed and verified live. Commit 4099c10f. ---\n\nThe forgiving path and the answering path are now separate. resolve() is\nunchanged — salvaging the AI's output is correct — and the admin edit calls a\nnew SearchCategoryResolver.requireEditablePair(category, sub) first, which\nrefuses with a 400 naming the code:\n\n  categoryCode=HOME_APPLIANCES  -> \"'HOME_APPLIANCES' is a subcategory of\n    'HOME', not a category — send categoryCode='HOME' with\n    subCategoryCode='HOME_APPLIANCES'.\"\n  subCategoryCode=CROSSBODY     -> \"Unknown or inactive subcategory code:\n    CROSSBODY\"\n  BEAUTY_PERSONAL_CARE + HOME_APPLIANCES -> \"Subcategory 'HOME_APPLIANCES'\n    belongs to 'HOME', not to 'BEAUTY_PERSONAL_CARE'.\"\n\nisKnownActiveCategory is gone; it had exactly one caller and its contract was\nthe bug.\n\nVERIFIED LIVE, not just in tests: backend restarted, admin token, PUT\n/api/admin/enrichments/a4c48ec2… (query 26751, the sibling of the row QA broke).\nAll three payloads refused, app.search_queries row NULL/NULL and unchanged after\neach; then HOME + HOME_APPLIANCES saved 200 and persisted, and the row was\nrestored to NULL/NULL afterwards. Tests: four new cases in\nEnrichmentModerationAuditApiTest, 8/8 green.\n\nThe backoffice UI could never send a bad pair anyway — its category Select is\nfiltered to parentCode == null, its subcategory Select to children of the chosen\ncategory, and changing the category clears the subcategory. The hole was the API\nitself, which is how QA found it.\n\nSIDE FINDING, filed separately: PUT /api/admin/enrichments/{id} answers 400\n\"Malformed request body\" when the JSON omits `approve` — the record component is\na primitive boolean and Jackson will not bind without it. The message names no\nfield. Harmless today because the backoffice always sends it; it cost a test\ncycle here and would cost an integrator an afternoon.",
       "owner": "",
       "priority": "P2",
       "cases": [
         "QA-BACKOFFICE-013"
       ],
       "created": "2026-09-03T07:35:44Z",
-      "updated": "2026-09-03T07:35:44Z",
+      "updated": "2026-09-03T12:00:06Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-03T07:35:44Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-03T11:53:09Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-03T12:00:06Z",
           "by": "cli"
         }
       ]
@@ -4693,23 +4733,170 @@
       "id": "T-0148",
       "kind": "bug",
       "title": "Row actions menu on /products opens but renders nothing",
-      "status": "todo",
-      "notes": "Seen re-running QA-BACKOFFICE-009. Not reproduced by a human yet, and not proved to be a product defect - which is exactly why it needs settling.\n\nOn /products, clicking the row's \"More actions\" button flips its aria-expanded to true and renders nothing at all: no [role=menuitem] anywhere in the document, and the Mantine shared portal node holds only the Notifications roots. Tried with the browser tool's click by ref, with a JS element.click(), and with the keyboard (focus then Space and Return) at viewport 1280x800 after a fresh reload, with layout and hit-testing agreeing (elementFromPoint at the button's centre returns the button's own icon). ProductsPage.tsx is unmodified in the working tree and last changed in 26e41bb9.\n\nThat menu is the only way to reach Delete, Price history, Re-track price and the three availability toggles, so if it is real it is a P1 and the case cannot pass on that step. The earlier execution of QA-BACKOFFICE-009 in this same run did open it - it recorded the delete modal naming the product in both languages and the catalogue going 110 to 109 - so either something regressed since, or the browser tool cannot drive this particular Mantine Menu and the earlier evidence came from a state I have not reproduced.\n\nSettle it by opening localhost:5174/products in a real browser and clicking the three-dot button on any row. If the menu opens for a human, this is a tooling artefact and the card closes with that note. If it does not, it is a P1 bug and this becomes its card.",
+      "status": "done",
+      "notes": "NOT A BUG - a limitation of the browser tool, settled by measurement rather than by opinion.\n\nThe Browser pane was hidden the whole time (tabs_context says so, and in the page document.visibilityState reads \"hidden\" with innerWidth 0). In a hidden pane requestAnimationFrame never runs: a callback scheduled in that tab had still not fired after 1500ms.\n\nThat is the whole explanation. Mantine mounts a Menu dropdown through a Transition, and the Transition needs a rAF tick to move from unmounted to mounted - so aria-expanded flips to true on the trigger and the dropdown is never inserted into the document. The Select next to it keeps its dropdown mounted and only toggles display, which is why /products has a Select-dropdown in the DOM with display none while Menu-dropdown count is 0, and why the category and status Selects on the product form opened for me earlier in the same hidden pane.\n\nSo the row actions menu, and any other transition-mounted overlay in this app - the delete confirmation modal, price history - cannot be exercised through this tool while the pane is hidden. Nothing is wrong with ProductsPage.tsx, which is unmodified and last changed in 26e41bb9.\n\nWhat this costs QA: a case step that needs a Mantine Menu, Modal or other transition-mounted overlay has to be run with the pane visible, or by driving the same action through the API. QA-BACKOFFICE-009 is held on exactly that and can be finished in one pass with the pane up.",
       "owner": "",
       "priority": "P1",
       "cases": [
         "QA-BACKOFFICE-009"
       ],
       "created": "2026-09-03T08:52:14Z",
-      "updated": "2026-09-03T08:52:14Z",
+      "updated": "2026-09-03T12:33:16Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-03T08:52:14Z",
           "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-03T08:53:24Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T12:33:16Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0149",
+      "kind": "bug",
+      "title": "PUT /api/admin/enrichments answers 'Malformed request body' when approve is omitted",
+      "status": "testing",
+      "notes": "--- 2026-09-03: fixed and verified live. Commit 90b9f2e3. ---\n\nUpdateRequest.approve is now Boolean, read through Boolean.TRUE.equals(...), so\nan absent key means \"not approving\" instead of failing to bind. Nothing else\nchanges: the backoffice always sends the flag.\n\nVerified live after a backend restart — PUT /api/admin/enrichments/a4c48ec2…\nwith {\"categoryCode\":\"HOME\",\"subCategoryCode\":\"HOME_APPLIANCES\"} and no approve\nkey now returns 200 with queryEnrichmentApproved=false and decision=null, where\nbefore the same body was a 400. Row restored to NULL/NULL afterwards.\n\nTest: anEditWithNoApproveKeyIsAnEditRatherThanAMalformedBody in\nEnrichmentModerationAuditApiTest; the suite is 9/9.",
+      "owner": "",
+      "priority": "P3",
+      "cases": [],
+      "created": "2026-09-03T12:00:14Z",
+      "updated": "2026-09-03T12:07:32Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-03T12:00:14Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-03T12:00:29Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-03T12:07:32Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0150",
+      "kind": "task",
+      "title": "Execute the 10 never-run QA-API cases (round-2 slice of T-0037)",
+      "status": "doing",
+      "notes": "Fenced slice of T-0037 handed to a parallel agent on 2026-09-03.\n\nScope: QA-API-001, 002, 004, 005, 006, 008, 009, 010, 011, 012 — the API-level\ncases with no verdict in the current round. Deliberately EXCLUDED: QA-API-007,\n015 and 017, which belong to T-0066 and are being run in the main session, and\nQA-API-013, already recorded BLOCKED.\n\nChosen because these are curl-against-8080 cases: they need neither the Browser\npane nor the simulator, both of which the main session is using for T-0066, so\nthe two runs cannot collide.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [],
+      "created": "2026-09-03T12:19:28Z",
+      "updated": "2026-09-03T12:19:58Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-03T12:19:28Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-03T12:19:58Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0151",
+      "kind": "bug",
+      "title": "Re-inviting the same contact to a plan returns 500 instead of 409",
+      "status": "todo",
+      "notes": "REPRO (local, backend :8080, owner = user id 70 token, plan 199):\n1) POST /api/plans/199/members {\"contact\":\"٠١٠٩٠٠٠٠٥٥٥\",\"role\":\"VIEWER\"} -> 201, row id 9 invited_phone=+201090000555 PENDING.\n2) POST /api/plans/199/members {\"contact\":\"0020 1090000555\",\"role\":\"EDITOR\"} (SAME number, different raw format) -> HTTP 500 {\"status\":500,\"error\":\"Internal Server Error\",\"path\":\"/api/plans/199/members\"}.\nSame for email: invite raqeeb.invitee@test.local -> 201; re-invite RAQEEB.Invitee@test.local (different case) -> 500.\n\nCAUSE: ShoppingPlanService.inviteMember (services/rafeeqy-service/src/main/java/com/rafeeqy/domain/plan/ShoppingPlanService.java:528) saves PlanMember with no pre-check and no catch. The partial unique indexes uq_plan_members_pending_phone / uq_plan_members_pending_email (app.plan_members) fire and DataIntegrityViolationException escapes to the dispatcher.\nLOG: 'ERROR: duplicate key value violates unique constraint \"uq_plan_members_pending_email\" Detail: Key (plan_id, lower(invited_email::text))=(199, raqeeb.invitee@test.local) already exists' then 'Servlet.service() ... threw exception ... DataIntegrityViolationException'.\n\nDATA IS SAFE: no duplicate row persisted, app.plan_members for plan 199 stayed at 3 rows. This is a response-contract defect, not corruption.\nIMPACT: inviting the same person twice is an ordinary user action, and PhoneNumbers.canonicalize makes it MORE likely — 01090000555, +201090000555, '0020 1090000555' and Arabic-Indic ٠١٠٩٠٠٠٠٥٥٥ all collapse to one canonical number, so a user re-typing the number in any other format gets a 500. Email dedup is case-insensitive at the DB, so different capitalisation 500s too.\nEXPECTED: 409 (or idempotent 200 returning the existing pending invite), with a message the UI can show.\nNOT FIXED — reported by Raqeeb under T-0150.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-API-012"
+      ],
+      "created": "2026-09-03T12:28:00Z",
+      "updated": "2026-09-03T12:28:00Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-03T12:28:00Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0152",
+      "kind": "bug",
+      "title": "A phone invite whose SMS fails still reports success, with no record of the failure",
+      "status": "todo",
+      "notes": "OBSERVED (local :8080): POST /api/plans/199/members {\"contact\":\"01090000444\"} -> 201 Created, body inviteStatus=PENDING, row app.plan_members id 8 invited_phone=+201090000444 PENDING. The SMS itself HARD-FAILED seconds later:\n'WARN c.r.domain.messaging.TwilioSmsSender : [SMS] Failed to send to +201090000444: 429 Too Many Requests {\"code\":63038,\"message\":\"Account AC900e...8fc exceeded the 5 daily messages limit\"}'\n\nTwilioSmsSender.send is @Async void (services/rafeeqy-service/src/main/java/com/rafeeqy/domain/messaging/TwilioSmsSender.java:62-64), so the failure cannot reach the request thread, and app.plan_members has NO delivery-status column (id, plan_id, user_id, role, invited_email, invite_token, invite_status, created_at, invited_phone). Result: an invite that was never delivered is byte-for-byte identical, in both the API response and the database, to one that was. Neither the inviter nor the backoffice can tell them apart; the invitee simply never hears anything.\n\nNote this environment has Twilio CONFIGURED but over its trial cap, which is why the failure is visible at all — the QA case text assumes an unconfigured no-op sender, which is not what is running here. Same shape applies to OTP SMS (same 429 for +201000660015 and +201090000333); local sign-in only works because OTP_EXPOSE_IN_RESPONSE=true echoes the code.\n\nBy-design async delivery is reasonable; the gap is that nothing records the outcome. Suggest a delivery state or a failure log row per invite so an undelivered invite is at least visible to support.\nNOT FIXED — reported by Raqeeb under T-0150.",
+      "owner": "",
+      "priority": "P3",
+      "cases": [
+        "QA-API-012"
+      ],
+      "created": "2026-09-03T12:28:12Z",
+      "updated": "2026-09-03T12:28:12Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-03T12:28:12Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0153",
+      "kind": "bug",
+      "title": "Public registry profile 500s for anonymous visitors whenever the owner actually has a registry",
+      "status": "todo",
+      "notes": "REPRO (local :8080, no auth header):\nGET /api/registry/profile/70  -> 500 {\"status\":500,\"error\":\"Internal Server Error\"}   (user 70 owns registry plan 200, slug 43280728272c)\nGET /api/registry/profile/70 WITH any user Bearer token -> 200 {\"ownerName\":\"Raqeeb A\",\"registries\":[...]}\nGET /api/registry/profile/71 anonymous -> 200 (user 71 owns NO registry, so the list is empty)\n\nSo the route works anonymously ONLY when there is nothing to return, and 500s in exactly the case it exists to serve: a stranger opening someone's public gift-registry profile.\n\nROOT CAUSE (from the running log):\njava.lang.IllegalStateException: No authenticated user in security context\n  at com.rafeeqy.domain.auth.CurrentUser.id(CurrentUser.java:20)\n  at com.rafeeqy.domain.plan.ShoppingPlanService.toEnrichedDto(ShoppingPlanService.java:1319)\n  at com.rafeeqy.domain.plan.ShoppingPlanService.toListDto(ShoppingPlanService.java:1289)\nRegistryController.getProfile (RegistryController.java:50) is anonymous-reachable (SecurityConfig ends in anyRequest().permitAll()) but calls findActiveRegistriesByUserId -> toListDto -> toEnrichedDto, which calls the throwing CurrentUser.id() rather than CurrentUser.idOrNull(). With an empty registry list toEnrichedDto is never reached, which is why the empty case looks fine.\n\nNote GET /api/registry/{slug} does this correctly — it uses CurrentUser.idOrNull() and serves anonymous fine.\nNOT FIXED — reported by Raqeeb under T-0150.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-API-004"
+      ],
+      "created": "2026-09-03T12:32:06Z",
+      "updated": "2026-09-03T12:32:06Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-03T12:32:06Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0154",
+      "kind": "bug",
+      "title": "Anyone can harvest every user's real name anonymously via /api/registry/profile/{userId}",
+      "status": "todo",
+      "notes": "REPRO (local :8080, NO auth header at all):\nfor i in 1..20: GET /api/registry/profile/$i\nHarvested real names from this dev DB: 1=Mostafa, 2=Amany Mohamed, 3=Test User, 5=Mostafa Elfeky, 6=Mostafa, 14=Mostafa, 18=QA Round2 Upgrade. Ids with no user -> 404, so the response also confirms which ids exist.\n\nGET /api/registry/profile/71 -> 200 {\"ownerName\":\"Raqeeb B\",\"registries\":[]}\nUser 71 has NO registry, has never published anything, and has not consented to any public page — yet an unauthenticated caller learns their name from their numeric id alone.\n\nWHY IT IS REACHABLE: RegistryController.getProfile (services/rafeeqy-service/src/main/java/com/rafeeqy/domain/plan/RegistryController.java:50-59) looks up the user FIRST and returns user.getName() unconditionally, only then filtering registries. It is anonymous-reachable because SecurityConfig ends in anyRequest().permitAll() and nothing above it matches /api/registry/**.\n\nWHY IT SCALES: app.users ids are sequential integers, so 1..N is walkable; and the public registry payload GET /api/registry/{slug} returns the owner's raw \"userId\": 70, which hands an attacker a valid starting id.\n\nEXPECTED: return 404 (or omit ownerName) when the user has no active public registry — a user with nothing published should be indistinguishable from a nonexistent id. Consider not exposing the raw numeric userId in the public registry projection either.\n\nRelated: T-0153 is the 500 on this same endpoint when the user DOES have a registry. Together, the endpoint discloses names for everyone it should not, and fails for the one audience it should serve.\nNOT FIXED — reported by Raqeeb under T-0150.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-API-004"
+      ],
+      "created": "2026-09-03T12:32:18Z",
+      "updated": "2026-09-03T12:32:18Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-03T12:32:18Z",
+          "by": "cli"
         }
       ]
     }
   ],
-  "updated": "2026-09-03T08:53:11Z"
+  "updated": "2026-09-03T12:33:16Z"
 }
