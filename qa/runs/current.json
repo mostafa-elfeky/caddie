@@ -939,6 +939,13 @@
         "by": "qaid",
         "at": "2026-09-03T07:36:25Z",
         "fingerprint": "b76de5eda474"
+      },
+      "Local — backend :8080 (gradle bootRun, rebuilt at d9f7c4ec), backoffice :5174, storefront :5173": {
+        "status": "PASS",
+        "note": "Re-run after d9f7c4ec, which fixes the step-6 failure recorded earlier today.\nAll six steps now pass.\n\nSteps 1-5 are unchanged from the first run and were re-checked on the rebuilt\nbackend for the queue the fix touched: rejecting a buy deal without a reason is\na 400, with a reason a 200, and inverting the decision afterwards a 409 naming\nthe standing one.\n\nStep 6 now holds on all four sub-criteria. Publication follows the decision:\nrejecting product 52 removed it from /api/home/hot-deals, /api/storefront/\nprice-drops and /api/storefront/price-drops/paged in the same breath -- all\nthree returned [38,41,28,29,27] where all three had returned [52,38,41,28,29,27]\nbefore. Switching to REVIEW collapsed the feed to [41], the single reading an\napproval stands on, and approving product 38 in REVIEW put it back immediately\nwith no manual cache refresh. The other three sub-criteria were already passing:\nan approved enrichment is reused with no AI call and keeps its audit across a\nre-search; a rejected review clip is never served; and every moderation endpoint\nanswers 403 to a RENTALS token and to a user token, 401 to anonymous.\n\nRegression cover added in BuyDealModerationAuditApiTest -- 6 tests 0 failures,\nwith HotDeals, PriceTracking and the other three moderation suites still green.\n\nT-0141 (enrichment accepts a subcategory as the category, silently drops an\nunknown subcategory) is still open; it does not break any step of this case.\n\nEnvironment left as found: publishing mode AUTO, every probe decision undone,\nthe feed back to its original six drops.",
+        "by": "qaid",
+        "at": "2026-09-03T07:43:37Z",
+        "fingerprint": "b76de5eda474"
       }
     }
   }

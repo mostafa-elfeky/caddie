@@ -4419,15 +4419,15 @@
       "id": "T-0139",
       "kind": "task",
       "title": "Execute QA-BACKOFFICE-013 against the moderation audit work",
-      "status": "doing",
-      "notes": "",
+      "status": "done",
+      "notes": "Executed 2026-09-03 against local :8080/:5174/:5173. Verdict FAIL recorded in\nthe run named current: steps 1-5 pass on all four queues, step 6 fails on\npublication. Defects filed: T-0140 (P0, a rejected buy-deal stays live) and\nT-0141 (P2, enrichment category validation). The case's step 3 and precondition\nnote were describing the pre-audit contract and were corrected. Commit b9a9eae0.",
       "owner": "",
       "priority": "P0",
       "cases": [
         "QA-BACKOFFICE-013"
       ],
       "created": "2026-09-03T07:25:14Z",
-      "updated": "2026-09-03T07:25:17Z",
+      "updated": "2026-09-03T07:36:46Z",
       "moves": [
         {
           "to": "todo",
@@ -4438,6 +4438,11 @@
           "to": "doing",
           "at": "2026-09-03T07:25:17Z",
           "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T07:36:46Z",
+          "by": "cli"
         }
       ]
     },
@@ -4445,19 +4450,34 @@
       "id": "T-0140",
       "kind": "bug",
       "title": "A rejected buy-deal stays live on the public hot-deals feed",
-      "status": "todo",
-      "notes": "Proved live on localhost:8080 + localhost:5173.\n\napp.product_price_history now carries a moderation decision, but nothing that\nserves the public price-drop feed ever reads it. ProductPriceHistoryRepository\n.findWeeklyPriceDrops / .findWeeklyPriceDropsPaged select every ACTIVE product\nwith a 7-day drop: no moderation_decision predicate at all. And\nStorefrontSettingsService.buyDealsRequireReview() has ZERO callers in the whole\nrepo, so the backoffice \"Publishing mode: Review\" toggle changes a stored\nsetting nothing consults.\n\nLive proof: reading 12633 (product 52, Xiaomi Redmi Buds 6) was PENDING and top\nof the public feed. Rejected it via POST /api/admin/buy-deals/52/reject with the\nreason \"was-price is a list price\"; got 200 and decision=REJECTED by staff:ADMIN.\nRefreshed the home cache (POST /api/admin/home/cache/refresh, 200). Then flipped\nthe setting to REVIEW (mode now: REVIEW) and refreshed again. All three public\nfeeds came back byte-identical both times:\n  /api/home/hot-deals                 -> [52, 38, 41, 28, 29, 27]\n  /api/storefront/price-drops         -> [52, 38, 41, 28, 29, 27]\n  /api/storefront/price-drops/paged   -> [52, 38, 41, 28, 29, 27]\nStorefront home confirms it visually: \"Xiaomi Redmi Buds 6 wireless earbuds,\n14% off buy, was EGP 648\" is the first card under Hot deals while the backoffice\nbanner promises an admin must approve each drop before it shows.\n\nOf the six live deals, five have never been reviewed and one was explicitly\nrejected. A moderator's rejection is therefore decorative: the row they took\ndown is what a shopper is looking at.\n\nFix: filter both drop queries on the reading's moderation_decision, gated by\nbuyDealsRequireReview() -- REVIEW mode publishes only APPROVED readings, AUTO\nmode publishes everything except REJECTED -- and drop the dead accessor once it\nhas a caller. The home cache must be invalidated on every buy-deal decision, or\na decision waits up to 24h to take effect.",
+      "status": "done",
+      "notes": "Fixed in d9f7c4ec. All three drop queries (findWeeklyPriceDrops,\nfindWeeklyPriceDropsPaged, countWeeklyPriceDrops) now gate on the latest\nreading's moderation_decision, with the mode coming from\nbuyDealsRequireReview() -- which finally has callers. Deciding a deal\ninvalidates the cached hot-deals section.\n\nVerified live after a backend restart:\n  AUTO, product 52 rejected  -> hot-deals [38,41,28,29,27], all three feeds\n  REVIEW                     -> hot-deals [41], the one approved reading\n  approve 38 in REVIEW       -> [38,41] with no manual cache refresh\n  reject 27 in AUTO          -> [38,41,28,29], gone immediately\nStorefront home confirmed both rejected products absent from the Hot deals rail.\n\nRegression tests added to BuyDealModerationAuditApiTest\n(aRejectedDropLeavesThePublicFeedAndAnUnreviewedOneStaysInAutoMode,\nreviewModePublishesOnlyWhatAModeratorHasApproved): 6 tests 0 failures, and the\nneighbouring HotDeals / PriceTracking / other three moderation suites still\ngreen (4+19+4+4+4, 0 failures).\n\nThe QA probe decisions were undone afterwards so the local feed is back to its\noriginal six drops and the queue holds no fake verdicts.",
       "owner": "",
       "priority": "P0",
       "cases": [
         "QA-BACKOFFICE-013"
       ],
       "created": "2026-09-03T07:35:33Z",
-      "updated": "2026-09-03T07:35:33Z",
+      "updated": "2026-09-03T07:43:37Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-03T07:35:33Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-03T07:37:00Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-03T07:43:00Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T07:43:37Z",
           "by": "cli"
         }
       ]
@@ -4484,5 +4504,5 @@
       ]
     }
   ],
-  "updated": "2026-09-03T07:35:44Z"
+  "updated": "2026-09-03T07:43:37Z"
 }
