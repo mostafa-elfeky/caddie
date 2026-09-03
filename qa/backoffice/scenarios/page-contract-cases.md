@@ -143,7 +143,7 @@ Apply one deterministic contract to review videos, comparisons, enrichment propo
 ### Preconditions and data
 
 - Pending/approved/rejected items in every queue, stale version, invalid reason, concurrent moderator.
-- Note: enrichment approve/reject (`EnrichmentReviewPage`) take only a `requestId` — no reason; the reason-required assertion applies only to queues that actually require one.
+- Note: an approval takes no reason anywhere; a rejection requires one in every queue — reviews, comparisons, enrichments and buy deals alike (a rejection nobody can explain is the row that gets argued about later).
 
 ### Steps and expected results
 
@@ -151,7 +151,7 @@ Apply one deterministic contract to review videos, comparisons, enrichment propo
 |---:|---|---|
 | 1 | Filter/page each queue and inspect source/target/evidence | Detail belongs to selected row and contains enough evidence to decide safely. |
 | 2 | In a reason-required queue, reject with missing then valid reason; approve one | Required reason is enforced where the queue demands it; accepted action leaves queue once with moderator identity/time. |
-| 3 | On an enrichment proposal, approve and reject | No reason is requested; the item leaves the queue once by `requestId` and records moderator identity/time. |
+| 3 | On an enrichment proposal, approve, then reject another with a missing then a valid reason | An approval needs no reason; a rejection without one is a `400`. The item leaves the queue by `requestId` and records moderator identity/time — once per shared query, even where several requests share it. |
 | 4 | Edit-before-approve an enrichment (reassign categoryCode / expand query) then approve | Update with the `approve` flag persists the edited category/query and approves in one committed action. |
 | 5 | Submit competing decisions or retry after timeout | Stale/conflict is explicit; final state is singular and retry cannot invert/duplicate it. |
 | 6 | Verify affected public/search content, enrichment reuse, and unauthorized access | Only approved state propagates; an approved enrichment is reused without an AI call; rejected is never served/reused; rentals role is server-denied. |

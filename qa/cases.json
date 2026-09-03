@@ -196,7 +196,7 @@
       "type": "Functional / Moderation / Audit",
       "requirement": "`/moderation`; `/comparisons`; `/enrichments`; `/buy-deals`",
       "matrix": "",
-      "fingerprint": "6de4e25b5c49",
+      "fingerprint": "b76de5eda474",
       "objective": "Apply one deterministic contract to review videos, comparisons, enrichment proposals, and buy deals.",
       "steps": [
         [
@@ -211,8 +211,8 @@
         ],
         [
           "3",
-          "On an enrichment proposal, approve and reject",
-          "No reason is requested; the item leaves the queue once by `requestId` and records moderator identity/time."
+          "On an enrichment proposal, approve, then reject another with a missing then a valid reason",
+          "An approval needs no reason; a rejection without one is a `400`. The item leaves the queue by `requestId` and records moderator identity/time — once per shared query, even where several requests share it."
         ],
         [
           "4",

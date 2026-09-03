@@ -58,6 +58,13 @@
         "by": "cli",
         "at": "2026-08-31T18:39:04Z",
         "fingerprint": "30da85722ec2"
+      },
+      "local": {
+        "status": "PASS",
+        "note": "Dupe scan re-measured after 300eb00f: a MATCHING candidate is no longer admitted then dropped — dupes=0, droppedSameProduct=0 where it was 1 and 1.",
+        "by": "cli",
+        "at": "2026-09-03T02:51:55Z",
+        "fingerprint": "30da85722ec2"
       }
     },
     "QA-API-016": {
@@ -316,6 +323,13 @@
         "note": "Requires authenticated merchant portal UI plus editable RAFEEQY_FIXTURE settings; no merchant browser session was driven, and shared fixture design settings were not mutated.",
         "by": "cli",
         "at": "2026-08-31T18:51:46Z",
+        "fingerprint": "d109a84099c2"
+      },
+      "local": {
+        "status": "PASS",
+        "note": "Failed shop connect re-measured after 94a7b9b9: .example.invalid answers ADDRESS_UNRESOLVED, a wildcard myshopify.com host answers NOT_A_SHOPIFY_SHOP, and the Arabic portal renders its own copy. Grepped the responses — no meta.json/products.json path, HTTP status or byte count reaches the merchant.",
+        "by": "cli",
+        "at": "2026-09-03T02:51:55Z",
         "fingerprint": "d109a84099c2"
       }
     },
@@ -889,6 +903,42 @@
         "by": "qaid",
         "at": "2026-09-01T15:22:14Z",
         "fingerprint": "b437ba14ebdc"
+      }
+    },
+    "QA-BACKOFFICE-015": {
+      "local": {
+        "status": "PASS",
+        "note": "T-0126/0127/0128 verified live on the restarted 8080: pre-ban token 200->401 on ban, refresh 401, public routes 200, re-sign-in 403, 401->200 on unban; four out-of-range capacity bodies 400 with 3/25 intact; PUT .../tier 405 and .../tier/override 404 as the case now states.",
+        "by": "cli",
+        "at": "2026-09-02T21:31:52Z",
+        "fingerprint": "539531396aa3"
+      }
+    },
+    "QA-BACKOFFICE-012": {
+      "local": {
+        "status": "PASS",
+        "note": "T-0120/0121 verified live: a new location returns 7 seeded weekdays; reversed range / missing weekday / duplicate weekday 400 and unknown location 404, week unchanged at 10:00; four invalid duration-pricing bodies 400 with the tier list byte-identical.",
+        "by": "cli",
+        "at": "2026-09-02T21:31:52Z",
+        "fingerprint": "b383960931a9"
+      }
+    },
+    "QA-BACKOFFICE-011": {
+      "local": {
+        "status": "PASS",
+        "note": "Product filter and slug stability re-measured live after 5d1f41c7: ?categoryCode= returns exactly the category's histogram count and nothing outside it, unknown code returns 0; four identical PUTs leave the slug fixed, a rename re-slugs, restoring the title restores the original slug.",
+        "by": "cli",
+        "at": "2026-09-03T02:51:55Z",
+        "fingerprint": "bcf0522af21f"
+      }
+    },
+    "QA-BACKOFFICE-013": {
+      "Local — backend :8080 (gradle bootRun), backoffice :5174, storefront :5173, Postgres basetah-postgres": {
+        "status": "FAIL",
+        "note": "Steps 1-5 pass on all four queues; step 6 fails on the buy-deals queue.\n\n1 PASS. Each queue pages and filters and the detail belongs to its row.\nbuy-deals: 18 PENDING over 9 pages, page 0 [12668,12655] and page 1\n[12645,12633] disjoint; tabs PENDING 18 / APPROVED 1 / REJECTED 3; each row\ncarries the product (id, both titles, image, store URL), was/now price,\ndrop pct, provider and timestamps. enrichments: 66 PENDING / 10108 APPROVED /\n9 REJECTED / 2 TIMED_OUT / 10185 ALL, 33 pages, search=Prada narrows to 2.\nreviews carry the clip URL, platform, author, rating and the product it hangs\non. comparisons count 0/102/1 per tab. Decided rows show decision, decidedBy,\ndecidedAt and reason; backfilled rows read \"unknown (pre-audit)\" rather than\nan empty cell.\n\n2 PASS. Reason enforced in all three queues that demand one: review 228 reject\nwith no reason 400 and with a whitespace reason 400 (\"A rejection reason is\nrequired - say why this review short was rejected.\"), with a reason 200 leaving\nREJECTED/staff:ADMIN/timestamp; buy-deal product 97 the same 400/400/200;\ncomparison 143 the same. Approvals need no reason (review 229, buy-deal 77).\nThe item leaves PENDING exactly once: reviews went PENDING [] / REJECTED\n[227,228] / APPROVED [229].\n\n3 PASS (against the shipped contract; the case text said no reason was asked on\nan enrichment rejection, which stopped being true with the audit work -- step 3\nand the precondition note updated to match). Approve with no body at all: 200,\napprovedFlag true, staff:ADMIN, timestamped. Reject with no reason: 400. With a\nreason: 200. Two request rows share query 26742 and both display the decision,\nbut app.moderation_decisions holds exactly one row for it -- the decision lives\non the shared query, not on the priced request.\n\n4 PASS on its own criterion. PUT with approve:true on request 44c059c9 persisted\nthe edited enriched query and category and approved in one committed action\n(decision APPROVED, reason recorded). It also exposed a validation hole, filed\nas T-0141: a subcategory code is accepted as the top-level category and an\nunknown subcategory is silently dropped.\n\n5 PASS. Every second decision is a 409 naming the standing one: review 228\nre-reject and invert-approve, buy-deal 12668 re-reject and invert-approve,\nenrichment 26748 re-approve and invert-reject. Comparison 143 re-decide is a\n409 that points at the reopen route, and status=PENDING is a 400 (\"Resetting to\nPENDING is a reopen, not a decision\"). Reopen without a reason is a 400; with\none it appends rather than erases -- 143 now reads APPROVED / REJECTED /\nREOPENED / APPROVED / REOPENED in order. Exactly one audit row per target for\nall seven decisions taken in this run.\n\n6 FAIL. Three of the four sub-criteria hold: an approved enrichment (query\n26748) was reused on a fresh search with no AI call in the log and its approval\nand audit survived the re-search; a rejected review clip is never served (the\npublic payload masks url, thumbnail, platform and title); and every moderation\nendpoint is server-denied to a RENTALS-authority token and to a user token (403)\nand to anonymous (401) -- confirmed with a real RENTALS token that reaches\n/api/rentals.\n\nWhat fails is publication. Rejecting a buy-deal candidate does not take it off\nthe storefront. Reading 12633 (product 52) was PENDING and top of the public\nfeed; after a 200 rejection with a reason and a home-cache refresh, and again\nafter switching publishing mode to REVIEW, all three public feeds returned the\nidentical six ids [52,38,41,28,29,27], and the storefront home still shows\n\"Xiaomi Redmi Buds 6 wireless earbuds -- 14% off buy, was EGP 648\" as the first\nHot deals card. Five of those six were never reviewed and one was explicitly\nrejected. Cause: findWeeklyPriceDrops / findWeeklyPriceDropsPaged have no\nmoderation predicate, and StorefrontSettingsService.buyDealsRequireReview() has\nno callers anywhere in the repo, so the backoffice Review toggle is dead. Filed\nas T-0140 (P0).\n\nEnvironment left as found: publishing mode back to AUTO, the two fixture review\nshorts deleted, query 26750's category repaired to FASHION/FASHION_BAGS.",
+        "by": "qaid",
+        "at": "2026-09-03T07:36:25Z",
+        "fingerprint": "b76de5eda474"
       }
     }
   }

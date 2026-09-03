@@ -727,18 +727,28 @@
       "id": "T-0023",
       "kind": "task",
       "title": "Review and enhance the board's structure for the two-tab setup",
-      "status": "todo",
+      "status": "done",
       "notes": "The board carries two boards now, so the shell around them has to answer for\nboth. The header split is done: eyebrow, title, lede, the verified block and\nthe two figure panels all swap with the tab. What is still worth a pass:\n\n- The Tasks tab has no equivalent of the QA tab's filter bar (surface, lane,\n  priority, verdict). Its only filters are the five figures. Owner and free-text\n  search have nowhere to live.\n- A bug card and its QA case are two records of one fact. A case that flips to\n  PASS should be visible on the card without opening it, and arguably should\n  offer to move the card to Done.\n- Columns have no ordering within them: 20 cards in To do arrive in id order,\n  so priority is invisible until you read each one.\n- The compose row only takes a title. Kind, priority and case have to be set\n  afterwards through the dialog, which is why the 19 seeded cards all needed a\n  backfill.\n- docs/tasks/tasks.json is one file with no locking. The container writes it on\n  every column move while the CLI writes it from the host; a concurrent move\n  and a `qa task edit` can lose one of the two.\n- No archive. Done is a column, not a lid — the board will grow without bound.",
-      "owner": "qaid",
+      "owner": "sanad",
       "priority": "P2",
       "cases": [],
       "created": "2026-09-01T10:15:01Z",
-      "updated": "2026-09-01T10:15:01Z",
+      "updated": "2026-09-02T15:18:25Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T10:15:01Z",
           "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T15:06:38Z",
+          "by": "sanad"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T15:18:25Z",
+          "by": "sanad"
         }
       ]
     },
@@ -870,20 +880,30 @@
       "id": "T-0029",
       "kind": "bug",
       "title": "Give /contact-us a real message form",
-      "status": "todo",
-      "notes": "QA-WEB-013 step 3 submits empty, malformed and valid contact data and expects localized field errors bound to controls and one acknowledgement per valid submission. The page has no form and no inputs - it hands off to mailto instead. Needs a backend endpoint (none exists: no /api/contact anywhere) riding the SMS+Email delivery layer, plus the form.",
+      "status": "testing",
+      "notes": "DONE (c44541a7) - web contact form, NO new backend. The card's premise was stale: POST /api/support/messages already exists (commit fac448a8, V159__support_messages.sql, Aug 5) and mobile + the backoffice inbox already use it; only the storefront was still on mailto. Reused it rather than building a second /api/contact and a second inbox. New: apps/storefront/src/storefront/contactForm.ts (+ 10 unit tests), src/lib/supportApi.ts, form section in ContactUsPage.tsx, 22 contact.* keys x EN/AR. Errors bound via label/id + aria-invalid + aria-describedby -> role=alert node; focus moves to the first invalid control; noValidate so the browser's English bubbles never show. One acknowledgement per valid submit: ref guard + success panel replaces the form (dblclick -> exactly one 201, one role=status). 429 renders a localized refusal with the form intact. Verified headless in EN and AR against localhost:5173 + backend 8080. NOT DONE: the endpoint does not ride the SMS/Email delivery layer - it files to app.support_messages for the backoffice inbox, which is the existing design; no notification is emailed to support on arrival. Also unverified: QA-WEB-013 steps 1, 2, 4, 5.",
       "owner": "",
       "priority": "P2",
       "cases": [
         "QA-WEB-013"
       ],
       "created": "2026-09-01T11:54:19Z",
-      "updated": "2026-09-01T11:54:19Z",
+      "updated": "2026-09-02T22:30:36Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T11:54:19Z",
           "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T22:14:22Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T22:30:36Z",
+          "by": "cli"
         }
       ]
     },
@@ -1086,18 +1106,23 @@
       "id": "T-0037",
       "kind": "task",
       "title": "Execute the 84 round-2 cases never run",
-      "status": "todo",
+      "status": "doing",
       "notes": "backoffice 25, mobile 23, platform 18, chat 11, store-hub 7.",
-      "owner": "",
+      "owner": "sanad",
       "priority": "P1",
       "cases": [],
       "created": "2026-09-01T14:37:28Z",
-      "updated": "2026-09-01T14:37:28Z",
+      "updated": "2026-09-02T15:41:18Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:37:28Z",
           "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T15:41:18Z",
+          "by": "sanad"
         }
       ]
     },
@@ -1615,7 +1640,7 @@
       "id": "T-0053",
       "kind": "bug",
       "title": "A paused shop tells the shopper the wrong reason",
-      "status": "doing",
+      "status": "done",
       "notes": "Opening a paused store draws the generic 'المتجر غير متاح / قد لا يكون المتجر منشورا بعد، أو أن رابط المعاينة لم يعد صالحا' — neither clause is true of a paused shop. The API answers a paused store with the same 404 'Store Hub store not found' as an unpublished or unknown one, so the app cannot tell them apart, and there is no closed/paused string in intl_en.arb or intl_ar.arb.",
       "owner": "sanad",
       "priority": "P1",
@@ -1623,7 +1648,7 @@
         "QA-STOREHUB-007"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-02T01:00:42Z",
+      "updated": "2026-09-02T13:35:23Z",
       "moves": [
         {
           "to": "todo",
@@ -1633,6 +1658,11 @@
         {
           "to": "doing",
           "at": "2026-09-02T01:00:42Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T13:35:09Z",
           "by": "cli"
         }
       ]
@@ -1729,7 +1759,7 @@
       "id": "T-0057",
       "kind": "bug",
       "title": "Store screens break at the largest accessibility text size",
-      "status": "doing",
+      "status": "done",
       "notes": "At accessibility-extra-extra-extra-large: (1) collection grid price renders as a bare 'EGP' with no digits — StorePrice's non-stacked branch (store_primitives.dart:840-849) is a Wrap of Text(maxLines:1) with no ellipsis and no FittedBox, while the stacked branch above it IS protected; (2) the add-to-cart bar overflows right by 16px (store_add_to_cart_bar.dart:73-98, Expanded(StorePrice) + fixed-intrinsic button); (3) the cart checkout row overflows by 230px. At content_size large every screen is clean.",
       "owner": "sanad",
       "priority": "P1",
@@ -1737,7 +1767,7 @@
         "QA-STOREHUB-032"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-02T01:16:25Z",
+      "updated": "2026-09-02T13:35:46Z",
       "moves": [
         {
           "to": "todo",
@@ -1748,6 +1778,11 @@
           "to": "doing",
           "at": "2026-09-02T01:00:42Z",
           "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T13:32:41Z",
+          "by": "cli"
         }
       ]
     },
@@ -1755,7 +1790,7 @@
       "id": "T-0058",
       "kind": "bug",
       "title": "The app's own screens break at the largest accessibility text size",
-      "status": "doing",
+      "status": "done",
       "notes": "At accessibility-extra-extra-extra-large: /deals draws BOTTOM OVERFLOWED BY 98 PIXELS on every product card and pushes the price row out of the card; /search overflows 3px on each الأكثر بحثًا card; the app bar clips its own title on /profile and /notifications; home category chips collapse to bare ellipses; store tile names, the search placeholder and every bottom-nav label truncate mid-word. The drawer and /plan are the good cases — they wrap and grow. At content_size large everything is clean.",
       "owner": "sanad",
       "priority": "P1",
@@ -1763,7 +1798,7 @@
         "QA-MOBILE-030"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-02T01:16:25Z",
+      "updated": "2026-09-02T13:32:41Z",
       "moves": [
         {
           "to": "todo",
@@ -1774,6 +1809,11 @@
           "to": "doing",
           "at": "2026-09-02T01:16:25Z",
           "by": "qaid"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T13:32:41Z",
+          "by": "cli"
         }
       ]
     },
@@ -1874,19 +1914,29 @@
       "id": "T-0062",
       "kind": "bug",
       "title": "The FAQ answers a limits question with sign-in copy",
-      "status": "todo",
-      "notes": "Live EN and AR turns both returned 200 but answered with sign-in-to-create-a-plan copy instead of the free-tier limits. The active FREE row measured 45 chat and 30 search, and a disposable config change to 47/31 round-tripped correctly, so the configuration read is fine — the answer is not.",
+      "status": "testing",
+      "notes": "Fixed and verified live in 6ebbe378. The card was right that the configuration read is fine — the question simply never reached the FAQ. Root cause measured directly against the classifier on :8010: POST /api/internal/intent/plan answers PLAN_INTENT high-confidence for 'What are the free plan limits?' and for 'إيه حدود الخطة المجانية؟' (and NOT_PLAN for 'Is Rafeeky free?' and for the باقة phrasing, which is why only some wordings showed it). A guest cannot own plan state, so plan intent redirects to sign-in before any answer is composed — reproduced verbatim: 'You need to sign in to create a plan.' Fix: ChatService now recognises a membership question BEFORE calling the classifier (MEMBERSHIP_QUESTION_REGEX), in two shapes — the membership named outright ('free plan', 'الخطة المجانية') and the allowance asked about ('plan limits', 'حدود الباقة'). Placed ahead of the call on purpose: isPlanIntent falls back to 'treat as plan intent' when Python is unreachable, so a fix inside the classifier alone would leave the bug live on that path. 'my plan'/'خطتي' deliberately NOT claimed — that is what a signed-in shopper calls the plan they own. QA-CHAT-004 all four steps now proven: at 45/30 EN answers '45 chat messages and 30 searches per day' and AR answers '45 رسالة تشات في اليوم و30 بحث يومي'; moved the default tier to 47/31 and restarted, both answered 47/31; restored to 45/30, both answered 45/30 again. Context comes from {{FREE_TIER_FAQ_LIMITS}} <- usageTierService.resolveDefaultPlanLimits(), no hardcoded constant. 'plan a birthday party under 5000' still enters plan mode. New MembershipQuestionIntentTest (18 cases). Trap for the next run: the guest quota row is keyed on the LOCAL date while psql current_date is UTC — after midnight Cairo you must reset the row whose usage_date is tomorrow's UTC date, or every turn returns DAILY_CHAT_LIMIT_REACHED.",
       "owner": "",
       "priority": "P2",
       "cases": [
         "QA-CHAT-004"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-02T22:27:02Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T22:19:12Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T22:27:02Z",
           "by": "cli"
         }
       ]
@@ -1895,19 +1945,29 @@
       "id": "T-0063",
       "kind": "bug",
       "title": "Arabic search-assist returns English suggestions",
-      "status": "todo",
-      "notes": "GET /api/internal/ingestion/product-search/suggest returned 200 but Arabic q=تكييف produced 5/5 English suggestions and q=آيفون produced 4/4 English. Everything else on the case passed: EN suggest capped at 5, blank returned 0, category fallback worked, EN/AR top-searches capped at 20 and no scoped display query leaked.",
+      "status": "testing",
+      "notes": "Fixed and verified live in 7e13d7f3. Cause: findCandidatesForAutocomplete matches a LIKE across four columns (raw, normalized EN, normalized AR, enriched EN), so an Arabic pattern legitimately finds a search someone typed in English whose Arabic reading came from enrichment - and displayQuery() then preferred getRawQuery() for Arabic input, the one column guaranteed to be English on exactly those rows. Measured: 'تكييف' matched query_id 1089 whose normalized_query_ar is 'تكييف بيكو 1.5 حصان انفرتر سبليت' and answered 'Beko Air Conditioner 1.5 HP Inverter Split Cooling'. Fix: Arabic input takes enrichedQueryAr, then normalizedQueryAr, then rawQuery only when rawQuery is itself Arabic; a row with no Arabic reading is dropped instead of answered in the wrong script. Because rows can now be dropped, the scan pages 30 and the answer still caps at 5 (previously it paged exactly 5, so a drop would have shortened the list). AFTER, on a restarted backend: q=تكييف -> 5/5 Arabic, q=آيفون -> 5/5 Arabic (was 4/4 English; five now, because of the wider scan), q=iphone and q='air conditioner' unchanged English, blank -> []. New SuggestionScriptTest (6 cases incl. English-unaffected and the no-shortening case) plus CategorySuggestionLanguageTest both pass. QA-SEARCH-012 needs re-running: everything else on it already passed.",
       "owner": "",
       "priority": "P2",
       "cases": [
         "QA-SEARCH-012"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-02T22:18:58Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T22:14:22Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T22:18:58Z",
           "by": "cli"
         }
       ]
@@ -1947,19 +2007,29 @@
       "id": "T-0065",
       "kind": "task",
       "title": "Correct QA-STOREHUB-001's scheme-less URL row",
-      "status": "todo",
-      "notes": "The case's table expects 'shop address must be a valid http or https URL' for a scheme-less address, but MerchantService.normalizeUrl (line 562) prepends https:// on purpose, so myshop.example is probed and refused as unreachable. The tabled sentence is not dead — 'https://' with no host returns it verbatim. This reads as a deliberate product decision the case row predates: correct the row, not the code. Every other run in the case passed verbatim.",
+      "status": "done",
+      "notes": "DONE in c39df78a — the row was corrected, not the code, as the card called for.\n\nWHAT WAS WRONG: run B typed a scheme-less `myshop.example` and expected 'shop address must be a valid http or https URL'. MerchantService.normalizeUrl (line 562) prepends https:// to any address without a scheme, deliberately, so by the time ShopifyShopIdentity.host runs the address is well-formed, the host is non-null, and the shop is probed and refused as unreachable — the sentence of run C.\n\nVERIFIED, not assumed: java.net.URI.create('https://myshop.example').getHost() = 'myshop.example' (non-null, so the shape check passes), while URI.create('https://') throws IllegalArgumentException, which host() catches and answers null — the one input that reaches the tabled sentence. Round-2's own execution note measured the same two answers against the running endpoint, plus 'shop address is required' for a blank address.\n\nTHE EDIT: run B now submits 'https://' (no host) and keeps the sentence verbatim. The scheme-less address moved into run C alongside the unreachable host, where it actually lands. A short note under the table records that a scheme-less address is not a malformed one, so the next runner does not re-file this as a product bug. Steps 1-6 and the run letters A-G are untouched, so nothing else in the case moved.\n\nCONSEQUENCE TO PICK UP ELSEWHERE: recompiling moved the case fingerprint 12fad9efaeb9 -> 70a20b0da361, so the board now shows round-2's FAIL as stale against the changed text. That is correct and deliberate — QA-STOREHUB-001 has NOT been re-run here (it needs a merchant bearer token and the three fake Shopify shops round-2 stood up on 127.0.0.1), so it belongs to the execution cards T-0022/T-0037.",
       "owner": "",
       "priority": "P2",
       "cases": [
         "QA-STOREHUB-001"
       ],
       "created": "2026-09-01T14:40:05Z",
-      "updated": "2026-09-01T14:40:05Z",
+      "updated": "2026-09-02T17:24:37Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T14:40:05Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T17:21:52Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T17:24:37Z",
           "by": "cli"
         }
       ]
@@ -2107,20 +2177,30 @@
       "id": "T-0071",
       "kind": "task",
       "title": "QA-SEARCH-008 steps 2 and 3 test a feature that does not exist",
-      "status": "todo",
-      "notes": "The case asks for search-more with eligible/exhausted/explicitly-selected providers, a late deep-batch merge with dedup and winner recompute, and cancellation with stale-event rejection. The API has no more, deep, merge or cancel path; a store-scoped stream is an isolated request by design (V79), not a merge into the parent. Either build the expansion feature or rewrite steps 2 and 3 to the behaviour that ships, so the case can reach a verdict on its own terms.",
+      "status": "done",
+      "notes": "DONE in 226cfb56 — rewrote steps 2 and 3 (and 4) to the behaviour that ships, rather than building the expansion feature. That choice is deliberate: search-more with provider eligibility, a late deep-batch merge and a cancellable stream is a product feature, not a test fix, and inventing it to satisfy a case would be the tail wagging the dog.\n\nVERIFIED THE ABSENCE FIRST: InternalProductSearchController exposes product-search (SSE POST), best-deal, candidates, click, feedback, link-core-product, accepted-offers, top-searches, suggest, category-suggest, enhance-title, preview-from-url and ai-interactions. There is no more, deep, merge or cancel route on it, so the old steps 2-4 could only ever fail on absence — which is why the case never reached a verdict.\n\nWHAT THE STEPS ASK NOW, all grounded in shipped code:\n- Step 2, the scoped re-run: ProductSearchRequest carries providerCode + forceRefresh, and V79__scoped_provider_search_isolation.sql gives a scoped run its own canonical slot (scoped_provider_code in the unique index) and excludes it from cache serving, exactly so it cannot claim or refill the all-store row. The step asks for that isolation.\n- Step 3, the repeat: V78 split queries from requests and V99 merged variants onto the canonical row, so a repeat deduplicates onto one row instead of creating a second. The step asks for that, plus the plan-gated refresh cooldown.\n- Step 4, concurrency and abort: two callers on one search must agree on a single access grant (the defect T-0070 fixed), and the only cancellation a client really has is aborting the SSE stream, so the step asks that the abort leave nothing a later repeat is charged for twice.\n\nPreconditions now state outright that no expansion API exists and that a scoped search is an isolated request by design, so the next reader does not go looking for it. Title changed to match.\n\nCONSEQUENCE: fingerprint moved to 7f3d18e2f3d9, so any prior verdict is correctly stale. The case has NOT been executed here — it needs controlled provider failures and a plan with a refresh pass; it belongs to the execution cards T-0022/T-0037.\n\nSTILL OPEN, NOT DECIDED BY ME: whether the expansion feature (search more across unsearched providers, merged into the parent result) should be built at all. If it is, it gets its own case; nothing in this rewrite forecloses it.",
       "owner": "",
       "priority": "P2",
       "cases": [
         "QA-SEARCH-008"
       ],
       "created": "2026-09-01T15:22:21Z",
-      "updated": "2026-09-01T15:22:21Z",
+      "updated": "2026-09-02T17:26:41Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T15:22:21Z",
           "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T17:24:52Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T17:26:41Z",
+          "by": "cli"
         }
       ]
     },
@@ -2322,20 +2402,30 @@
       "id": "T-0078",
       "kind": "bug",
       "title": "ARIIKA_EG has no productUrlTemplate, so its products have no buy path",
-      "status": "todo",
-      "notes": "ARIIKA_EG is LIVE with cartEnabled=false and productUrlTemplate empty, while\nevery other cart-disabled store carries one (COTONIL_EG, ENNAP_EG, AHW_EG,\nEMBRATOR_EG, MORESHOPPING_EG, RAHALA_EG all have https://.../products/{ref}).\nWith no product address the app can offer no purchase path on an Ariika\nproduct at all -- sending the shopper to webFallbackUrl (their homepage)\ninstead is explicitly what QA-STOREHUB-024 step 2 forbids, so the bar is\ncorrectly withheld and the fix is the missing datum, not the code.\nAriika is Shopify, so the pattern is almost certainly\nhttps://ariika.com/products/{ref}; confirm one live handle before writing it\ninto the store document.",
+      "status": "done",
+      "notes": "RESOLVED — the datum landed in V243__ariika_product_url_templates.sql (commit 83d1300a) and is now proved end to end on the running stack, 2026-09-02.\n\nDB: app.config_store ARIIKA_EG carries product_url_template_en = https://ariika.com/products/{ref} and product_url_template_ar = https://ariika.com/ar/products/{ref}, matching the shape every other cart-disabled Shopify shop uses (AHW_EG, ENNAP_EG, MORESHOPPING_EG, RAHALA_EG, COTONIL_EG, EMBRATOR_EG).\n\nSERVED: GET /api/store-hub/stores/ARIIKA_EG/theme on 8080 answers status=LIVE, cartEnabled=false, productUrlTemplate='https://ariika.com/products/{ref}', webFallbackUrl='https://ariika.com'. The template reaches the client, so it is not just a row in a table.\n\nTHE HANDLE IS REAL, NOT ASSUMED: took the first product off the served catalogue — handle the-noko-sleep-set, 'Noko Bed + Memory Foam Hotel Mattress' — substituted it into both templates and fetched the live site. https://ariika.com/products/the-noko-sleep-set = 200 and https://ariika.com/ar/products/the-noko-sleep-set = 200.\n\nWHY THE BAR NOW DRAWS: store_product_screen.dart:180 gates the no-cart bar on exactly one thing, envelope.webUrlForProduct(handle) != null, and store_models.dart:970 returns null only for an empty template, an empty handle or a template with no {ref}. None of the three holds any more, so QA-STOREHUB-024 step 2's forbidden outcome (sending the shopper to the homepage instead) cannot occur and the bar is no longer withheld.\n\nNot re-verified on a simulator — the mobile simulator is held by another card this round — but the withholding condition is a single null check on the datum that is now present and served.",
       "owner": "",
       "priority": "P2",
       "cases": [
         "QA-STOREHUB-024"
       ],
       "created": "2026-09-01T16:53:58Z",
-      "updated": "2026-09-01T16:53:58Z",
+      "updated": "2026-09-02T17:21:45Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T16:53:58Z",
           "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T17:20:00Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T17:21:45Z",
+          "by": "cli"
         }
       ]
     },
@@ -2405,20 +2495,30 @@
       "id": "T-0081",
       "kind": "task",
       "title": "Prove a MATCHING listing lands in the dupe list",
-      "status": "todo",
-      "notes": "DupeFinderService now tiers MATCHING alongside LIKELY (commit 1e95db1f) because MATCHING became a first-class match type; without that line a MATCHING listing drops out of the dupe list entirely. The line went in unproven: a fresh scan is quota-gated on DUPE_SCAN and Free's daily allowance is 0, so proving it needs a Pro or Max session, or a cached app.product_dupes row rebuilt for a product whose pool candidates come back MATCHING. Endpoints: GET /api/products/{id}/dupes and POST /api/products/{id}/dupes/refresh. Candidate products with ACTIVE status locally: 123, 122, 112, 100, 99.",
+      "status": "done",
+      "notes": "DupeFinderService now tiers MATCHING alongside LIKELY (commit 1e95db1f) because MATCHING became a first-class match type; without that line a MATCHING listing drops out of the dupe list entirely. The line went in unproven: a fresh scan is quota-gated on DUPE_SCAN and Free's daily allowance is 0, so proving it needs a Pro or Max session, or a cached app.product_dupes row rebuilt for a product whose pool candidates come back MATCHING. Endpoints: GET /api/products/{id}/dupes and POST /api/products/{id}/dupes/refresh. Candidate products with ACTIVE status locally: 123, 122, 112, 100, 99.\n\n--- PROVED 2026-09-02 (qaid) ---\n\nPROVEN, and the answer is NO — a MATCHING listing does not land in the dupe list. The line commit 1e95db1f added does fire; the next stage in the same pipeline then removes what it let through.\n\nHOW IT WAS PROVED. The card said this needed a Pro session or a cached row. It needed both a Pro session and a candidate the cross-encoder would actually call MATCHING, and no such candidate exists in the local pools: five real scans (products 99, 100, 112, 122, 123) scored 351 pool candidates between them and returned dupes=0 every time. Cross-store relists of the same product are simply not in this database. So I made one.\n\nSigned in as user 64 through the phone-OTP flow and granted it one pro_unit, which is what opens DUPE_SCAN at all (FREE daily_dupe_scans is 0, PRO is 10). Then inserted a single fixture candidate into app.scraped_candidates on a smartphone-typed request: 'Samsung Galaxy S26 5G 256GB Dual SIM Phantom Black', PROBE_QA / T0081-MATCHING-1, 49,999 EGP against product 123's 56,430. Confirmed first against live :8010, with the exact payload DupeRelevanceClient sends (query and normalizedQuery both the source title, brand Samsung): MATCHING, score 0.9922, both alone and inside the real 200-candidate pool.\n\nTHE CONTROLLED RESULT, both runs on the same backend process, same product, minutes apart:\n\n  WITH the fixture in the pool\n    Dupe scan scored [productId=123, dupes=1, nearDupes=108]\n    Dupe tradeoff pass completed [candidates=12, kept=11, droppedSameProduct=1]\n    returned to the shopper: 6 rows, every one NEAR_DUPE, no PROBE_QA row\n\n  WITHOUT it (fixture deleted, nothing else changed)\n    Dupe scan scored [productId=123, dupes=0, nearDupes=107]\n    Dupe tradeoff pass completed [candidates=12, kept=12, droppedSameProduct=0]\n    returned to the shopper: the same 6 NEAR_DUPE rows\n\nSo the line under test works exactly as written: dupes went 0 to 1 the moment a MATCHING candidate existed, and back to 0 when it left. Without it that candidate would have been dropped at scoring instead. But it never reaches the shopper either way, because the AI tradeoff pass judges it the same product and drops it — droppedSameProduct went 0 to 1 in lockstep.\n\nWHAT THAT MEANS. The comment above the branch says EXACT is the same product and that is /suggestions' job. For the cross-encoder MATCHING IS that class — it has no EXACT — so tiering MATCHING as TIER_DUPE hands the AI pass a candidate the same pipeline is built to remove, and pays a slot in a 12-candidate shortlist for it. Filed as T-0116; not fixed here, because which way it should go is a product call.\n\nFOUND ON THE WAY, filed as T-0115: POST /api/products/112/dupes/refresh answers 500 with a Postgres 'could not determine data type of parameter' — the documented category fallback path in loadPool cannot execute at all.\n\nCleanup: fixture row deleted (verified), user 64 pro_units returned to 0. 8 of the day's 10 PRO dupe scans were spent doing this.",
       "owner": "",
       "priority": "P2",
       "cases": [
         "QA-API-015"
       ],
       "created": "2026-09-01T18:27:05Z",
-      "updated": "2026-09-01T18:27:05Z",
+      "updated": "2026-09-02T18:35:11Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T18:27:05Z",
           "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T18:27:31Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T18:35:11Z",
+          "by": "cli"
         }
       ]
     },
@@ -2550,20 +2650,30 @@
       "id": "T-0086",
       "kind": "bug",
       "title": "A granted plan is named in English on an Arabic screen",
-      "status": "todo",
-      "notes": "plan_status_screen.dart localizedDisplayName maps FREE and PRO to l10n names and falls through to the server's displayName for anything else, so a SPECIAL account sees 'باقة Special'. Needs an Arabic name for the granted tier — either an l10n key beside pricingPlanFreeName and pricingPlanProName, or an Arabic display name on the tier row the server sends. The profile screen has the same gap: it draws 'Pro +' in Latin on the Arabic profile.",
+      "status": "testing",
+      "notes": "FIXED, commit 406bbf8d. New key pricingPlanSpecialName (EN 'Special', AR 'خاصة') + a 'SPECIAL' case in plan_status_screen.dart localizedDisplayName; the server displayName stays the last resort for an unknown tier. MAX is NOT added: V121/V122 retired it and V130 deleted the row, and UsageTierService only produces GUEST/FREE/PRO/SPECIAL — GUEST never reaches the card. Arabic profile/side-nav words translated: planWordPro 'برو', planWordSpecial 'برو بلس', planBadgePro 'باقة برو', planBadgeSpecial 'باقة برو بأكتر من وحدة'. Regenerated via flutter gen-l10n.\n\nVERIFIED IN THE RUNNING APP (iPhone 17 Pro sim, fresh debug build, backend :8080, signed in as rafeeky74@gmail.com = user 4, pro_units 12; GET /api/users/me/usage returned tierName SPECIAL / tierDisplayName 'Special'). SEEN ON SCREEN: (1) My-plan card in Arabic reads 'باقة خاصة' — was 'باقة Special'; allowances 900 msgs/360 searches confirm the granted tier. (2) Arabic profile header reads 'Mostafa Ahmed | برو بلس' in amber — was 'Pro +'. (3) Arabic side-nav gold pill reads 'برو بلس', no bidi scramble. (4) EN unchanged: 'Special membership' on the card, 'Pro +' on the profile.\n\nTESTS: test/plan_identity_wiring_test.dart 5/5 pass (2 new Arabic-locale cases). Full mobile suite 677 pass / 2 fail — sign_in_guest_test 'fits the small phones' and store_shelves_test 'titleless first section'; neither references any key I touched and store_shelves sits on another agent's uncommitted store-widget changes. NOT PROVEN: a plain PRO (1-unit) account was never put on screen — no PRO account is reachable through the app's email sign-in.",
       "owner": "",
       "priority": "P3",
       "cases": [
         "QA-MOBILE-026"
       ],
       "created": "2026-09-01T19:31:48Z",
-      "updated": "2026-09-01T19:31:48Z",
+      "updated": "2026-09-02T17:36:51Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T19:31:48Z",
           "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T17:19:12Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T17:36:51Z",
+          "by": "cli"
         }
       ]
     },
@@ -2633,20 +2743,30 @@
       "id": "T-0089",
       "kind": "bug",
       "title": "Home loses its scroll position when you leave the tab and come back",
-      "status": "todo",
-      "notes": "Reproduced on iPhone 13 QA (iOS 26.5) against the current build, in AR and again\nin EN. Scroll Home down to the Top searches section, tap Deals, tap Home: Home\nis back at the top on Watchlist, with the scroll offset thrown away. Screenshots\nbefore and after the tab switch show the same first section.\n\nRound 2 recorded this as step-3 finding (b) of QA-MOBILE-009 and it is now the\nonly finding of that case still standing - the white launch frame, the duplicate\nstore-hub request, the Plans summary-strip truncation and the primary-feed\nfailure taking down healthy sections are all fixed and re-measured.\n\nThe case's own step 3 expects \"Route, selected tab, title, and retained state\nagree after each transition\", so QA-MOBILE-009 cannot pass until a Home\nrevisited from another tab keeps where the shopper was.",
+      "status": "testing",
+      "notes": "Fixed and verified on the iPhone 17 Pro simulator (Arabic). Repro: scroll Home to the المزيد من الرائج section, tap عروض, tap الرئيسية. Before: Home rebuilt at offset 0 on قائمة المتابعة. After: instrumented run measured saved=2480.25 -> landed=2480.25 (max extent 2703); the two attached screenshots are the same frame before leaving and after returning. Two defects, both measured not guessed: (1) UserScrollNotification fires with ScrollDirection.idle on attach and after every programmatic jump, so the 'shopper took over' check cancelled the restore instantly; (2) the feed is autoDispose and comes back as a skeleton, so a single 'wait until tall enough' check ran out its 3s window at max=2040 against a target of 2422 and gave up at the top -- the restore now follows the list down as it grows and lands on the deepest point that exists. Commit 8bcfb1b6.",
       "owner": "",
       "priority": "P2",
       "cases": [
         "QA-MOBILE-009"
       ],
       "created": "2026-09-01T23:32:44Z",
-      "updated": "2026-09-01T23:34:23Z",
+      "updated": "2026-09-02T17:59:50Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-01T23:32:44Z",
           "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T17:07:26Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T17:59:50Z",
+          "by": "cli"
         }
       ]
     },
@@ -2685,7 +2805,7 @@
       "id": "T-0091",
       "kind": "bug",
       "title": "A failed shop connect answers an Arabic merchant in English HTTP diagnostics",
-      "status": "todo",
+      "status": "done",
       "notes": "Found while proving T-0064 in the running merchant portal. With the portal in Arabic, a failed connect draws this, verbatim, in an Arabic RTL page:\n\nwe could not reach this shop: Could not reach https://qa-probe-nonexistent.myshopify.com/meta.json - HTTP 404 no content type, 13 bytes\n\nTwo problems in one sentence. It is English to an Arabic merchant, the same class of defect T-0064 fixed for the rate-limit refusal. And it is not a sentence for a shop owner at all: a probe URL, an HTTP status, a content-type remark and a byte count are our diagnostics, and they tell the merchant nothing they can act on. The whole string comes from the server, so MerchantPage renders it verbatim by design.\n\nWhat the merchant needs is which of the small number of things went wrong: the address does not resolve, the shop is not a Shopify storefront, or the token is not valid for it. That is a short closed set, so it can be a reason code the portal renders in its own two languages, the way the rate-limit refusal now is. The diagnostic string stays useful in the server log.\n\nSettle against QA-STOREHUB-003, the same case as T-0064.",
       "owner": "",
       "priority": "P2",
@@ -2693,12 +2813,27 @@
         "QA-STOREHUB-003"
       ],
       "created": "2026-09-02T01:03:02Z",
-      "updated": "2026-09-02T01:03:02Z",
+      "updated": "2026-09-03T02:51:48Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-02T01:03:02Z",
           "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T22:27:48Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-03T02:16:15Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T02:51:48Z",
+          "by": "cli"
         }
       ]
     },
@@ -2735,7 +2870,7 @@
       "id": "T-0093",
       "kind": "bug",
       "title": "An over-quota guest pays for an AI enrichment call before anything refuses the search",
-      "status": "todo",
+      "status": "testing",
       "notes": "Uncovered while fixing T-0082, which was masking it. With the foreign-key abort gone,\nSearchOrchestrationIntegrationTest.deniedGuestQuotaReturnsCanonicalSseErrorAndStartsNoScrape now\nfails further along: NullPointerException \"Cannot invoke QueryEnrichmentResult.failed() because\nenrichment is null\" at ProductSearchService line 2474.\n\nThe immediate cause is a test gap: the test stubs guestUsageService to deny the quota but never\nstubs queryEnrichmentService.enrich, and the unstubbed MockitoBean returns null. The reason it\nnever mattered is that the search used to die at the access grant before it ever reached\nenrichment.\n\nBut the reason enrichment is reached at all is the part worth a decision. The guest quota gate is\nat ProductSearchService line 271, AFTER initializeSearch at line 264 — so a guest who is already\nover quota has the canonical request row created and an AI enrichment call made and paid for\nbefore anything checks whether they were allowed to search. On denial, releaseUsageCharge frees the\nclaim but the request row stays: the test's closing assertion, that no row named the query, encodes\nthe older contract where the denial came first.\n\nTwo things to settle, and they are one decision:\n - should the quota denial happen before the enrichment spend, so a refused search costs nothing;\n - and does the persisted row for a refused search count as the impossible state QA-SEARCH-009\n   step 3 forbids, or is it deliberate (the canonical slot has to exist for the atomic claim)?\n\nWhichever way it goes, the test then needs to encode the answer rather than the 2026-08 one.\nMeasured 2026-09-02 on the local backend: 5 tests in the class, 4 pass, this one fails.",
       "owner": "",
       "priority": "P2",
@@ -2743,12 +2878,22 @@
         "QA-SEARCH-009"
       ],
       "created": "2026-09-02T01:25:00Z",
-      "updated": "2026-09-02T01:25:00Z",
+      "updated": "2026-09-02T21:42:10Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-02T01:25:00Z",
           "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T21:32:22Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T21:42:10Z",
+          "by": "cli"
         }
       ]
     },
@@ -2756,20 +2901,40 @@
       "id": "T-0094",
       "kind": "bug",
       "title": "Splitting the storefront entry chunk did not make the first paint lighter",
-      "status": "todo",
-      "notes": "Left standing by T-0068. Splitting the message tables and the guide prose out of the entry chunk\ntook it from 532,576 to 280,553 bytes and put the build back under its 500 kB budget, but it did\nnot make the first paint any lighter: both new chunks are static dependencies of the entry, so\nVite emits modulepreload for them and the browser fetches them before the first render anyway.\n\nMeasured on the built bundle at localhost:4173 on 2026-09-02: loading the HOME page fetches\nguides-content (69,631 bytes) even though the shopper never opened a guide. Critical-path JS went\nfrom 6 files / 1,008,794 bytes to 8 files / 1,009,208 bytes — 414 bytes heavier, not lighter.\n\nSo the budget is honest again but the original concern behind it is not addressed. Two changes\nwould actually cut the critical path, and both are behaviour changes rather than build config,\nwhich is why T-0068 deliberately did not make them:\n\n 1. guides-content is in the entry graph because App.tsx imports getGuide/guideCopy from\n    @/guides/registry and resolves each guide's SEO title and description SYNCHRONOUSLY\n    (App.tsx around lines 1085, 1188 and 3493). Deferring it means splitting the registry into\n    synchronous metadata and asynchronous bodies, or making the SEO application async — which\n    changes when the title lands, on pages that exist to be crawlable for AdSense. That is a\n    product call.\n 2. locales ships both languages, 182,806 bytes, when only one ever renders. src/locales/index.ts\n    imports en and ar statically because tr() is synchronous and the language toggles at runtime.\n    Loading the inactive language on demand changes tr's contract.\n\nNeither is urgent — nothing is broken — but the budget will keep being the only thing anyone looks\nat until one of them is taken.",
+      "status": "done",
+      "notes": "SETTLED. The concern this card was left standing on is now addressed, by commit 22d6d140, and measured on a fresh build rather than reasoned about. No further code change was needed; this round is the proof the card was waiting for.\n\nCRITICAL PATH, MEASURED THE SAME WAY THE CARD MEASURED IT (entry script plus the modulepreload links Vite writes into dist/index.html, raw bytes on disk, built 2026-09-02):\n\n  BEFORE (the state this card described): 8 files, 1,009,208 bytes.\n  NOW: 6 files, 759,898 bytes.\n    index-CJB8W4_g.js  283,680\n    react-vendor       194,394\n    vendor             129,994\n    forms-vendor        86,673\n    icons-vendor        61,742\n    query-vendor         3,415\n\n  Plus one file that is honestly critical although Vite does not preload it: the ACTIVE language table, fetched by main.tsx before React mounts. English is 76,731 bytes. So the honest total is 7 files / 836,629 bytes, against 1,009,208 — 172,579 bytes lighter, 17.1 percent off the first paint, one file fewer.\n\nWHERE THE WEIGHT WENT, both halves of what the card said would be needed:\n\n1. GUIDE PROSE IS OFF THE HOME PATH ENTIRELY. The card measured guides-content at 69,631 bytes fetched on HOME by a shopper who never opened a guide. Loading HOME now fetches no guide chunk at all: the performance resource list has zero entries matching Guide. The prose lives in GuidePage-DupvwNvW.js, 73,790 bytes, and it is fetched on the guide page and nowhere else — confirmed by loading /guides/gehaz-budget and seeing exactly that one chunk arrive.\n\n   The SEO worry the card raised is NOT paid for. Titles and descriptions still resolve synchronously, from meta.ts, which carries no prose: /guides/gehaz-budget renders title 'How to split a gehaz budget - Rafeeky', the full meta description, a canonical link, an h1, and 4,497 characters of body. /guides renders 'Shopping guides for Egypt - Rafeeky' with all five cards from metadata alone, loading GuidesIndexPage and no prose chunk, verified in the rendered page.\n\n2. ONLY THE LANGUAGE ON SCREEN IS ON THE MOUNT PATH. The card measured 182,806 bytes of both locales shipped when one ever renders. They are now two chunks, locale-en 76,731 and locale-ar 106,102, and main.tsx installs only the one the page is about to render before calling createRoot, then asks for the other from requestIdleCallback after the render. Measured in both directions on the built bundle:\n\n     ?lang=en  locale-en starts 13ms, done 18ms   | locale-ar starts 209ms\n     ?lang=ar  locale-ar starts 125ms, done 131ms | locale-en starts 343ms\n\n   The Arabic load rendered lang=ar dir=rtl with the Arabic title and Arabic body text. tr stays synchronous — only the loading moved — so no render can paint a message key.\n\nBUNDLE BUDGET: still passing. Largest chunk is charts-vendor at 311.92 kB, well under the 500 kB budget, so the budget is honest AND the thing it was standing in for is fixed.\n\nEnvironment: vite preview on localhost:4173 over a production build, browser tools, Performance Resource Timing for the fetch order and stat for the on-disk bytes.",
       "owner": "",
       "priority": "P3",
       "cases": [
         "QA-PLATFORM-001"
       ],
       "created": "2026-09-02T01:28:17Z",
-      "updated": "2026-09-02T01:28:17Z",
+      "updated": "2026-09-02T18:21:31Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-02T01:28:17Z",
           "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T17:01:51Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T17:16:49Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T18:18:02Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T18:21:31Z",
+          "by": "cli"
         }
       ]
     },
@@ -2777,20 +2942,35 @@
       "id": "T-0095",
       "kind": "bug",
       "title": "Relevance calls MX Keys Mini and MX Keys S a match for MX Keys",
-      "status": "todo",
-      "notes": "Measured end to end on 2026-09-02, on a real forceRefresh search for \"Logitech MX Keys\" through\nthe running backend into the deployed 8010 cross-encoder: 76 candidates, no errors, 42 of them\nMATCHING. Among those 42 are Logitech MX Keys Mini, MX Keys S, MX Keys S Combo and MX Keys Combo\nfor Business — every one a different SKU from the MX Keys the shopper asked for, all at p=0.96 to\n0.98.\n\nThe cross-encoder handles this correctly for phones and not for keyboards. QA-SEARCH-005 step 2\nis satisfied for Apple: \"Apple iPhone 15 Pro Max 256GB\" against \"Apple iPhone 15\" comes back\nALTERNATIVE 0.5647 and is not rescued to a match. The same relationship in the Logitech family —\na suffix that names a different model in the same line — is read as the product itself.\n\nThis is NOT what T-0083 fixed. T-0083 was the narrow structural case, a title naming the searched\nproduct after a compatibility connector, and that shape is now demoted correctly. This is the\nbroader one: a model suffix (Mini, S, Combo, Pro, Plus, Max, Lite) that the query did not ask for\nshould push a candidate to ALTERNATIVE the way Pro Max already does, whatever the family.\n\nWhy it matters beyond a label: best-deal ranking picks from the MATCHING set, so a cheaper Mini\ncan win the pick for a shopper who asked for the full-size keyboard, and the price comparison is\nthen between two different products. Worth checking that specific consequence before deciding how\nhard to fix it.\n\nRelated: _unrequested_variant_modifiers and VARIANT_MODIFIER_TERMS already exist in rule_scorer.py\nfor roughly this purpose, so the shape of an answer may already be in the file.",
+      "status": "done",
+      "notes": "FIXED in 2dee5ee4, measured on the live 8010 cross-encoder rather than reasoned about.\n\nTHE FIX. A third guard beside the two already in routes_relevance.py: _refuse_other_model_in_the_line_as_the_product, reading _other_model_in_line in rule_scorer.py. It demotes a candidate to ALTERNATIVE when the title IS the searched product AND carries a model word the query never asked for. The card was right that the shape of the answer was already in the file — _unrequested_variant_modifiers is the same idea one rung down, but it only blocks EXACT, so a sibling still walked through as LIKELY/MATCHING. This one is a separate, narrower list: mini, plus, lite, pro, max, ultra, combo, and the short ones (s, se, fe, e, c) ONLY where they sit directly behind the searched name — 'c' is a letter in every USB-C title on the market. 'air' and 'slim' from VARIANT_MODIFIER_TERMS are deliberately left out: an air fryer is a product, not a variant of a fryer, and slim is a cut.\n\nMEASURED END TO END, the same forceRefresh search the card measured, same 76 candidates:\n\n  BEFORE  MATCHING 42, ALTERNATIVE 7, ACCESSORY 2, UNRELATED 25\n  AFTER   MATCHING  6, ALTERNATIVE 42, ACCESSORY 2, UNRELATED 26\n\nEvery MX Keys Mini, MX Keys S, MX Keys S Combo and MX Keys Combo for Business is now ALTERNATIVE with a reason that names the model word found. The six left MATCHING are five genuine MX Keys listings plus one leak (see below).\n\nNO COLLATERAL DAMAGE, probed against the running service: 'Apple iPhone 15' keeps 'iPhone 15 128GB Blue' MATCHING while demoting 'iPhone 15 Pro Max' and 'iPhone 15 Plus'; 'Samsung Galaxy S24' demotes the S24 Ultra and keeps the S24; 'Philips air fryer' keeps both air fryers; 'Anker PowerCore 10000' keeps both. A 'Case Cover for MX Keys Mini' is left to the accessory guard, untouched.\n\nONE THING THE FIRST BUILD GOT WRONG, and it is in the tests now: a single Mini escaped, because its title said 'Compatible with Apple macOS, iOS, Windows' and the accessory check read that compatibility phrase as evidence the listing was an accessory, so the title was never treated as a product at all. Half the keyboards on the market carry that sentence. The guard now tolerates a bare compatibility phrase while still refusing any real accessory marker.\n\nTESTS: tests/test_relevance_model_suffix_guard.py, 15 cases, most of them about what must NOT be demoted. 86 passed with test_search_engine, test_api and test_relevance_features alongside.\n\nDEPLOYED to both containers via scraper-deploy (target: both); 8010 healthy, cross-encoder ready.\n\nTHE BEST-DEAL CONSEQUENCE THE CARD ASKED ABOUT — NOT CLOSED, and the reason is a separate defect now filed as T-0112: best deal reads the persisted candidate rows, and those rows for this request hold EXACT/LIKELY labels the cross-encoder cannot even emit, so its same-product set still contains the Minis. The fix is correct on the wire; whether it reaches the pick depends on T-0112.\n\nALSO LEFT STANDING, filed as T-0113: 'Logitech Mx Mechanical Mini' still reads as MX Keys. Different line entirely, and out of this guard's reach — the title has no 'keys' in it, so it is not the searched product plus a suffix.\n\n--- INDEPENDENT VERIFICATION 2026-09-02 (qaid) ---\n\nVERIFIED INDEPENDENTLY on the live :8010 cross-encoder (crossEncoderStatus ready, model ce_concat_epoch4_onnx int8, loaded 2026-09-02T17:49:39Z). I did not re-run the fix author's pairs: I wrote my own 30-row probe, including cases neither card listed, and hit the service directly so nothing in the Java layer could flatter the result.\n\nALL 30 ROWS LANDED WHERE THEY SHOULD. Query 'Logitech MX Keys' (normalizedQuery 'logitech mx keys'):\n\n  MATCHING     Logitech MX Keys Advanced Wireless Illuminated Keyboard\n  ALTERNATIVE  Logitech MX Keys S Wireless Illuminated Keyboard, Graphite\n  ALTERNATIVE  Logitech MX Keys Mini Minimalist Wireless Illuminated Keyboard\n  ALTERNATIVE  Logitech MX Keys Mini ... Compatible with Apple macOS, iOS, Windows   <- the escapee T-0095 called out\n  ALTERNATIVE  Logitech MX Keys S Combo Keyboard Mouse and Palm Rest\n  ALTERNATIVE  Logitech MX Keys Combo for Business Gen 2\n  ALTERNATIVE  Logitech Mx Mechanical Mini Wireless Illuminated Keyboard             <- the T-0113 impostor\n  ALTERNATIVE  Logitech MX Mechanical Wireless Illuminated Performance Keyboard\n  ACCESSORY    Case Cover for Logitech MX Keys Mini Keyboard\n  UNRELATED    Logitech MX Master 3S Wireless Mouse\n\nTHREE THINGS I ADDED THAT THE CARDS DID NOT CLAIM, because a guard this shaped can easily be one-directional or over-eager:\n\n  Asking FOR the sibling still works. Query 'Logitech MX Keys Mini' returns the Mini MATCHING and the plain MX Keys ALTERNATIVE. The guard reads the query, not a hardcoded winner.\n  A category search cannot fire it. Query 'wireless keyboard' leaves BOTH the MX Keys Mini and the MX Mechanical MATCHING. The two-identity-token floor holds.\n  A bilingual request behaves like the English one. Query 'كيبورد لوجيتك MX Keys' with an English normalizedQuery: real thing MATCHING, Mini and Mechanical Mini both ALTERNATIVE.\n\nNO COLLATERAL DAMAGE, re-measured rather than taken on trust: iPhone 15 keeps '128GB Blue' and demotes Pro Max, Plus and the 14; Galaxy S24 keeps the S24 and demotes the Ultra; WH-1000XM5 keeps itself and demotes the XM4; Mac mini M4 stays MATCHING, so 'mini' as a product name is safe; both Philips air fryers stay MATCHING, so 'air' is safe; both Anker PowerCore 10000 stay MATCHING.\n\nSTILL OPEN UNDER THIS CASE, not caused by this card: T-0112 (the persisted rows carry labels the cross-encoder cannot emit, so best deal can still disagree with the stream) and T-0114 (an Arabic query with no English reading loses this guard and the other one at once, filed from this verification round).",
       "owner": "",
       "priority": "P2",
       "cases": [
         "QA-SEARCH-005"
       ],
       "created": "2026-09-02T01:31:34Z",
-      "updated": "2026-09-02T01:31:34Z",
+      "updated": "2026-09-02T18:25:02Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-02T01:31:34Z",
           "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T17:26:52Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T17:40:27Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T18:25:02Z",
+          "by": "cli"
         }
       ]
     },
@@ -2798,20 +2978,35 @@
       "id": "T-0096",
       "kind": "bug",
       "title": "Archiving a plan leaves every product in it ACTIVE for ever",
-      "status": "todo",
-      "notes": "Found while proving T-0080 end to end on 2026-09-02, and NOT caused by it — T-0080 only changed\nwhat the typeahead lists.\n\nMeasured on the running backend. Removing a plan ITEM does the right thing: added product 120 to a\nplan (status went INACTIVE to ACTIVE), deleted the item, and it went straight back to INACTIVE,\nbecause removeItem calls deactivateProductIfOrphaned. Deleting the PLAN does not: added product 121\nto plan 187, deleted the plan (204... 200 OK), and 121 stayed ACTIVE and publicly readable. I had to\nclear it by hand.\n\nThe reason is that DELETE /api/plans/{id} is not a delete. ShoppingPlanController line 165 maps it\nto planService.archive, and archive (ShoppingPlanService line 496) does exactly one thing: sets the\nplan's status to ARCHIVED. It never revisits the products of the plan's items, so every item stays\nPENDING, hasPendingPlan stays true for each product, and syncProductStatus would keep every one of\nthem ACTIVE even if something asked it.\n\nSo a shopper who archives a plan leaves every product in it ACTIVE indefinitely. Two consequences\nworth separating before deciding anything:\n\n - ACTIVE is what the price-tracking scheduler filters on, so archived plans may keep costing\n   scrapes. Check whether the sweep also requires track_price before assuming a real cost — if it\n   does, the practical cost is small and this is mostly a correctness untidiness.\n - ACTIVE is also what ProductReadEligibilityInterceptor uses to decide public readability, so\n   archiving a plan silently leaves its products publicly addressable. That is the more interesting\n   half, given that whole gate exists to answer exactly this question.\n\nIt may well be deliberate: an archived plan can presumably be restored, and its prices should be\ncurrent when it is. If so the code should say so, because right now the asymmetry between removing\nan item and archiving the plan that holds it looks like an oversight rather than a decision.",
+      "status": "done",
+      "notes": "Found while proving T-0080 end to end on 2026-09-02, and NOT caused by it — T-0080 only changed\nwhat the typeahead lists.\n\nMeasured on the running backend. Removing a plan ITEM does the right thing: added product 120 to a\nplan (status went INACTIVE to ACTIVE), deleted the item, and it went straight back to INACTIVE,\nbecause removeItem calls deactivateProductIfOrphaned. Deleting the PLAN does not: added product 121\nto plan 187, deleted the plan (204... 200 OK), and 121 stayed ACTIVE and publicly readable. I had to\nclear it by hand.\n\nThe reason is that DELETE /api/plans/{id} is not a delete. ShoppingPlanController line 165 maps it\nto planService.archive, and archive (ShoppingPlanService line 496) does exactly one thing: sets the\nplan's status to ARCHIVED. It never revisits the products of the plan's items, so every item stays\nPENDING, hasPendingPlan stays true for each product, and syncProductStatus would keep every one of\nthem ACTIVE even if something asked it.\n\nSo a shopper who archives a plan leaves every product in it ACTIVE indefinitely. Two consequences\nworth separating before deciding anything:\n\n - ACTIVE is what the price-tracking scheduler filters on, so archived plans may keep costing\n   scrapes. Check whether the sweep also requires track_price before assuming a real cost — if it\n   does, the practical cost is small and this is mostly a correctness untidiness.\n - ACTIVE is also what ProductReadEligibilityInterceptor uses to decide public readability, so\n   archiving a plan silently leaves its products publicly addressable. That is the more interesting\n   half, given that whole gate exists to answer exactly this question.\n\nIt may well be deliberate: an archived plan can presumably be restored, and its prices should be\ncurrent when it is. If so the code should say so, because right now the asymmetry between removing\nan item and archiving the plan that holds it looks like an oversight rather than a decision.\n\n--- FIXED 2026-09-02 (sanad), commit 3f8c9b2e — measured, not claimed ---\n\nArchive now releases the plan's products through the same deactivateProductIfOrphaned path\nremoveItem uses, and the orphan count (ProductService.syncProductStatus) stopped counting items\nwhose plan is ARCHIVED — the rule countTrackedByOwnerUserId and the nightly sweep already used.\n\nBEFORE, on the backend running the old classes (plan 189, product 120):\n  add product 120 to plan 189  -> 201, product 120 INACTIVE -> ACTIVE\n  DELETE /api/plans/189        -> 200, product 120 still ACTIVE   <- the bug\n\nAFTER, on a restarted bootRun (PID 69001, \"Started RafeeqyApplication\" 20:30:00), plans 193/194,\nproducts 120 and 121 both reset to INACTIVE first:\n  start                         120=INACTIVE 121=INACTIVE\n  add 120 and 121 to plan 193   201, 201\n  add 121 to plan 194           201\n  after adds                    120=ACTIVE   121=ACTIVE\n  DELETE /api/plans/193         200\n  after archiving 193           120=INACTIVE 121=ACTIVE        <- released, and the shared one kept\n  public GET /api/products/120  404   (was 200 while the plan was live)\n  public GET /api/products/121  200   (still held by live plan 194)\n  DELETE /api/plans/194         200\n  after archiving 194           120=INACTIVE 121=INACTIVE\n\nRegression checked the same way: add 120 to a plan (ACTIVE), DELETE the item -> 204, 120 back to\nINACTIVE. Unchanged.\n\nTests: new case archivingAPlanDeactivatesItsProductsUnlessAnotherLivePlanHoldsThem in\nPlanItemAddContractIntegrationTest (22/22 in that class). Full suite 861 tests, 11 failed — all\npre-existing: 6 are store-hub/StoreConfig (another agent's uncommitted work in the tree), the rest\nare auth/docs/search-env failures. ProductAggregateContractIntegrationTest was the only failure\nnear this area and fails identically with the plan predicate removed, i.e. not caused by this.\n\nOpen question the card raised: there is no unarchive endpoint today (nothing writes a plan status\nback to ACTIVE), so \"an archived plan can be restored, and its prices should be current\" is not a\nbehaviour that exists. If a restore is ever added it must call syncProductStatusById per item to\nwake the products again.\n\n--- INDEPENDENT VERIFICATION 2026-09-02 (qaid) ---\n\nRe-proved on the running backend as a DIFFERENT shopper (user 64, signed in through the phone-OTP\nflow), with plans this round created from scratch (195, 196, 197). Nothing was reused from the fix\nround, and both products started INACTIVE and publicly 404, so the run had somewhere to fail.\n\n  START               120=INACTIVE 121=INACTIVE   public GET 404 / 404\n  add 120 and 121 to plan 195, add 121 to plan 196   201, 201, 201\n  AFTER ADDS          120=ACTIVE   121=ACTIVE     public GET 200 / 200\n  DELETE plan 195     200\n  AFTER ARCHIVE 195   120=INACTIVE 121=ACTIVE     public GET 404 / 200\n  DELETE plan 196     200\n  AFTER ARCHIVE 196   120=INACTIVE 121=INACTIVE   public GET 404 / 404\n\nBoth halves the card cared about are answered. The product that only plan 195 held went back to\nINACTIVE and stopped being publicly addressable the moment the plan was archived, which was the\nwhole defect. And 121, held by a second live plan, was NOT released with it — the fix releases what\nis orphaned, not everything the archived plan touched.\n\nRegression, same run: created plan 197, added 120 (ACTIVE), deleted the ITEM (204), 120 back to\nINACTIVE. The path that always worked still works.\n\nSTILL TRUE AND STILL WORTH KNOWING: there is no unarchive endpoint, so a restored plan is not a\nbehaviour that exists today. If one is ever added it has to call syncProductStatusById per item, or\na restored plan comes back holding products nobody will wake.",
       "owner": "",
       "priority": "P3",
       "cases": [
         "QA-API-014"
       ],
       "created": "2026-09-02T01:36:16Z",
-      "updated": "2026-09-02T01:36:16Z",
+      "updated": "2026-09-02T18:27:15Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-02T01:36:16Z",
           "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T17:19:12Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T17:31:09Z",
+          "by": "sanad"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T18:27:15Z",
+          "by": "cli"
         }
       ]
     },
@@ -2911,17 +3106,22 @@
       "id": "T-0100",
       "kind": "task",
       "title": "EU App Store availability is off until trader status is verified",
-      "status": "todo",
-      "notes": "Availability is now EGYPT ONLY (1 of 175), set 2026-09-02 at the user's instruction — so the EU is off along with 146 other territories, not specially. The DSA trader declaration is still the thing that gates the EU in particular whenever expansion happens: verification failed because neither Apple's SMS nor its voice call reaches the Egyptian number, and the honest answer is 'trader' (ad revenue is commercial activity). Before adding any EU territory: Business -> Agreements -> Compliance -> Digital Services Act, verified from a phone that takes international SMS. Adding territories needs no new build; changes appear within 24h.",
+      "status": "done",
+      "notes": "CLOSED as a decision, not pending work. Availability is EGYPT ONLY (1 of 175 territories), set 2026-09-02 at the user's explicit instruction, and that is the intended state — the EU is off because everywhere outside Egypt is off, not because verification failed. Kept only as the note to read IF territories are ever added: the DSA trader declaration gates the EU specifically (Business -> Agreements -> Compliance -> Digital Services Act), the honest answer is 'trader' because ad revenue is commercial activity, and Apple's SMS and voice verification both fail to reach the Egyptian number, so it needs a phone that takes international SMS. Adding territories needs no new build and appears within 24h.",
       "owner": "",
       "priority": "P3",
       "cases": [],
       "created": "2026-09-02T11:50:54Z",
-      "updated": "2026-09-02T12:20:23Z",
+      "updated": "2026-09-02T17:11:18Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-02T11:50:54Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T17:11:18Z",
           "by": "cli"
         }
       ]
@@ -2930,21 +3130,1359 @@
       "id": "T-0101",
       "kind": "task",
       "title": "Plan comments are user-to-user content — Guideline 1.2 needs report/block",
-      "status": "todo",
+      "status": "doing",
       "notes": "The App Privacy and app-review answers now declare Messaging and Chat = Yes, because plan items carry a comment thread shared with plan members (apps/mobile/lib/features/plans/presentation/screens/plan_detail_screen.dart:2097, plans_repository.dart:186). Guideline 1.2 expects UGC apps to offer a way to report objectionable content and block an abusive member. Neither exists today. Not a submission blocker for 1.4.0, but it is the most likely reason a future review pushes back.",
       "owner": "",
       "priority": "P2",
       "cases": [],
       "created": "2026-09-02T11:50:59Z",
-      "updated": "2026-09-02T11:50:59Z",
+      "updated": "2026-09-02T22:42:58Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-02T11:50:59Z",
           "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T22:42:58Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0102",
+      "kind": "bug",
+      "title": "Merchant store chrome still breaks at AX5 text size",
+      "status": "testing",
+      "notes": "After T-0057 fixed the store grid prices and the add-to-cart bar, the merchant-authored chrome on a store home still breaks at accessibility-extra-extra-extra-large: the All products side-nav strip is clipped vertically, shelf titles render as Lapt... and Mer..., discount badges collapse to -..., variant-count chips to 7 ..., and collection tile art labels wrap mid-word (Deal s, And oid). Sites: lib/features/store/presentation/widgets/store_section_registry.dart (10+ ellipsis sites), store_side_nav.dart, store_cart_line_tile.dart, store_cart_section.dart. Fix with the repo idioms: ShrinkToFit from lib/shared/utils/text_scale.dart for one-word labels in fixed slots, scaledTypeDelta for measured slots.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-STOREHUB-032"
+      ],
+      "created": "2026-09-02T13:19:01Z",
+      "updated": "2026-09-03T02:40:05Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T13:19:01Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T17:01:25Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-03T02:40:05Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0103",
+      "kind": "bug",
+      "title": "kAppVersion says 1.4.0+7 while pubspec says 1.4.0+8",
+      "status": "done",
+      "notes": "apps/mobile/pubspec.yaml line 4 is version: 1.4.0+8 but apps/mobile/lib/core/config/app_version.dart line 11 is const kAppVersion = 1.4.0+7. Committed at HEAD, so test/app_version_matches_pubspec_test.dart fails on a clean checkout. Decide which is right (the Play closed track is on 1.4.0(7)) and make them agree.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-02T13:19:04Z",
+      "updated": "2026-09-02T14:06:28Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T13:19:04Z",
+          "by": "qaid"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T14:06:28Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0104",
+      "kind": "bug",
+      "title": "Signing in never registers the device for push",
+      "status": "testing",
+      "notes": "PushNotificationService.init() is called only from the cold-start path in apps/mobile/lib/main.dart:297, inside 'if (user != null)'. A user who opens the app signed out and then signs in is never registered: the branch was already skipped. The only other getToken() call, auth_notifier.dart:228, is in signOut() and unregisters. Consequence: a new user receives no notifications until their next cold launch with a session already present — days later, or never. Found 2026-09-02 while proving the APNs key: sign-in with Apple created user 61 and no fcm:// row appeared until the app was force-relaunched. Fix: call the same init from the post-sign-in path.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [],
+      "created": "2026-09-02T13:23:03Z",
+      "updated": "2026-09-02T16:45:52Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T13:23:03Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T16:30:02Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T16:45:52Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0105",
+      "kind": "bug",
+      "title": "Home shows a dead-end 'Could not load feed' instead of cached content",
+      "status": "testing",
+      "notes": "ASKED FOR: on a failed feed load the home screen should render the last known content, not a blocking error, and say plainly that the device is offline. WHERE: apps/mobile/lib/features/home/presentation/screens/home_screen.dart:507-514 — feedAsync.when(error:) fills the viewport with ErrorStateWidget(couldNotLoadFeed) + Retry, so nothing else on home is reachable. WHY IT IS EMPTY: homeFeedProvider caches only in Riverpod memory; nothing is persisted, so a cold start with no network has nothing to fall back to. Needs a real on-disk cache of the last good feed, rendered on failure with an offline banner (and ideally a stale timestamp). SECOND, DO NOT MASK IT: the reported symptom is that the FIRST load fails at startup and Retry then succeeds, on a working connection. That is a startup race, not offline — likely the feed firing before auth/token or Firebase is ready. Find that before shipping the cache, or the cache will hide a bug that also costs every user their first-load freshness.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [],
+      "created": "2026-09-02T13:28:48Z",
+      "updated": "2026-09-02T17:06:59Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T13:28:48Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T16:46:18Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T17:06:47Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0106",
+      "kind": "bug",
+      "title": "iOS never asked for an APNs token, so push could not work",
+      "status": "testing",
+      "notes": "AppDelegate never called registerForRemoteNotifications, so iOS never handed Firebase a device token and getToken() failed with apns-token-not-set on every launch. Fixed in AppDelegate.swift plus a bounded APNs wait in push_notification_service.dart. Verified on iPhone 13 / iOS 26.6: first FCM token ever registered (user 61).",
+      "owner": "",
+      "priority": "P1",
+      "cases": [],
+      "created": "2026-09-02T13:54:45Z",
+      "updated": "2026-09-02T16:18:23Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T13:54:45Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T13:54:53Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T16:18:23Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0107",
+      "kind": "task",
+      "title": "Ship build 9 with the push fix; release manually, not automatically",
+      "status": "testing",
+      "notes": "Build 8 is in review with the APNs bug (T-0106). Pull the version from review, set Release to manual, bump to 1.4.0+9, upload, re-submit.\n\n--- HOLD 2026-09-02 (qaid): DO NOT PRESS THE MANUAL RELEASE ---\n\nT-0108, the fully black screen after granting the notification permission, is NOT explained. A round of work on it today named what it is not, changed no code, and established the reason it cannot be closed here:\n\npush_notification_service.dart:92 returns early on iOS whenever the APNs token never arrives, and on a simulator it never does. getToken, registerPushToken, the onMessage and onMessageOpenedApp listeners and getInitialMessage are therefore ALL unreachable on a simulator. Every line of push code that only runs on a real phone has been exercised by nothing.\n\nThree clean-install simulator runs, including one with the 1.4.0+9 ordering restored by hand and one on the real restored-session path, all kept drawing. So the mechanism commit 96d7c609's message claims does not reproduce even when the old ordering is put back - that commit was reasoning, not a reproduction.\n\nBuild 9 carries this push code. Releasing it manually would ship an unexplained black screen on the exact path a new user takes on first launch.\n\nWHAT WOULD SETTLE IT, and it needs the physical iPhone 13: build with apps/mobile/run-iphone.sh, DELETE the app first so the grant is fresh, grant the permission, and answer one question from Console output - while the screen is black, is the Dart isolate still ticking? If the app still responds to taps and only fails to paint, it is native, and the standing suspect is a plugin still on the legacy UIApplicationDelegate lifecycle inside a scene-adopted app (every build prints the FLTGoogleSignInPlugin UIScene deprecation warning, and Info.plist does name Runner.SceneDelegate). If Dart is dead, it is not native and the search starts again.\n\nBlocked on: a physical device, which this session does not have.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [],
+      "created": "2026-09-02T13:56:56Z",
+      "updated": "2026-09-02T18:45:54Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T13:56:56Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T13:57:04Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T16:18:59Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0108",
+      "kind": "bug",
+      "title": "Screen goes fully black after allowing notifications",
+      "status": "testing",
+      "notes": "Reported on an iPhone 13 (iOS 26.6) 2026-09-02: granting the notification permission leaves Rafeeky rendering a fully black screen; reproducible, and only on that path. Shipped in 1.4.0+9's push code, so it must be understood before the manual release is pressed.\n\n--- ROUND 2026-09-02 (sanad) ---\nNOT REPRODUCIBLE on the only environment available (iPhone 13 QA simulator, iOS 26.5, debug). The mechanism is NOT named, so this is not fixed and no code was changed. 2026-09-02, sanad.\n\nWhat was tried, all on a clean install (app uninstalled first, which resets the notification grant):\n1. HEAD as it stands (with the endOfFrame mitigation from 96d7c609). Sheet appears over Home; Allow leaves the app drawing and interactive. Screenshots 01/02/03.\n2. The 1.4.0+9 ordering restored by hand - push init moved back in front of \"await minDisplay\", so the sheet is raised while the splash is still at full opacity, exactly as it was when the black screen was reported. Allow still leaves the app drawing. The patch was reverted; the tree is unchanged.\n3. Both runs were signed in as qa-push-t0104@rafeeqy.test - the keychain token survives an app uninstall on iOS, so this was the reported path (cold launch, restored session, sheet, Allow), not a forced one. Proof it was the real path: run 3 passed NO force flag, and the gate is \"if (!signedIn && !forcePushPermission) return\", so the sheet appearing proves signedIn was true.\n\nWhy a simulator can never settle this card. push_notification_service.dart returns early when the APNs token never arrives, and on a simulator it never does. So getToken, registerPushToken, the onMessage and onMessageOpenedApp listeners and getInitialMessage are ALL unreachable on a simulator. Every line of push code that only runs on a real phone is untested by anything done here.\n\nWhat was ruled out with evidence, not reasoning:\n- onBackgroundMessage does not spawn a background isolate on iOS. firebase_messaging_platform_interface 4.6.10, method_channel_messaging.dart line 191, returns early for anything that is not Android.\n- The router cannot be rebuilt underneath MaterialApp with its global navigator keys reused. appRouterProvider watches appModeProvider, which is a const Provider read from String.fromEnvironment and never changes.\n- A framework error is not black. RenderErrorBox paints red, so an ErrorWidget is not what was seen.\n- Only one lifecycle observer exists in the whole app (main.dart 280), and it only refreshes the auth token.\n\nStill unproven, and the strongest remaining candidate: a NATIVE surface failure - process alive, Flutter view empty. The device build from run-iphone.sh is PROFILE mode, AOT, and profile and release both refuse to run on a simulator (\"Release mode is not supported by iPhone 13 QA\"), so the build shape itself was never exercised. Note also that the toolchain warns on every build: FLTGoogleSignInPlugin uses deprecated application lifecycle events and does not support UIScene, in an app that HAS adopted UIScene (Info.plist names Runner.SceneDelegate). A plugin still on the legacy UIApplicationDelegate lifecycle in a scene-adopted app is the right shape of bug for \"the view came back empty\" after a system alert. That is a hypothesis, not a finding.\n\nThe device test that would settle it: build with run-iphone.sh onto the iPhone 13, delete the app first so the grant is fresh, and capture the Console log for the app around the grant. What is needed is whether the Dart isolate is still ticking while the screen is black - if the app still responds to taps and only fails to paint, it is native; if Dart is dead, it is not.\n\nRELEASE ADVICE: do not press the manual 1.4.0+9 App Store release. The black screen is unexplained, and the previous fix, 96d7c609, was reasoning rather than a reproduction - the mechanism it claims does not reproduce here even when the old ordering is put back by hand.",
+      "owner": "sanad",
+      "priority": "P0",
+      "cases": [],
+      "created": "2026-09-02T14:06:47Z",
+      "updated": "2026-09-02T18:44:33Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T14:06:47Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T15:18:30Z",
+          "by": "sanad"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T15:41:13Z",
+          "by": "sanad"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T16:18:23Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T18:16:05Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T18:44:33Z",
+          "by": "sanad"
+        }
+      ]
+    },
+    {
+      "id": "T-0109",
+      "kind": "bug",
+      "title": "Products page has no catalog sort control",
+      "status": "done",
+      "notes": "QA-BACKOFFICE-009 step 1 requires search/filter/sort/paging. On the running Backoffice, search narrowed to Probe slot 1 and paging moved 1–8 to 9–16 while /products stayed stable, but every table header is static text and there is no sort selector or sort request.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-BACKOFFICE-009"
+      ],
+      "created": "2026-09-02T15:47:21Z",
+      "updated": "2026-09-02T16:34:42Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T15:47:21Z",
+          "by": "sanad"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T16:21:39Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T16:30:02Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T16:34:42Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0110",
+      "kind": "bug",
+      "title": "Deleting an in-use product tag silently removes product references",
+      "status": "done",
+      "notes": "Admin Product Tag DELETE returns 204 for a tag attached to product #121 and ON DELETE CASCADE removes the reference. Reject deletion while referenced or provide an explicit safe workflow. Found by QA-BACKOFFICE-011.\n\n--- VERIFIED 2026-09-02 (qaid) ---\n\nThe fix is in (migration V244 plus a service-level refusal) and it holds on the running backend. Reproduced the original defect's setup exactly and watched it be refused instead.\n\n  1  created two tags through the admin API: qa_t0110_used (18) and qa_t0110_unused (19)\n  2  attached tag 18 to product 121, the product the card named\n  3  DELETE /api/admin/product-tags/18  ->  409 Tag is in use, productCount 1\n         Tag \"qa_t0110_used\" is used by 1 product. Remove it from that product,\n         or set the tag inactive to retire it without losing the label.\n  4  the link survived the refused delete: 1 row still in app.product_tag_links\n  5  DELETE the unused tag 19  ->  204. Refusing an in-use tag did not break deleting a free one.\n  6  raw SQL delete of tag 18, going round the service entirely:\n         ERROR: update or delete on table \"product_tags\" violates foreign key constraint\n         \"product_tag_links_tag_id_fkey\" ... Key (id)=(18) is still referenced\n     So the refusal is a database rule, not a check one other code path can walk past.\n  7  attached tag 18 to a second product: the message pluralises and counts correctly -\n         used by 2 products ... Remove it from those products    productCount 2\n  8  unlabelled both products, then DELETE -> 204. The way out the message offers actually works.\n\nTHE CONSTRAINTS, read from the catalogue rather than the migration file:\n  product_tag_links_tag_id_fkey      confdeltype = r   RESTRICT   (the fix)\n  product_tag_links_product_id_fkey  confdeltype = c   CASCADE    (unchanged, and right - a\n                                                                  deleted product's labels\n                                                                  describe nothing else)\n\nThe message is worth keeping as written: it names the tag, counts the products, and offers both ways out - unlabel them, or set the tag inactive to retire it without losing the references. An admin who hits this is told what to do next rather than just refused.\n\nCleanup: both probe tags and all their links removed; 0 rows matching qa_t0110% remain.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-BACKOFFICE-011"
+      ],
+      "created": "2026-09-02T16:01:59Z",
+      "updated": "2026-09-02T18:45:00Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T16:01:59Z",
+          "by": "sanad"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T17:00:53Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T17:09:31Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T18:43:36Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T18:45:00Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0111",
+      "kind": "bug",
+      "title": "Free-form store codes cannot be enabled for search",
+      "status": "done",
+      "notes": "FIXED — cc04deb6. Verified in the running backoffice (localhost:5174) against the local backend.\n\nThe two halves now say the same thing:\n\n- Create store: the code field says a free-form merchant code needs no search provider enum AND that the store opens as a storefront, search being switched on separately.\n- Edit store: the switch is labelled \"Enabled for search\" and is read against GET /api/admin/stores/search-providers, the 23 codes this build has a registered scraper client for (AHW_EG ... TWOB_EG). Read from the clients Spring registered, not the SourceCode enum, because a client is what the search pipeline intersects enabled stores against.\n\nThree states proved by reading the rendered switch out of the DOM:\n\n- NOON_EG (has a scraper): label \"Enabled for search\", disabled=false, checked=true, no warning.\n- T0111_FIXTURE (free-form, off): disabled=true, with \"No search provider is built for T0111_FIXTURE. Searching a store needs a scraper shipped in the app, not a setting here - this one stays a storefront-only store.\"\n- RAFEEQY_FIXTURE (free-form but enabled from before this rule): disabled=false so it can still be switched OFF, with \"It was switched on before we checked; you can switch it off, but not back on.\"\n\nBefore the fix, saving that last store at all was rejected: the old check ran on every save of any enabled store, which left legacy rows uneditable with no way to switch them off either. It now runs only on the off-to-on transition. Saving RAFEEQY_FIXTURE unchanged returned \"Store config saved\" and the row is still enabled=true with its fields intact.\n\nThe server still refuses the transition on its own - reproduced before the UI change by ticking Enabled on T0111_FIXTURE and saving: \"Search cannot be switched on for T0111_FIXTURE: no search provider is built for that code, so it would never return results. It stays a storefront-only store.\" The UI now says that before the save rather than after it.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-BACKOFFICE-011"
+      ],
+      "created": "2026-09-02T16:01:59Z",
+      "updated": "2026-09-02T18:56:55Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T16:01:59Z",
+          "by": "sanad"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T17:10:31Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T18:56:55Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0112",
+      "kind": "bug",
+      "title": "A repeat search overwrites the cross-encoder's verdicts with rule labels",
+      "status": "done",
+      "notes": "Sanad round 1 — fixed and verified live (commit aec732aa).\n\nSTEP 0, measured before touching code (backend on :8080, relevance=on/8010):\nA first, never-repeated search DOES persist cross-encoder labels correctly — the\ncorruption is the best-deal pass, not the repeat search. Fresh query \"Anker\nSoundcore Space A40 earbuds\" (request 837d401e): SSE streamed 22 candidates,\nMATCHING 1 / ALTERNATIVE 12 / ACCESSORY 9, every reason tagged \"cross ...\".\nPersisted rows immediately after the search: identical, 1/12/9. Then POST\n/best-deal, and the row the model called MATCHING was stored EXACT — 1 of 22 rows\ncarrying a class the cross-encoder cannot emit. Across every request touched in\nthe last 30 hours, 78 of 611 cross-scored rows disagreed with their own reason,\n10 of them stored EXACT or LIKELY.\n\nCAUSE: nothing ever stamped match_type_source=MODEL, so the guard that was\nsupposed to protect classifier verdicts had no rows to protect, and\npersistCandidateMatchTypes overwrote all of them with the AI's five-way vocabulary.\n\nFIX: the scorer that reached a verdict now travels with it (MODEL / RULES / AI,\nread off the answer — a \"[rule-fallback]\" reason is RULES even when model was\nasked). A MODEL row may not be labelled EXACT or LIKELY by the best-deal pass:\nthose ids are grouped for the response only and the row is left alone. Demotion\nstill lands; rules-only production is untouched.\n\nAFTER, same running backend:\n1. Repeat search \"Logitech MX Keys\" (8d271073, the card's own row) — 76 streamed\n   MATCHING 6 / ALTERNATIVE 43 / UNRELATED 26 / ACCESSORY 1; persisted identical,\n   all 76 stamped MODEL. POST /best-deal: the AI asked for likelyMatchIds of 18\n   (audit row), all 18 MODEL. Result: 13 refusals blocked (the Minis, MX Keys S,\n   MX Mechanical Mini, a Redragon gaming keyboard), 5 served MATCHING grouped into\n   the same-product set. Persisted after the pass: MATCHING 5, ALTERNATIVE 39,\n   UNRELATED 31, ACCESSORY 1 — zero EXACT, zero LIKELY.\n2. Repeat search \"Logitech MX Keys S Combo for Business Gen 2\" (7ff3ce19) — 42\n   streamed MATCHING 4 / ALTERNATIVE 12 / UNRELATED 26, persisted identical, all\n   MODEL. POST /best-deal: winner 329069 plus 3 runner-ups, all four out of\n   exactMatchIds = exactly the 4 rows the cross-encoder called MATCHING. Persisted\n   after: MATCHING 4, ALTERNATIVE 12, UNRELATED 26 — again no EXACT, no LIKELY.\n   Before the fix this same request stored EXACT 2 over \"cross matching\" reasons.\n3. Production shape re-checked: backend restarted with relevance=off, fresh search\n   stored 39 rows stamped RULES, best-deal then wrote EXACT over one of them and\n   crowned it (winner 329244). Rule labels stay replaceable, as designed.\n\nTests: AiLabelReconciliationTest 7/7 green. Search+ingestion suite 221 tests, 1\nfailure — SearchOrchestrationIntegrationTest.deniedGuestQuota..., reproduced on a\npristine HEAD worktree, so pre-existing and unrelated.\n\n--- INDEPENDENT VERIFICATION 2026-09-02 (qaid) ---\n\nVerified on the running backend at commit aec732aa, with a query the fix round never touched, so nothing could have been tuned to it. Migration V245 is applied (flyway_schema_history version 245, success t). The commit touches only services/rafeeqy-service; nothing outside that fence.\n\nFRESH SEARCH, 'Logitech MX Master 3S mouse', request 90af442c-76bb-406f-9bf5-b7dafa265c01. Compared per candidate, not by totals: the streamed labels were parsed out of the SSE body and matched to the persisted rows by provider code and product ref.\n\n  distinct candidates streamed:                              75\n  persisted rows for the request:                            75\n  rows whose persisted label differs from the streamed one:   0\n  persisted rows never seen in the stream:                    0\n  rows stamped MODEL:                                       all 75\n\n  the distribution, both sides: ALTERNATIVE 39, UNRELATED 18, MATCHING 11, ACCESSORY 7\n  every relevance reason on the stream began 'cross'\n\nTHE BEST-DEAL PASS, which is what the fix round identified as the actual writer. POST .../best-deal returned 200 with winner 19730. The persisted rows afterwards: unchanged, 39 / 18 / 11 / 7, still all MODEL, zero EXACT and zero LIKELY.\n\nAnd the contract the card asked for holds literally. The pick's same-product set is the model's MATCHING set, id for id:\n\n  MATCHING rows in the database  19709,19710,19712,19728,19730,19731,20668,329255,329256,329261,329272\n  best-deal exactMatchIds        19709,19710,19712,19728,19730,19731,20668,329255,329256,329261,329272\n  best-deal likelyMatchIds       empty\n\nREPEAT SEARCH, the card's original scenario. Ran the same query again; it reused the same canonical request row, as the dedup design intends. The labels did not move: 39 / 18 / 11 / 7, all MODEL. Before this fix that second pass is what the card watched overwrite 24 of 76 rows with EXACT and LIKELY.\n\nFLEET STATE. Across every cross-scored row in the database, no row stamped MODEL carries EXACT or LIKELY - 68 MODEL rows, all four of them in the cross-encoder's own vocabulary. Rows with no stamp are historical, from before the migration.\n\nNOT MEASURED BY ME, and carried over from the fix round as an open point rather than a claim: the AI pass can still move a verdict among the three refusal classes, for instance UNRELATED to ALTERNATIVE. No such move appeared in this run - all 75 rows stayed MODEL - so I neither confirmed nor refuted it. It stays inside the cross-encoder's four classes and cannot reach the pick either way.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-SEARCH-005"
+      ],
+      "created": "2026-09-02T17:40:08Z",
+      "updated": "2026-09-02T18:43:14Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T17:40:08Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T17:40:46Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T18:39:50Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T18:43:14Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0113",
+      "kind": "bug",
+      "title": "Relevance reads MX Mechanical Mini as MX Keys",
+      "status": "done",
+      "notes": "Fixed in f175d5d8 (subagent, fenced to services/product_search). New _line_identity_tokens/_absent_line_token in rule_scorer.py plus _refuse_another_line_as_the_product in routes_relevance.py: the query's own line-naming words must survive into the title, with the brand dropped by name AND positionally, colours/layouts/materials/specs excluded, a >=2-identity-token floor so category searches can never fire, and a >=1-token-present rule so a model-number title stays the model's own call. Measured on live :8010 over 24 query/title pairs: exactly two rows moved, both the impostor (MATCHING 0.93/0.96 -> ALTERNATIVE 0.60); MX Keys real listings, iPhone 15/14, WH-1000XM5, Galaxy S24, Mac mini M4 and the Arabic titles all unchanged. 110 tests pass on the five relevance files, 155 on a wider sweep. Deployed to both containers (scraper-deploy run 2026-09-02T20-49-36, exit 0, crossEncoderStatus ready). KNOWN GAP: a request carrying ONLY an Arabic reading will not catch an English impostor - the script gate refuses cross-script absence as evidence. The real bilingual request carries an English normalizedQuery and does catch it (proven). Closing that needs transliteration, not a looser gate.\n\n--- INDEPENDENT VERIFICATION 2026-09-02 (qaid) ---\n\nVERIFIED INDEPENDENTLY on the live :8010 cross-encoder (crossEncoderStatus ready, model ce_concat_epoch4_onnx int8, loaded 2026-09-02T17:49:39Z). I did not re-run the fix author's pairs: I wrote my own 30-row probe, including cases neither card listed, and hit the service directly so nothing in the Java layer could flatter the result.\n\nALL 30 ROWS LANDED WHERE THEY SHOULD. Query 'Logitech MX Keys' (normalizedQuery 'logitech mx keys'):\n\n  MATCHING     Logitech MX Keys Advanced Wireless Illuminated Keyboard\n  ALTERNATIVE  Logitech MX Keys S Wireless Illuminated Keyboard, Graphite\n  ALTERNATIVE  Logitech MX Keys Mini Minimalist Wireless Illuminated Keyboard\n  ALTERNATIVE  Logitech MX Keys Mini ... Compatible with Apple macOS, iOS, Windows   <- the escapee T-0095 called out\n  ALTERNATIVE  Logitech MX Keys S Combo Keyboard Mouse and Palm Rest\n  ALTERNATIVE  Logitech MX Keys Combo for Business Gen 2\n  ALTERNATIVE  Logitech Mx Mechanical Mini Wireless Illuminated Keyboard             <- the T-0113 impostor\n  ALTERNATIVE  Logitech MX Mechanical Wireless Illuminated Performance Keyboard\n  ACCESSORY    Case Cover for Logitech MX Keys Mini Keyboard\n  UNRELATED    Logitech MX Master 3S Wireless Mouse\n\nTHREE THINGS I ADDED THAT THE CARDS DID NOT CLAIM, because a guard this shaped can easily be one-directional or over-eager:\n\n  Asking FOR the sibling still works. Query 'Logitech MX Keys Mini' returns the Mini MATCHING and the plain MX Keys ALTERNATIVE. The guard reads the query, not a hardcoded winner.\n  A category search cannot fire it. Query 'wireless keyboard' leaves BOTH the MX Keys Mini and the MX Mechanical MATCHING. The two-identity-token floor holds.\n  A bilingual request behaves like the English one. Query 'كيبورد لوجيتك MX Keys' with an English normalizedQuery: real thing MATCHING, Mini and Mechanical Mini both ALTERNATIVE.\n\nNO COLLATERAL DAMAGE, re-measured rather than taken on trust: iPhone 15 keeps '128GB Blue' and demotes Pro Max, Plus and the 14; Galaxy S24 keeps the S24 and demotes the Ultra; WH-1000XM5 keeps itself and demotes the XM4; Mac mini M4 stays MATCHING, so 'mini' as a product name is safe; both Philips air fryers stay MATCHING, so 'air' is safe; both Anker PowerCore 10000 stay MATCHING.\n\nSTILL OPEN UNDER THIS CASE, not caused by this card: T-0112 (the persisted rows carry labels the cross-encoder cannot emit, so best deal can still disagree with the stream) and T-0114 (an Arabic query with no English reading loses this guard and the other one at once, filed from this verification round).",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-SEARCH-005"
+      ],
+      "created": "2026-09-02T17:40:08Z",
+      "updated": "2026-09-02T18:25:02Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T17:40:08Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T17:40:46Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T17:51:28Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T18:25:02Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0114",
+      "kind": "bug",
+      "title": "An Arabic query with no English reading loses both relevance guards at once",
+      "status": "testing",
+      "notes": "PARTIALLY FIXED — cac26521. The measured verdict above still stands for the two options it names;\nwhat shipped is a third thing the card had not separated out, and it is a data bug rather than a\nheuristic trade-off.\n\nWHAT WAS ACTUALLY WRONG ON THE CACHED PATH. ProductSearchService took the caller's one normalized\nquery and filed it as the ENGLISH reading regardless of the script it was written in. An Arabic\ncached query therefore became an Arabic string in normalized_query_en with normalized_query_ar left\nempty — so the \"Arabic query with no English reading\" the card is named after was, on this path,\nmanufactured by us rather than a property of the query.\n\nThat is why both guards go silent at once: relevance scores the query's two readings against the\ncandidate's title, and with the same Arabic text in both slots it sees one script twice, so every\nguard needing a reading in the candidate's own script has nothing to fire on against a Latin title.\nThe store term follows the same pair, so an English-only store was being asked in Arabic.\n\nTHE FIX. The script decides the column. The other reading is taken from the shared canonical row when\nit is already there (usually it is, from an earlier enrichment of the same query); it is never\ninvented, a row holding nothing leaves that side empty, and neither column is ever cleared.\n\nVERIFIED HERE on the running backend, not only in tests. Canonical row 26722 held\nnormalized_query_en \"Samsung washing machine 8 kg\" and an Arabic form:\n\n  POST /api/internal/ingestion/product-search\n       productName \"غسالة سامسونج 8 كيلو\", cachedNormalizedQuery the same, cachedCategoryCode HOME\n  -> row 26722 after: normalized_query_en UNCHANGED \"Samsung washing machine 8 kg\"\n                      normalized_query_ar \"غسالة سامسونج 8 كيلو\"\n  -> Product search initialized [normalizedQuery='Samsung washing machine 8 kg',\n                                storeQueryNative='غسالة سامسونج 8 كيلو',\n                                categoryCode='HOME', enrichmentDurationMs=0]\n\n  Both readings present, from a path that made no AI call. Before this, both slots carried the Arabic\n  string and normalized_query_en was overwritten with it.\n\nSearchOrchestrationIntegrationTest: 10 tests, 0 failures, including the case where the canonical row\nhas the other reading and the case where it does not.\n\nWHAT IS STILL OPEN, unchanged by this. A genuinely Arabic-only query — one whose canonical row has no\nEnglish reading at all — still reaches the cross-encoder with a single script, and the two options\nmeasured above are still the wrong trade (Option 2 destroys ~162 correct matches for ~24 catches;\nOption 1's transliteration recall/precision is structurally capped because Arabic queries translate\ncommon nouns rather than transliterating them). This fix removes the self-inflicted share of the\npopulation; it does not solve the remainder, and nothing in services/product_search was changed.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-SEARCH-005"
+      ],
+      "created": "2026-09-02T18:24:53Z",
+      "updated": "2026-09-03T07:22:31Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T18:24:53Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T22:14:22Z",
+          "by": "cli"
+        },
+        {
+          "to": "todo",
+          "at": "2026-09-02T22:26:09Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T22:43:08Z",
+          "by": "cli"
+        },
+        {
+          "to": "todo",
+          "at": "2026-09-02T22:44:27Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-03T02:52:36Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-03T07:22:31Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0115",
+      "kind": "bug",
+      "title": "A dupe scan 500s on any product that did not come from a search",
+      "status": "done",
+      "notes": "FIXED — 8ebc6d61. Built by an agent; verified here against the running backend rather than from its report.\n\nThe fix is the cast the card called for: CAST(:productType AS text) in both branches of the pool predicate, so Postgres can infer a type for a parameter that otherwise only ever appears inside IS NULL / IS NOT NULL. The agent also cast :sourceUrl, :sourceProviderCode and :sourceProviderRef, which sit in the same bare IS NULL shape in the same statement and would have thrown identically — one local product (86) has all three null and escapes today only because it returns early on a null source price. Same defect, same statement; worth taking both fuses out at once.\n\nVERIFIED HERE, Pro session on user 64:\n\n  POST /api/products/112/dupes/refresh   (source_search_request_id IS NULL)\n    was  500 in 43ms, \"could not determine data type of parameter $1\"\n    now  200 in 7.5s, 2 dupes returned\n\n  and the fallback actually selected a pool rather than merely not throwing:\n    Dupe scan pool built  [productId=112, category='COMPUTING', sourcePrice=63990.00, pool=200]\n    Dupe scan scored      [productId=112, dupes=0, nearDupes=2]\n\n  200 is POOL_LIMIT, so the documented category fallback ran for the first time.\n\n  Regression check on a product that DOES have a source search, so it still pools by product type:\n    POST /api/products/99/dupes/refresh -> 200, 6 rows, pool 200, scored 0/134\n  identical to the numbers recorded on this card before the change.\n\nA new integration test, DupePoolCategoryFallbackIntegrationTest, covers both directions against testcontainers Postgres, and the agent proved it guards the regression by hand-reverting the cast and watching it fail with SQLGrammarException.\n\nWORTH KNOWING for anyone re-running this: the category fallback draws the 200 most recent candidates in the category, so its contents move as other searches scrape. A repeat scan of 112 will not return a byte-identical list. That is the documented design of the fallback, not drift introduced here.\n\nThe sibling defect on the same service, T-0116 (MATCHING admitted as a dupe then dropped as the same product), is untouched and still open — it is a product decision, not a fix.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-API-015"
+      ],
+      "created": "2026-09-02T18:30:58Z",
+      "updated": "2026-09-02T23:26:59Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T18:30:58Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T18:58:15Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T23:23:22Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T23:26:59Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0116",
+      "kind": "bug",
+      "title": "MATCHING is admitted as a dupe and then dropped as the same product",
+      "status": "done",
+      "notes": "DupeFinderService line 150 tiers MATCHING as TIER_DUPE alongside LIKELY. Six lines above it, the code says why that should not be: EXACT is the same product, that is /suggestions' job, and only LIKELY and ALTERNATIVE describe close enough to swap for. The cross-encoder has no EXACT class. MATCHING is its same-product class. So the branch admits precisely the candidates the comment excludes.\n\nMEASURED, not argued. With one same-product candidate planted in product 123's pool (a Galaxy S26 relist at 49,999 against a source of 56,430, scored MATCHING 0.9922 by live :8010):\n\n  scored:        dupes=1, nearDupes=108\n  tradeoff pass: candidates=12, kept=11, droppedSameProduct=1\n  shopper saw:   6 rows, all NEAR_DUPE, the MATCHING row absent\n\nRemove the candidate and every one of those numbers goes back: dupes=0, kept=12, droppedSameProduct=0, same 6 rows. The MATCHING row is admitted at scoring and dropped by the AI pass as the same product, every time.\n\nTHE COST is small but real and entirely wasted: a MATCHING candidate occupies one of the 12 shortlist slots that go to the AI pass, and the deterministic ordering puts DUPE tier ahead of NEAR_DUPE, so it takes that slot from a near-dupe that would have survived. In the run above the shopper got 6 dupes where the pipeline had 12 candidates; one of them was spent on a row that could not have been kept.\n\nTHE DECISION IS A PRODUCT ONE, which is why this is a card and not a fix:\n\n - If a dupe means a cheaper DIFFERENT product, drop MATCHING from the branch. The AI pass is then a backstop rather than the only thing standing between the shopper and a relist of what they are already looking at, and that is worth having, because the pass is a model call and the comment on the savings floor already records it leaking on borderline cases.\n - If a cheaper relist of the SAME product is a result worth showing here, then the AI pass is wrong to drop it and the tier deserves its own name, not DUPE.\n\nWhat must not stay is the current shape, where one stage deliberately admits what the next deliberately removes and neither knows about the other.\n\nFound 2026-09-02 while proving T-0081, which is where the measurements come from.",
+      "owner": "",
+      "priority": "P3",
+      "cases": [
+        "QA-API-015"
+      ],
+      "created": "2026-09-02T18:35:11Z",
+      "updated": "2026-09-03T02:51:48Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T18:35:11Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T22:27:25Z",
+          "by": "cli"
+        },
+        {
+          "to": "todo",
+          "at": "2026-09-02T22:27:40Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-03T02:26:58Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-03T02:38:58Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T02:51:48Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0117",
+      "kind": "task",
+      "title": "Execute QA-CHAT-003 — authenticated daily chat limit in both locales",
+      "status": "done",
+      "notes": "EXECUTED IN FULL, all four steps, both locales, on the running storefront at localhost:5173 against the live backend. This case was BLOCKED last round only for want of a browser; nothing about the product was in question.\n\nSETUP. Signed in as user 64 through the real phone-OTP flow, then drove that account to the FREE tier's daily chat ceiling by setting chat_messages_used to 45 (app.config_tier_plans FREE.daily_chat_messages = 45). Everything after that is the product's own behaviour.\n\nSTEP 1 - the server refuses. POST /api/internal/chat with the JWT answers, on the SSE stream:\n\n    event:error\n    data:DAILY_CHAT_LIMIT_REACHED\n\nSTEP 2 - the denial costs nothing. Counted immediately before and after, over four denied turns (one from the UI, three from the API):\n\n    app.audit_ai_interactions   11418 -> 11418   no AI was invoked\n    chat_messages_used          45    -> 45      no usage was consumed\n\nThree repeated sends were refused identically, so the denial is stable rather than a race that lets a turn through.\n\nSTEP 3 - English UI. The chat widget renders: You have reached your daily chat limit. Try again tomorrow or upgrade your membership. The only action offered is View plans, which leaves for pricing; there is no retry control, so there is no loop to fall into. The composer re-enables immediately (input disabled = false). Searched the rendered text AND the raw innerHTML for the protocol string: DAILY_CHAT_LIMIT_REACHED appears in neither.\n\nSTEP 4 - Arabic. Same account, lang=ar. html lang=ar dir=rtl, and the message panel computes direction: rtl, so it is genuinely mirrored rather than Arabic text in a left-to-right box. The bubble reads: وصلت لحد الدردشة اليومي. جرّب تاني بكرة أو رقّي باقتك. The action is شاهد الباقات with the arrow pointing right-to-left. Composer placeholder اسألني أي حاجة… and enabled. No raw code, and no Latin SCREAMING_SNAKE token anywhere in the visible text.\n\nVERDICT PASS on the case's own criterion: both locales handle the authenticated limit with no raw protocol leakage and no retry loop, and the denial starts no AI work and consumes no usage.\n\nCleanup: the probe account's chat_messages_used returned to 0.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-CHAT-003"
+      ],
+      "created": "2026-09-02T18:35:48Z",
+      "updated": "2026-09-02T18:40:43Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T18:35:48Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T18:35:51Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T18:40:43Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0118",
+      "kind": "bug",
+      "title": "Deny a guest's search before enrichment, not after",
+      "status": "done",
+      "notes": "FIXED — 7e9ae1c8. Built by an agent; verified here in the running app rather than from its report.\n\nThe verdict on the card's open question: the TEST was right and the code was wrong. A denied caller should never reach enrichment, because two things past the old gate cost real money and real state — initializeSearch writes the canonical request row, and enrichment buys an AI call. The gate sat after both, so an over-quota guest was enriched, given a row, and refused afterwards. The shopper saw the right error; the work had already been paid for.\n\nThe fix splits the gate in two (new SearchQuotaGate): peek() reads the counters and spends nothing, and runs before the row and the enrichment; charge() stays where it was, once the provider plan proves there is work to pay for. The peek deliberately sits after the cache branch, so a cache hit stays free.\n\nVERIFIED INDEPENDENTLY, against the running backend, not by re-running the unit test. Guest counter set to the GUEST tier's daily_fresh_searches of 2, then one fresh query:\n\n  POST /api/internal/ingestion/product-search  \"Zanussi quota gate probe washing machine 8kg\"\n    -> event:error  data:DAILY_SEARCH_LIMIT_REACHED\n\n  app.scraped_search_requests   10181 before, 10181 after   (no request row written)\n  app.search_queries matching that query name: 0            (no canonical query row either)\n  backend log: \"Fresh search refused before enrichment - caller out of quota\n                [userId=null, reason='DAILY_SEARCH_LIMIT_REACHED', ...]\"\n  and no \"AI query analysis started\" line for it, so enrichment never ran.\n\nThat is the whole claim of the card, proved end to end: canonical error, no row, no AI call.\n\nThe agent also ran SearchOrchestrationIntegrationTest by name - 6 tests, 0 failures - including the previously failing deniedGuestQuotaReturnsCanonicalSseErrorAndStartsNoScrape and a companion that proves an in-quota caller is still enriched and still charged exactly once.\n\nTWO THINGS FOR THE RECORD, both reported by the agent rather than found afterwards:\n\n 1. FENCE BREACH, accepted. Four of the seven files are outside domain/search: UsageCounterService, GuestUsageService, CorePlatformUsageClient and InternalProductSearchController. The reason holds - no read-only quota check existed anywhere in the codebase, every path spent a unit to learn the answer, so the peek twins had to be written and the controller is the only place that builds a gate.\n 2. A REAL SEMANTIC CHANGE, worth your eye. An over-quota caller whose query plans no providers used to get a free, completed, empty search, because the charge was skipped on an empty provider plan. They now get refused up front, since the peek cannot know the plan yet. I think that is right - an out-of-quota caller should not get work - but it is a behaviour change, not only a cost saving.\n\nTwo pre-existing test failures were found and filed separately rather than fixed: T-0134 and T-0135.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-02T18:40:23Z",
+      "updated": "2026-09-02T23:25:58Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T18:40:23Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T18:58:19Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T21:42:10Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T23:12:46Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T23:19:10Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T23:25:58Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0119",
+      "kind": "task",
+      "title": "Re-run QA-BACKOFFICE-011 now that the tag-delete and store-enable contracts are fixed",
+      "status": "done",
+      "notes": "DONE. QA-BACKOFFICE-011 re-executed end to end and re-recorded in round-2. The verdict is still FAIL, but for different reasons than before, which is the point of the re-run.\n\nBoth defects this case was failing on are now confirmed fixed in the running app:\n - in-use tag delete returns 409 with a count and a way out (T-0110)\n - the store create/enable contracts agree, and the switch refuses before the save (T-0111)\n\nSteps 1, 3 and 4 pass outright. Step 2 fails on two defects that had never been seen, both filed with measurements:\n - T-0133 (P1) filtering products by categoryCode returns the whole catalogue for an admin\n - T-0136 (P1) a first-ever search skips every category-configured store, because the provider plan is built before the query is classified\n - T-0132 (P2) a product's slug changes on every save\n\nThe full evidence is on the case verdict.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-BACKOFFICE-011"
+      ],
+      "created": "2026-09-02T18:58:43Z",
+      "updated": "2026-09-02T23:24:43Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T18:58:43Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T18:58:49Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T23:24:43Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0120",
+      "kind": "bug",
+      "title": "Rental hours accept invalid ranges and new locations have no editable defaults",
+      "status": "done",
+      "notes": "QA-BACKOFFICE-012: a new active location returns zero hours so Backoffice renders no weekday controls. PUT accepted an open 18:00 / close 09:00 row with HTTP 200. Seed seven defaults for new locations and reject invalid/duplicate/missing weekday rows atomically.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-BACKOFFICE-012"
+      ],
+      "created": "2026-09-02T20:46:43Z",
+      "updated": "2026-09-02T21:31:52Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T20:46:43Z",
+          "by": "sanad"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T21:12:20Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T21:23:42Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T21:31:52Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0121",
+      "kind": "bug",
+      "title": "Rental duration pricing silently clamps invalid configuration",
+      "status": "done",
+      "notes": "QA-BACKOFFICE-012: PUT rental-duration-pricing accepted durationDays=0 and discountPercent=150, replacing them with 1 and 100. Reject invalid and duplicate tiers atomically so operator mistakes cannot silently rewrite pricing.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-BACKOFFICE-012"
+      ],
+      "created": "2026-09-02T20:46:43Z",
+      "updated": "2026-09-02T21:31:52Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T20:46:43Z",
+          "by": "sanad"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T21:12:20Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T21:23:42Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T21:31:52Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0122",
+      "kind": "bug",
+      "title": "Video moderation omits product target, rejection reason, and immutable audit",
+      "status": "done",
+      "notes": "FIXED — 1e071eee. Implementation was found already written in the working tree from an earlier session and left uncommitted; I reviewed it, finished the half of it that was missing, verified it in the running app and committed it.\n\nWHAT THE FIX IS. All four moderation queues now share one decision shape: a moderation_decision embeddable on the row (current decision: verdict, decided_at, decided_by, reason) plus app.moderation_decisions, an append-only log nothing updates or deletes. V246 adds the columns to all four tables and backfills what was already known.\n\nFor this card specifically, the video queue item now carries the product the clip claims to review, a rejection requires a reason, and a decided short cannot be decided again.\n\nVERIFIED HERE, against the backend running on :8080 (admin token) and the backoffice on :5174:\n\n  GET /api/admin/product-reviews?status=PENDING\n    -> the queue item now carries product {id 121, slug, titleEn, titleAr, categoryCode\n       INDUSTRIAL_SCIENTIFIC, imageUrl, storeUrl} plus decision/decidedAt/decidedBy/decisionReason.\n       Before, it carried the clip and nothing to say what it was a review OF.\n\n  PATCH /api/admin/product-reviews/227/moderation {\"status\":\"REJECTED\"}\n    -> 400  \"A rejection reason is required — say why this review short was rejected.\"\n  PATCH ... {\"status\":\"REJECTED\",\"reason\":\"Clip is not of the product\"}\n    -> 200\n  PATCH ... {\"status\":\"APPROVED\"}                       (the inversion the card reported)\n    -> 409  \"Review short 227 was already REJECTED by staff:ADMIN on 2026-09-02T23:33:48Z.\n             A decided review short cannot be decided again.\"\n  PATCH ... {\"status\":\"REJECTED\",\"reason\":\"again\"}      (the repeat)\n    -> 409  same\n\n  Backoffice /moderation, Rejected tab: the row renders the product card (id, category, \"Open the\n  store listing\"), the clip, and a banner reading REJECTED by staff:ADMIN on 9/3/2026, 2:33:48 AM\n  with the reason quoted underneath.\n\nVideoReviewModerationAuditApiTest covers it: 4 tests, 0 failures.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-BACKOFFICE-013"
+      ],
+      "created": "2026-09-02T20:57:12Z",
+      "updated": "2026-09-02T23:44:10Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T20:57:12Z",
+          "by": "sanad"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T21:32:21Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T23:44:10Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0123",
+      "kind": "bug",
+      "title": "Comparison moderation accepts missing reasons and mutable repeated decisions",
+      "status": "done",
+      "notes": "FIXED — 1e071eee, part of the one decision-audit shape given to all four moderation queues. Implementation was found uncommitted in the tree; I finished the backoffice half, verified it live and committed it.\n\nVERIFIED HERE, comparison 143 (Apple MacBook Air M3 vs Dell XPS 13), backend :8080 + backoffice :5174:\n\n  PUT /api/admin/comparisons/143/status {\"status\":\"REJECTED\"}\n    -> 400  \"A rejection reason is required — say why this comparison was rejected.\"\n  PUT ... {\"status\":\"REJECTED\",\"note\":\"   \"}     (blank, not just absent)\n    -> 400  same\n  PUT ... {\"status\":\"REJECTED\",\"note\":\"Both sides are the same product\"}\n    -> 200\n  PUT ... {\"status\":\"APPROVED\"}                  (the inversion the card reported)\n    -> 409  \"Comparison 143 was already REJECTED by staff:ADMIN on 2026-09-02T23:33:58Z.\n             Reopen it (POST /api/admin/comparisons/{id}/reopen) before deciding again.\"\n  POST /api/admin/comparisons/143/reopen {\"reason\":\"Sides were fixed\"}\n    -> 200\n  PUT ... {\"status\":\"APPROVED\"}                  (now allowed, because it was reopened)\n    -> 200\n\n  app.moderation_decisions for target 143, newest first — nothing overwritten, three rows appended\n  on top of the 2026-08-24 curated approval:\n    APPROVED  staff:ADMIN  23:33:59\n    REOPENED  staff:ADMIN  23:33:59  \"Sides were fixed\"\n    REJECTED  staff:ADMIN  23:33:58  \"Both sides are the same product\"\n\nTHE DESIGN POINT, and it is the right one: PUT status no longer accepts PENDING at all. Resetting a\ndecided comparison is a reopen — its own endpoint, its own REOPENED audit row — not a third value of\n\"decide\". The backoffice button that used to say \"Reset to Pending\" now says \"Reopen\" and asks why.\n\nBACKOFFICE (mine, this session — the page was still calling moderate(id,\"PENDING\") and would not\ntypecheck): the rejection note was labelled \"(optional)\" while the backend had started refusing an\nempty one, so the modal now says it is required and keeps the button disabled until it is filled;\n\"Reopen\" opens its own modal explaining that the decision stays in the audit log. Both confirmed in\nthe running backoffice on comparison 143.\n\nComparisonModerationAuditApiTest: 4 tests, 0 failures.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-BACKOFFICE-013"
+      ],
+      "created": "2026-09-02T20:57:12Z",
+      "updated": "2026-09-02T23:44:40Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T20:57:12Z",
+          "by": "sanad"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T21:32:21Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T23:44:40Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0124",
+      "kind": "bug",
+      "title": "Enrichment moderation can invert decisions and rejection erases its audit",
+      "status": "done",
+      "notes": "FIXED — 1e071eee. Same one decision-audit shape; found uncommitted, finished, verified live, committed.\n\nTHE WORST PART OF THIS ONE was that rejecting NULLed query_enrichment_approved_at/_by, so a rejection\nerased the audit trail instead of adding to it. Now the verdict, actor, time and reason are written\nto the row and appended to app.moderation_decisions, and neither direction erases anything.\n\nVERIFIED HERE against the backend on :8080:\n\n  POST /api/admin/enrichments/e83e70c2-…/reject  {}\n    -> 400  \"A rejection reason is required — say why this enrichment was rejected.\"\n  POST .../approve {\"reason\":\"Category and type read correctly\"}\n    -> 200, and the row reads back\n       queryEnrichmentApproved true, approvedBy staff:ADMIN, approvedAt 2026-09-02T23:34:25Z,\n       decision APPROVED, decidedBy staff:ADMIN, decisionReason \"Category and type read correctly\"\n  POST .../reject {\"reason\":\"changed my mind\"}   (the inversion the card reported)\n    -> 409  \"Enrichment 26732 was already APPROVED by staff:ADMIN on 2026-09-02T23:34:25Z.\n             A decided enrichment cannot be decided again.\"\n  POST .../approve                                (the repeat)\n    -> 409  same\n\n  A rejection on a different row (query 26729) writes the audit rather than clearing it:\n    moderation_decision REJECTED, decided_by staff:ADMIN, reason \"HOME is wrong for a speaker\",\n    query_enrichment_approved false — the approval flag stays false without the record being lost.\n\n  EDIT-BEFORE-APPROVE still works, which the card asked for explicitly:\n    PUT /api/admin/enrichments/838a2040-… {…, \"approve\":false} -> 200, edits saved, still decidable\n    PUT ... {…, \"approve\":true, \"reason\":\"Edited then approved\"} -> 200, decision APPROVED with that reason\n    PUT ... again after the decision -> 409, frozen like every other queue\n\nBACKOFFICE (mine, this session): the page's Reject called reject(requestId) with no reason and would\nnot typecheck against the new signature. It now opens a modal asking why, with the button disabled\nuntil it is filled — confirmed in the running backoffice over the \"Michael Kors Jet Set leather\ncrossbody bag\" row.\n\nTWO THINGS I OBSERVED AND DID NOT CHANGE, both defensible, both worth knowing:\n  * There is no reopen for enrichments — comparisons have one, this queue does not. So a decided\n    enrichment can never be edited again (the edit PUT answers 409). If a moderator approves a wrong\n    understanding, the only route back is the DB. Deliberate freeze, but asymmetric with comparisons.\n  * The edit PUT rejects a partial body (\"Malformed request body\") — every field must be sent. The\n    backoffice always sends the whole form, so nothing is broken today; it is the pre-existing\n    full-replace contract, not something this change introduced.\n\nEnrichmentModerationAuditApiTest 4 tests and EnrichmentReviewServiceTest 4 tests, 0 failures.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-BACKOFFICE-013"
+      ],
+      "created": "2026-09-02T20:57:12Z",
+      "updated": "2026-09-02T23:44:40Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T20:57:12Z",
+          "by": "sanad"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T21:32:21Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T23:44:40Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0125",
+      "kind": "bug",
+      "title": "Buy-deal moderation lacks reviewer and reason audit state",
+      "status": "done",
+      "notes": "FIXED — 1e071eee. Backend was found written and uncommitted; the backoffice page was HALF-migrated and visibly broken, so finishing it was the bulk of my work on this card.\n\nWHAT WAS BROKEN WHEN I PICKED IT UP. /buy-deals rendered every row as \"Product #undefined\", ID blank,\nWas and Now both \"—\", and the Approve button posted to /api/admin/buy-deals/undefined/approve. The\npage had been pointed at the new paged endpoint (queue?.content) while its row renderer still read\nthe OLD product-DTO fields — row.imageUrls, row.bestOffer, row.titleEn, row.priceDropPercent,\nrow.previousBestOfferPrice, row.id. Sixteen of the backoffice's eighteen typecheck errors were in\nthis one file, so it had never been compiled since the API changed.\n\nWHAT I DID. Rewrote the table body against BuyDealReviewRecord (product target, dropPercent,\npreviousPrice/currentPrice + currencyCode, providerCode, readingId as the key); added the missing\nrejection modal — the reason the backend now requires had no way to be typed; added the decision\ncolumn that replaces the buttons once a reading is decided; added the pagination the paged endpoint\nwas asking for; made the empty-state copy tell the truth on the Approved/Rejected/All tabs. A reading\nwhose product row has since been deleted renders as \"Reading #N / product deleted\" rather than\ncrashing — the audit outlives its target by design, since target_ref is deliberately not a FK.\n\nVERIFIED HERE, backend :8080 and backoffice :5174:\n\n  POST /api/admin/buy-deals/72/reject {}                 -> 400 \"A rejection reason is required…\"\n  POST ... {\"reason\":\"   \"}                              -> 400 same (blank, not just absent)\n  POST ... {\"reason\":\"Was-price is a list price, not a real sale\"} -> 200\n  POST /api/admin/buy-deals/72/approve                   -> 409 \"Buy-deal candidate 12650 was already\n      REJECTED by staff:ADMIN on 2026-09-02T23:33:09Z. A decided buy-deal candidate cannot be decided again.\"\n  POST ... /reject again                                 -> 409 same\n\n  app.moderation_decisions row: BUY_DEAL / 12650 / \"Product #72 — Lenovo LOQ 15 laptop with Core i7\n  processor and RTX 4050 graphics card\" / REJECTED / staff:ADMIN — the label is a human anchor, not a\n  bare id.\n\n  IN THE UI, end to end: rejected the Apple Watch Series 10 row through the new modal (\"The was-price\n  is a list price, not a price this store ever charged\"), watched the pending badge go 19 -> 18 and the\n  row leave the tab, then read it back on the Rejected tab as\n     REJECTED  staff:ADMIN  9/3/2026, 2:38  \"The was-price is a list price, not a price this store ever charged\"\n  Next to it, a backfilled row (25 Liter Tornado Microwave oven) renders honestly as\n     REJECTED  unknown (pre-audit)  9/2/2026, 11:52:57 PM  no reason recorded\n  which is exactly what V246 promises for decisions taken before this table existed.\n\nONE THING WORTH KNOWING for whoever reads the API: the queue returns readingId, but approve/reject\ntake the PRODUCT id and decide that product's latest reading. The Swagger annotation says \"Product ID\"\nand the 409 names the reading, so it is documented — but the two ids in one flow will trip someone.\n\nQueue paging, filters and the audit columns close the \"no filter/paging controls\" half of the card.\nBuyDealModerationAuditApiTest: 4 tests, 0 failures. Backoffice typecheck (tsc --noEmit): clean, 0 errors.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-BACKOFFICE-013"
+      ],
+      "created": "2026-09-02T20:57:12Z",
+      "updated": "2026-09-02T23:45:02Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T20:57:12Z",
+          "by": "sanad"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T21:32:21Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T23:45:02Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0126",
+      "kind": "bug",
+      "title": "Banned users keep access with already-issued tokens",
+      "status": "done",
+      "notes": "QA-BACKOFFICE-015: disposable user #65 was changed to BANNED and Backoffice showed BANNED, but its previously issued JWT still accessed GET /api/auth/me with HTTP 200. Enforce status on every authenticated request and invalidate active sessions immediately.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-BACKOFFICE-015"
+      ],
+      "created": "2026-09-02T21:01:03Z",
+      "updated": "2026-09-02T21:31:52Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T21:01:03Z",
+          "by": "sanad"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T21:12:20Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T21:26:08Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T21:31:52Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0127",
+      "kind": "bug",
+      "title": "User capacity silently clamps invalid units and discounts",
+      "status": "done",
+      "notes": "QA-BACKOFFICE-015: PUT /admin/users/65/tier/capacity accepted proUnits=-1/discount=101 as 0/100, and proUnits=101 as 100. Reject invalid units/discounts atomically instead of mutating entitlement to a clamped value.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-BACKOFFICE-015"
+      ],
+      "created": "2026-09-02T21:01:03Z",
+      "updated": "2026-09-02T21:31:52Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T21:01:03Z",
+          "by": "sanad"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T21:12:20Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T21:26:08Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T21:31:52Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0128",
+      "kind": "bug",
+      "title": "Tier-assignment contract and QA still reference removed endpoints",
+      "status": "done",
+      "notes": "QA-BACKOFFICE-015 specifies PUT .../tier and .../tier/override with Special as a MAX multiplier, but both routes are gone (405); the UI/API now use /tier/capacity and define Special as N×Pro. Align the documented/test contract and preserve explicit invalid/override semantics.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-BACKOFFICE-015"
+      ],
+      "created": "2026-09-02T21:01:03Z",
+      "updated": "2026-09-02T21:31:52Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T21:01:03Z",
+          "by": "sanad"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T21:12:20Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T21:26:08Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-02T21:31:52Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0129",
+      "kind": "bug",
+      "title": "TryPricingService clamps invalid try-duration tiers, same as rental did",
+      "status": "done",
+      "notes": "Sibling bug to T-0121, found while fixing it. TryPricingService uses the same Math.max(1, ...) / Math.min(100, ...) pattern on try-duration tiers that RentalDurationPricingService just had removed: an operator posting durationDays=0 or discountPercent=150 gets 200 and a silently rewritten configuration. Fix the same way — validate the whole list (range, duplicates, nulls) BEFORE deleteAllInBatch so a rejected PUT leaves the table untouched, and return 400 with a ProblemDetail detail the Backoffice toast can read.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-BACKOFFICE-012"
+      ],
+      "created": "2026-09-02T21:24:54Z",
+      "updated": "2026-09-03T02:13:05Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T21:24:54Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T21:32:22Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T02:13:05Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0130",
+      "kind": "bug",
+      "title": "Stop the absent-line guard demoting correct products for a missing category word",
+      "status": "testing",
+      "notes": "Fixed and verified on the running 8010, commit 2217711d.\n\nMEASURED THE DAMAGE FIRST, over 2,969 query/title pairs the cross-encoder had already called a match (17,292-row corpus replayed through the real guard entry point): the shipped check demoted 2,297 of them — 77% of the Arabic ones, 49/103 of the Latin ones.\n\nRoot cause was not the token list, it was the question. A four-word query names a product; a nine-word query describes one, and every word past the name is one a seller is free to omit. Narrowing token sets alone only got 2,297 -> 1,978, so that route was abandoned.\n\nFIX: bound the check to queries short enough to be a name (<=4 significant words) and to exactly one missing word out of that name. Two smaller corpus findings folded in — bare numbers, units (وات/واط, مل/ملى) and function words leave the identity set; and Arabic tokens also match on their consonant skeleton, so جلاكسي == جالكسي and منترا == مينترا (over-matching there only keeps the guard quiet, the safe direction).\n\nRESULT: 2,297 -> 167 false demotions (5.6%); Latin 49 -> 0. All 24 pre-existing guard tests pass, 9 new ones lock the corpus cases, full python suite 350 passed.\n\nLIVE ON 8010: the three 25-litre microwaves are MATCHING again (0.887/0.898/0.910) where they were ALTERNATIVE 0.5975 with reason 'never says كهربايي'. MX Mechanical is still ALTERNATIVE against a search for MX Keys, and the two real MX Keys listings keep MATCHING. Deployed into BOTH containers (trynbuy-product-search, trynbuy-product-scraper) via docker cp + restart.\n\nKNOWN RESIDUE, deliberate and locked in a test: the bound is four words and not three because the Arabic reading of the impostor search ('لوجيتك ام اكس كيز') is itself four words — tightening it would catch the impostor in English and miss it in Arabic. 167 pairs remain, e.g. 'مكواة بخار عمودية للملابس' vs 'مكواة بخار للملابس SK-11049' (the same steam iron). Closing that needs the guard to name product lines rather than count words.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-SEARCH-005"
+      ],
+      "created": "2026-09-02T22:26:26Z",
+      "updated": "2026-09-02T22:41:57Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T22:26:26Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T22:27:40Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-02T22:41:45Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0131",
+      "kind": "bug",
+      "title": "Notify support when a contact message arrives",
+      "status": "done",
+      "notes": "Found while closing T-0029 (storefront contact form, commit 6204c0cf). POST /api/support/messages persists to app.support_messages for the backoffice Support Inbox, but nothing is emailed or SMSed to support when a message lands — support only learns about it by opening the inbox. The repo already has the SMS+Email delivery layer; wiring it in means editing SupportMessageService.java, which was outside T-0029's fence. Affects every surface that posts support messages (mobile and now the storefront), not just the new form.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-02T22:42:29Z",
+      "updated": "2026-09-03T02:51:48Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T22:42:29Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T23:46:23Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-03T02:23:55Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T02:51:48Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0132",
+      "kind": "bug",
+      "title": "A product's slug changes every time it is saved, even when the title does not",
+      "status": "done",
+      "notes": "Saving a product without touching its title changes the product's slug, and changes it again on the next save. The slug is a stored lookup key - ProductRepository has findBySlug - so a link or a lookup that resolved yesterday can miss after an edit that changed nothing about the name.\n\nMEASURED on the running backend. Three identical PUTs of product 121, the same body each time, title never touched:\n\n  before   probe-slot-1-replacement-part-component\n  PUT 1    probe-slot-1-replacement-part-component-1\n  PUT 2    probe-slot-1-replacement-part-component\n  PUT 3    probe-slot-1-replacement-part-component-1\n\nIt alternates, which names the mechanism: the uniqueness check is ProductRepository.existsBySlug, and on an update the row being saved is itself in the table. When the row holds the base slug, the freshly computed base slug looks taken - by itself - so a suffix is appended; when the row holds the suffixed one, the base is free again and it reverts. Either way, EVERY save moves it.\n\nThe fix is for the uniqueness check to exclude the row being updated (existsBySlugAndIdNot), and for an update to keep the slug it already has when the title has not changed. A slug is an identity, not a derived display value: once a product has one it should survive edits.\n\nBLAST RADIUS, checked rather than assumed: the storefront routes products by numeric id, not by slug (apps/storefront/src/App.tsx), so no web URL is broken today. What is exposed is the API field and findBySlug. This is a latent bug with a small surface right now, not a live outage - which is why it is P2.\n\nFound 2026-09-02 while executing QA-BACKOFFICE-011 step 2, attaching a tag and a category to product 121.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-BACKOFFICE-011"
+      ],
+      "created": "2026-09-02T23:17:29Z",
+      "updated": "2026-09-03T02:51:48Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T23:17:29Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T23:46:23Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-03T02:35:06Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T02:51:48Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0133",
+      "kind": "bug",
+      "title": "Filtering products by categoryCode returns the whole catalogue instead",
+      "status": "done",
+      "notes": "GET /api/products?categoryCode=... silently returns the WHOLE catalogue for an admin caller. Not an error, not an empty page - every product, as if no filter had been asked for. A caller that trusts it shows the wrong list and has no way to know.\n\nMEASURED on the running backend, product 121 being the only row in category QA_REF_011:\n\n  admin token,  ?categoryCode=QA_REF_011                 -> 50 rows, categories COMPUTING HOME OTHER QA_REF_011 VIDEO_GAMES\n  admin token,  ?categoryCode=VIDEO_GAMES                -> 50 rows, same five categories\n  admin token,  ?categoryCode=QA_REF_011&status=ACTIVE   -> 1 row,  QA_REF_011\n  no token,     ?categoryCode=QA_REF_011                 -> 1 row,  QA_REF_011\n\nTHE MECHANISM, and it explains every line above. ProductService.findProducts (line 169-187) reaches categoryCode only through branches that ALSO require a non-null status:\n\n    if (categoryCode != null && rentable != null && status != null)      ...\n    else if (categoryCode != null && tryable  != null && status != null) ...\n    else if (categoryCode != null && status != null)                     ...\n    ... else  page = productRepository.findAll(pageable);\n\nWith categoryCode alone and status null, the chain falls through to findAll. It works for an anonymous caller only by accident: ProductController defaults status to ACTIVE for non-admins so inactive rows stay private, which happens to satisfy the guard. An admin keeps the cross-status listing, status stays null, and the category filter is dropped.\n\ncategorySlug is dropped the same way on this path - it is only honoured under buy=true or via the search branch.\n\nWHO IS EXPOSED TODAY. The backoffice passes categoryCode as undefined on every call (ProductsPage line 505-530), so no page is currently wrong. What is wrong is the contract: the parameter is declared, documented in Swagger as \"Category code filter\", accepted without complaint, and ignored. The next caller to use it - mobile, an integration, a new page - gets a wrong answer that looks right. Filtering by category with no status is the natural way to ask.\n\nTHE FIX is to let categoryCode stand on its own rather than only in combination with status, or to reject the combination it cannot serve. Silently returning everything is the one behaviour that should not survive.\n\nFound 2026-09-02 while executing QA-BACKOFFICE-011 step 2 (catalog filter must reflect the saved references).",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-BACKOFFICE-011"
+      ],
+      "created": "2026-09-02T23:18:41Z",
+      "updated": "2026-09-03T02:51:48Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T23:18:41Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T23:46:23Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-03T02:35:06Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T02:51:48Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0134",
+      "kind": "bug",
+      "title": "SearchApiDocsTest.videoSearchIsAdminOnly fails: an internal video endpoint is not under /api/admin",
+      "status": "done",
+      "notes": "Fails on pristine HEAD, unrelated to T-0118. SearchApiDocsTest:116 asserts no mapped pattern containing 'video' lives outside /api/admin/. ComparisonBackfillController maps POST /internal/comparisons/videos/backfill-next, which is committed at HEAD, so the assertion has been red since that controller landed. Decide which is right: either the test's rule should exempt /internal/** (it is secret-guarded, not admin-guarded) or the endpoint should move. Do not just widen the assertion without saying why /internal is safe.",
+      "owner": "",
+      "priority": "P3",
+      "cases": [],
+      "created": "2026-09-02T23:19:19Z",
+      "updated": "2026-09-03T02:15:54Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T23:19:19Z",
+          "by": "sanad"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T23:32:18Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T02:15:54Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0135",
+      "kind": "bug",
+      "title": "StoreHubApiTest expects the old search-provider refusal copy",
+      "status": "done",
+      "notes": "Fails on pristine HEAD, unrelated to T-0118, and was already failing in the .ops-runs/2026-08-15T13-53-13_gradle-test run. StoreHubApiTest:352 expects 'Store cannot be enabled for search: HUB_IMAGE_FIXTURE is not a known search provider code (SourceCode)' but StoreConfigService.java:83 has since been rewritten to the humanised 'Search cannot be switched on for HUB_IMAGE_FIXTURE: no search provider is built for that code, so it would never return results. It stays a storefront-only store.' The shipped copy is the better one; the test expectation is the stale side.",
+      "owner": "",
+      "priority": "P3",
+      "cases": [],
+      "created": "2026-09-02T23:19:19Z",
+      "updated": "2026-09-03T02:15:54Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T23:19:19Z",
+          "by": "sanad"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T23:32:18Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T02:15:54Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0136",
+      "kind": "bug",
+      "title": "A first-ever search skips every category-configured store",
+      "status": "done",
+      "notes": "A query the system has never seen is routed to the general stores ONLY. Every store configured for the query's category is excluded, because the provider plan is built before the category is known - and the category is then learned during that same search, too late to affect it.\n\nMEASURED on the running backend, one brand-new query:\n\n  POST /api/internal/ingestion/product-search  \"Michael Kors Jet Set leather crossbody bag\"\n\n  scraped_candidates for that request, by provider:\n    AMAZON_EG 10, CARREFOUR_EG 10, KENZZ_EG 5, NOON_EG 1\n  and those four are exactly the four stores with general_provider = true.\n\n  NOT asked: RAHALA_EG (categories FASHION_BAGS, enabled) and JUMIA_EG (categories include FASHION, enabled).\n  incompleteProviderCodes was empty on every SSE event, so they were not dispatched and failed - they were never planned.\n\n  The request was classified. app.search_queries row 26750 for that query holds\n  category_code = FASHION, sub_category_code = FASHION_BAGS.\n\nTHE MECHANISM, from the backend log rather than from reading code. One \"Provider plan built\" line per request, and for this one it says:\n\n  Provider plan built [category='null', subCategory='null', commonness='NORMAL', providers=[... all 22 ...]]\n  ... then, 9 ms later ...\n  AI query analysis started [query='Michael Kors Jet Set leather crossbody bag', ...]\n\nProviderPlanningService.storeMatches returns false immediately when categoryCode is null, so every store came out matchesCategory=false and only the general ones were scraped. There is no second plan line, so no re-plan happens after the classification lands.\n\nTHE CONTRAST that proves it is the ordering and not the stores. The other query in the same session, \"women's leather handbag\", resolved to a canonical row that already existed with a category, and its plan line reads:\n\n  Provider plan built [category='FASHION', subCategory='null', ...]\n\nSame store table, same code path, different answer - because that query's category was already on record when the plan was built.\n\nWHAT IT COSTS. Per-store category routing is the whole point of the Stores page: it is how a bags query reaches the bag shop. On a first-ever search - the case that matters most, since a repeat is usually served from cache - that configuration does nothing. The shopper gets the four marketplaces and none of the specialists.\n\nFIX DIRECTION, not decided here: either classify before planning, or re-plan once the category is known and dispatch the newly-matching stores as a second wave. The second is cheaper and keeps time-to-first-result.\n\nFound 2026-09-02 while executing QA-BACKOFFICE-011 step 2 (configured provider routing must reflect the saved references).\n\nSECOND CONTRAST, measured after the card was filed, and it settles the mechanism beyond the one example.\n\n  \"Anker PowerCore 20000mAh power bank\" - a query whose canonical row already existed (search_queries 16, created 2026-07-22, category COMPUTING):\n\n    Provider plan built [category='COMPUTING', subCategory='null', commonness='COMMON', ...]\n\n    dispatched: AHW_EG 5, MORESHOPPING_EG 5, SHARAFDG_EG 10, GEEKS_EG 5, BTECH_EG 5, IMEDIA_EG 1,\n                ENNAP_EG 5, RAYASHOP_EG 10, TWOB_EG 0, JUMIA_EG 0, plus AMAZON_EG 15, NOON_EG 15, CARREFOUR_EG 10\n\nTen COMPUTING-configured stores were asked. Routing works perfectly here - and the only difference from the Michael Kors case is that this query's category was already on record when the plan was built. Same store table, same code, same session: the discriminator is whether the query is new.\n\nSo the bug is not that routing is broken. It is that a first-ever search never gets to use it.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-BACKOFFICE-011"
+      ],
+      "created": "2026-09-02T23:22:20Z",
+      "updated": "2026-09-03T02:15:54Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T23:22:20Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T23:32:18Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T02:15:54Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0137",
+      "kind": "bug",
+      "title": "A single unexpected AI field throws away the whole query understanding",
+      "status": "done",
+      "notes": "MEASURED 2026-09-03 on the running backend while verifying T-0136.\n\nA search query's whole \"understanding\" is thrown away when the AI answers with one field the DTO\ndoes not declare. Not a degraded understanding — none at all.\n\n  POST /api/internal/ingestion/product-search  \"Prada Re-Edition 2005 nylon shoulder bag\"\n  request ed304079-46ec-43bc-8427-ca38943068de\n\n  02:48:37  AI query enrichment timed out after 3000ms\n  02:48:43  AI query enrichment failed: Unrecognized field \"brandNames\"\n            (class ProductAiAssistantService$AiQueryEnrichmentResponse), not marked as ignorable\n            (10 known properties: normalizedQueryAr, enrichedQueryAr, language, productType,\n             normalizedQueryEn, categoryCode, specificity, enrichedQueryEn, commonnessLevel,\n             subCategoryCode)\n\nThe model HAD answered, and answered usefully — the logged payload carries\nenrichedQueryEn \"Prada Re-Edition 2005 nylon shoulder bag luxury tote\". One unexpected key,\n\"brandNames\", made Jackson reject the entire object, so the late-persist callback had nothing to\npersist and app.search_queries kept category_code = NULL.\n\nCONSEQUENCE, and it is exactly the failure T-0136 is about: with no category, the provider plan can\nonly pick general_provider stores. This query reached CARREFOUR_EG and KENZZ_EG and nothing else —\nRAHALA_EG (FASHION_BAGS) and JUMIA_EG (FASHION) were never asked.\n\nFIVE RECORDS SHARE THE EXPOSURE, all parsed with objectMapper.readValue and none lenient:\n  ProductAiAssistantService:80   AiIntentResponse\n  ProductAiAssistantService:164  AiBestDealResult\n  ProductAiAssistantService:226  AiQueryEnrichmentResponse   <- proven broken today\n  ProductAiAssistantService:671  AiReviewSummaryResult\n  ProductAiAssistantService:887  AiEnergyAttributes\n\nAn LLM adding a helpful extra key is ordinary behaviour, and a structured-output schema is a request,\nnot a guarantee — a strict parser turns that into total loss. The fix is @JsonIgnoreProperties\n(ignoreUnknown = true) on the response records: unknown keys ignored, known keys still parsed.\n\nWORTH KNOWING: locally this fires constantly because the enrichment model resolves to\nopenrouter/free (which also fails outright on other queries: \"OpenRouter response content not found\").\nThat is a local config problem. The parser fragility is not — any model, any day, one extra key.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-SEARCH-005"
+      ],
+      "created": "2026-09-02T23:49:48Z",
+      "updated": "2026-09-03T02:51:48Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-02T23:49:48Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-02T23:49:55Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-03T02:23:55Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T02:51:48Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0138",
+      "kind": "bug",
+      "title": "Five more AI callers still discard a whole answer over one unexpected field",
+      "status": "done",
+      "notes": "Sibling defect to T-0137, found while fixing it. ProductAiAssistantService now reads model output through a lenient mapper copy (FAIL_ON_UNKNOWN_PROPERTIES off) while the shared application ObjectMapper stays strict for our own wire DTOs. These five still use the strict shared mapper on model output, so one undeclared key from the model discards the entire answer exactly as it did for query enrichment:\n\n  chat/service/TextRephraseService.java:58        -> RephraseResult\n  dupes/service/DupeFinderService.java:370        -> AiDupesResult\n  plan/service/PlanTemplateAutoFillService.java:263 -> AiPicksResult\n  search/service/ImageSearchService.java:255      -> BarcodeResolveResult\n  search/service/ImageSearchService.java:305      -> VisionResult\n\nFix by routing these through the same lenient read, not by loosening the shared mapper.\n\nNOT affected, do not touch: CompareService, ProductVideoAiFilterService and StoreLayoutAi navigate a JsonNode tree, which already ignores unknown keys. And DupeFinderService.java:524 reads OUR OWN persisted JSON rather than model output - strictness there is correct and must stay.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-03T02:25:05Z",
+      "updated": "2026-09-03T02:51:48Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-03T02:25:05Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-03T02:26:58Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-03T02:38:58Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T02:51:48Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0139",
+      "kind": "task",
+      "title": "Execute QA-BACKOFFICE-013 against the moderation audit work",
+      "status": "doing",
+      "notes": "",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-BACKOFFICE-013"
+      ],
+      "created": "2026-09-03T07:25:14Z",
+      "updated": "2026-09-03T07:25:17Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-03T07:25:14Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-03T07:25:17Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0140",
+      "kind": "bug",
+      "title": "A rejected buy-deal stays live on the public hot-deals feed",
+      "status": "todo",
+      "notes": "Proved live on localhost:8080 + localhost:5173.\n\napp.product_price_history now carries a moderation decision, but nothing that\nserves the public price-drop feed ever reads it. ProductPriceHistoryRepository\n.findWeeklyPriceDrops / .findWeeklyPriceDropsPaged select every ACTIVE product\nwith a 7-day drop: no moderation_decision predicate at all. And\nStorefrontSettingsService.buyDealsRequireReview() has ZERO callers in the whole\nrepo, so the backoffice \"Publishing mode: Review\" toggle changes a stored\nsetting nothing consults.\n\nLive proof: reading 12633 (product 52, Xiaomi Redmi Buds 6) was PENDING and top\nof the public feed. Rejected it via POST /api/admin/buy-deals/52/reject with the\nreason \"was-price is a list price\"; got 200 and decision=REJECTED by staff:ADMIN.\nRefreshed the home cache (POST /api/admin/home/cache/refresh, 200). Then flipped\nthe setting to REVIEW (mode now: REVIEW) and refreshed again. All three public\nfeeds came back byte-identical both times:\n  /api/home/hot-deals                 -> [52, 38, 41, 28, 29, 27]\n  /api/storefront/price-drops         -> [52, 38, 41, 28, 29, 27]\n  /api/storefront/price-drops/paged   -> [52, 38, 41, 28, 29, 27]\nStorefront home confirms it visually: \"Xiaomi Redmi Buds 6 wireless earbuds,\n14% off buy, was EGP 648\" is the first card under Hot deals while the backoffice\nbanner promises an admin must approve each drop before it shows.\n\nOf the six live deals, five have never been reviewed and one was explicitly\nrejected. A moderator's rejection is therefore decorative: the row they took\ndown is what a shopper is looking at.\n\nFix: filter both drop queries on the reading's moderation_decision, gated by\nbuyDealsRequireReview() -- REVIEW mode publishes only APPROVED readings, AUTO\nmode publishes everything except REJECTED -- and drop the dead accessor once it\nhas a caller. The home cache must be invalidated on every buy-deal decision, or\na decision waits up to 24h to take effect.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-BACKOFFICE-013"
+      ],
+      "created": "2026-09-03T07:35:33Z",
+      "updated": "2026-09-03T07:35:33Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-03T07:35:33Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0141",
+      "kind": "bug",
+      "title": "Enrichment edit accepts a subcategory as the category and silently drops a bad subcategory",
+      "status": "todo",
+      "notes": "Found while running QA-BACKOFFICE-013 step 4 (edit-before-approve).\n\nPUT /api/admin/enrichments/{requestId} validates the edited categoryCode with\nsearchCategoryResolver.isKnownActiveCategory(), which accepts ANY active row in\napp.product_search_categories -- including a subcategory. Sending\ncategoryCode=FASHION_BAGS (a real subcategory whose parent is FASHION) plus an\nout-of-vocabulary subCategoryCode=CROSSBODY returned 200 and persisted\ncategory_code=FASHION_BAGS, sub_category_code=NULL on query 26750: a subcategory\ncode sitting in the category column, and the moderator's subcategory silently\ndropped with only a server-side log.warn to show for it.\n\nThat pair then gets approved and frozen, and an approved enrichment is reused\nforever without another AI call, so one mis-click permanently mis-routes the\nquery: store category routing (V80) matches on category_code, and FASHION_BAGS\nmatches no store category, so the search falls back to general providers.\n\nRepro: PUT that body against any PENDING enrichment, then read\napp.search_queries for the row. Verified on query 26750 and repaired by hand\nafterwards.\n\nFix: isKnownActiveCategory must require parent_code IS NULL (a top-level\ncategory), and an unknown subCategoryCode should be a 400 naming the offending\ncode rather than a silent drop -- a moderator who typed it deserves to be told.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [
+        "QA-BACKOFFICE-013"
+      ],
+      "created": "2026-09-03T07:35:44Z",
+      "updated": "2026-09-03T07:35:44Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-03T07:35:44Z",
+          "by": "cli"
         }
       ]
     }
   ],
-  "updated": "2026-09-02T12:45:48Z"
+  "updated": "2026-09-03T07:35:44Z"
 }
