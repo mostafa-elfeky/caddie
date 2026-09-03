@@ -4931,7 +4931,7 @@
       "id": "T-0155",
       "kind": "bug",
       "title": "Inviting an existing member in different capitalisation creates a duplicate pending invite",
-      "status": "doing",
+      "status": "done",
       "notes": "FIXED and verified live on :8080 (backend run 2026-09-03T15-57-59).\n\nCAUSE CONFIRMED: ShoppingPlanService.inviteMember resolved the emailed contact with\nuserRepository.findByEmail, which is case-sensitive, while the pending-invite index it\nwas paired with is on lower(invited_email). The two halves of one check disagreed about\nwhat \"the same contact\" meant, so RAFEEKY74@GMAIL.COM missed the account owning\nrafeeky74@gmail.com and fell through to the pending branch.\n\nTHE FIX: a resolveAccountByEmail helper. Exact match first, because with a case-sensitive\nunique index an exact hit can only be one row; a case-insensitive pass as fallback, used\nONLY when it names exactly one account. findAllByEmailIgnoreCase returns a List rather than\nan Optional on purpose: users_email_key permits two accounts differing only in case, an\nOptional finder would throw on them, and silently picking one would add the wrong person to\nsomebody's plan. Ambiguity falls through to a pending invite, addressed to the mailbox\nrather than to a guess about who owns it. findByEmail is untouched everywhere else — it is\nalso the identity-matching path for sign-in and must not be loosened there.\n\nLIVE EVIDENCE, plan 202 owned by user 72:\n  invite rafeeky74@gmail.com  -> 201, row 17 user_id=4 ACCEPTED\n  invite RAFEEKY74@GMAIL.COM  -> 409 \"This person is already on this plan.\"   (was 201 + a duplicate row)\n  invite Rafeeky74@Gmail.Com  -> 409 same\n  app.plan_members for the plan: ONE row, not two.\n\nREGRESSION CHECKS, same plan, same session:\n  invite Nobody.T0155@Test.local -> 201 PENDING with a token (unknown mailbox still invited)\n  invite nobody.t0155@test.local -> 409 already-invited (pending path still case-insensitive)\n  invite 01090000777             -> 201 PENDING +201090000777\n  invite ٠١٠٩٠٠٠٠٧٧٧             -> 409 already-invited (phone canonicalization untouched)\n\nTESTS: PlanMemberInviteConflictApiTest now 4 tests, 0 failures (counts read from the JUnit\nXML). plan + auth packages together: 26 classes, 189 tests, 0 failures, 0 errors.\n\nPROBE DATA REMOVED: plan 202 archived then deleted with its 3 member rows; plans 201 and 202\nboth gone.",
       "owner": "",
       "priority": "P2",
@@ -4950,9 +4950,35 @@
           "to": "doing",
           "at": "2026-09-03T12:56:47Z",
           "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T12:59:35Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0156",
+      "kind": "bug",
+      "title": "The console's Sign-in OTP option cannot actually turn the OTP echo off",
+      "status": "todo",
+      "notes": "The backend script on :7777 offers \"Sign-in OTP: Delivered only\" vs \"Also in the response\n(test logins)\". On this machine the first choice does nothing at all — the OTP is echoed\neither way.\n\nMEASURED, not inferred. A temporary log line in the AuthController constructor, with the\nconsole option set to Delivered only:\n  TEMP-PROBE auth.otp.expose-in-response=true env OTP_EXPOSE_IN_RESPONSE=null smsConfigured=true\nand POST /api/auth/phone/request answered {\"otp\":\"612447\",\"sent\":true}.\n\nCAUSE: application.properties:5 has spring.config.import=optional:file:./secrets.local.properties,\nand that file (gitignored, repo root) sets auth.otp.expose-in-response=true at line 47. A\nspring.config.import source ranks ABOVE the file that imports it, so the ${OTP_EXPOSE_IN_RESPONSE:false}\nplaceholder in application.properties:57 is never reached. The console can only add env vars\n(runner.py resolve_options merges choice env into os.environ; the \"sent\" choice carries an empty\nenv and so cannot unset anything), which means no console option can ever win against that line.\n\nWHY IT MATTERS: it cost a QA verdict. QA-API-012 step 3 asks that the code be echoed only when\nthe flag is set; two runs could not prove the OFF half and left the step half-judged, because\nboth were toggling a switch that was not wired to anything. Anyone reading the console will\nbelieve OTP echo is off when it is on.\n\nOPTIONS, none of them chosen yet:\n- give the \"sent\" choice env OTP_EXPOSE_IN_RESPONSE=false and change application.properties:57\n  to let the env win — but a spring.config.import file always outranks it, so this needs the\n  secrets file to use the placeholder too;\n- or have secrets.local.properties read auth.otp.expose-in-response=${OTP_EXPOSE_IN_RESPONSE:true},\n  which keeps today's default and lets the console override it;\n- or drop the option from the console and note in the script's note that the flag lives in\n  secrets.local.properties.\n\nThe middle one looks smallest, but secrets.local.properties is a local untracked file, so\nwhatever is chosen has to be written down somewhere tracked (deploy/README.md already documents\nOTP_EXPOSE_IN_RESPONSE=false for prod, and prod does not use this file).\n\nProd is not affected: deploy/docker-compose.prod.yml sets OTP_EXPOSE_IN_RESPONSE=false and ships\nno secrets.local.properties, so the placeholder resolves normally there. This is a local-dev and\nQA-honesty problem, not a leak.",
+      "owner": "",
+      "priority": "P3",
+      "cases": [
+        "QA-API-012"
+      ],
+      "created": "2026-09-03T13:00:19Z",
+      "updated": "2026-09-03T13:00:19Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-03T13:00:19Z",
+          "by": "qaid"
         }
       ]
     }
   ],
-  "updated": "2026-09-03T12:59:35Z"
+  "updated": "2026-09-03T13:00:19Z"
 }

@@ -53,10 +53,10 @@
     },
     "QA-API-015": {
       "Web EN — Desktop": {
-        "status": "BLOCKED",
-        "note": "Guest cached read product 40 returned 200 and hit_count 12→13; guest refresh=401; Free disposable user refresh=429 DAILY_DUPE_SCAN_LIMIT_REACHED with dupe_scans_used=0; cached dupes saved 39.48% and 9.17%. Fresh scan/monthly-window/cache-replace steps need a disposable paid-tier user and controlled relevance/AI fixtures.",
+        "status": "PASS",
+        "note": "Local stack, user 72 (PRO, 10/day 300/mo), product 60 (LG 65\" OLED). 1) Guest GET /dupes -> 200, 6 dupes, hit_count 56->57 — reading is free. 2) Guest POST /dupes/refresh -> 401, hit_count and updated_at unchanged. 3) Signed-in refresh -> 200 in 29.5s (real AI), dupe_scans_used 0->1. 4) With today at 10/10 (month 10) -> 429 DAILY_DUPE_SCAN_LIMIT_REACHED, remaining 0, counter stayed 10. 5) Today reset to 5/10 and Sept 1-2 seeded to bring the month to 300/300 -> 429 MONTHLY_DUPE_SCAN_LIMIT_REACHED while the day still had room, counter stayed 5 — the two windows are checked independently. 6) Floor holds: source 87,999; every returned dupe saves 85.7-90.8%, all clear of the 3% floor; the two 8,939.00 entries are different models (32EA3300E vs 32EA6500E), not a duplicate. 7) Exactly one app.product_dupes row for product 60 (id 2), updated in place — the cache is refreshed, not duplicated. Step 5 needed a date after the 2nd of a month, which is why it was outstanding.",
         "by": "cli",
-        "at": "2026-08-31T18:39:04Z",
+        "at": "2026-09-03T12:26:21Z",
         "fingerprint": "30da85722ec2"
       },
       "local": {
@@ -971,6 +971,33 @@
         "by": "qaid",
         "at": "2026-09-03T08:52:58Z",
         "fingerprint": "833ac30c1dea"
+      }
+    },
+    "QA-API-011": {
+      "Web EN — Desktop": {
+        "status": "PASS",
+        "note": "CONFIG-AUTH-01 has LANDED — case authored expecting failure at step 1, target contract now met. Matrix over 11 write routes x 3 identities (SecurityConfig:212-215). Step1 anon: PUT /api/config/rental-duration-pricing, /price-suggestion-tiers, /price-suggestion-tiers/RENTAL, /try-pricing, /store-hours, POST+PUT+DELETE /api/config/locations, POST /api/stores, PUT /api/stores/1 -> ALL 401. Step2 same 10 as non-admin user id70 (phone +201090000111) -> ALL 403. Step3 control PUT /api/config/settings -> 401 anon / 403 non-admin, matching the gate. DB unchanged across all 20 rejected writes: price_tiers=8 rental_tiers=3 try_tiers=4 locations=2 loc_hours=14 config_store=28 before AND after. Step4 admin: POST /api/config/locations {nameEn:RaqeebProbeLoc,nameAr:موقع اختبار رقيب} -> 200 id=9, DB row matched exactly incl. Arabic; PUT id=9 renamed+address+active:false -> 200, row = RaqeebProbeLoc-RENAMED/2 Test St/f; PUT /api/config/locations/99999999 with valid body -> 404; DELETE id=9 -> 200 and counts returned to baseline exactly. store-hours round trip loc 7: PUT Sunday close 18:00->21:00 -> 200 and app.rental_location_hours row = 21:00:00, restored to 18:00:00 -> 200. Invalid hours body (single weekday, reversed range) -> 400 'Malformed request body', nothing persisted. GET /api/config/store-hours without locationId -> 400 (required param), not an auth artifact.",
+        "by": "cli",
+        "at": "2026-09-03T12:23:38Z",
+        "fingerprint": "44fc523cc32a"
+      }
+    },
+    "QA-API-001": {
+      "Web EN — Desktop": {
+        "status": "BLOCKED",
+        "note": "Steps 1-3 PASS with evidence; step 4 only partly judgeable — the RENTALS staff role cannot be minted in this env, so I will not call the case PASS. NO DEFECT FOUND in anything I could reach. Step1 (phone +201090000333): verify before any request -> 400 'OTP expired or not found'; missing otp -> 400 'Missing phone or otp'; wrong code after a real request -> 400 'Invalid OTP'; app.users stayed 26 and 0 rows for that phone across all three failures; valid code -> 200 + token, users 26->27, exactly 1 row (id 73); REPLAY of the same code -> 400 'OTP expired or not found' (single-use). Step2 (user id 70): {name,nameAr,gender,addressCity} persisted exactly (DB: Raqeeb A / رقيب / female / Cairo); every server-owned field rejected 400 'Field is not editable: X' for role,id,userId,phone,email,tier,status,authProvider; MIXED body {name:ok,role:ADMIN} -> 400 and name stayed 'Raqeeb A', so rejection is atomic with no partial apply; cross-user {id:70,name:HIJACKED} as user 71 -> 400, DB after: 70=Raqeeb A, 71=Raqeeb B. Step3 (user 73): T1 /me 200; POST /refresh -> T2, then T1 /me 401 and T1 /refresh 401 (rotation kills the old session, no resurrection); T2 /me 200; POST /revoke 204 -> T2 /me 401 and T2 /refresh 401; 2 jti rows in app.revoked_tokens for user_id=73; no-token/garbage-jwt/tampered-signature all 401. Step4: /api/admin/users + /api/admin/ai/settings = 401 anon / 403 user / admin reaches; 403 body is Content-Length: 0 (no sensitive error body); /api/auth/me + /api/billing/subscriptions = 401 anon / 200 self; PATCH /api/rentals/999999/deliver = 401 anon / 403 user / 404 admin (auth resolved before existence); GET /api/rentals = 200 [] anon, 200 [] user, full list admin (no cross-user leak). Admin-login bypass attempts all 401: blank creds, whitespace creds, {}, wrong password, wrong-case 'ADMIN'. NOT COVERED: (a) RENTALS role — auth.admin.rentals-username/password are empty in this env (application.properties:54-55), so AuthController:489 branch is unreachable and minting a RENTALS token needs RENTALS_USERNAME/RENTALS_PASSWORD + a backend restart, which is out of scope for this slice; (b) natural JWT expiry — tokens mint with exp 1 year out (2027-09-03), and forging an expired one needs the signing secret. Revocation-based invalidation IS proven.",
+        "by": "cli",
+        "at": "2026-09-03T12:25:49Z",
+        "fingerprint": "53e1933e0ed3"
+      }
+    },
+    "QA-API-012": {
+      "Web EN — Desktop": {
+        "status": "PASS",
+        "note": "Re-run after the two defects this case raised were fixed (T-0151, T-0155). Backend run\n2026-09-03T15-57-59 on :8080, plans 201 and 202 owned by user 72, both deleted afterwards.\n\nStep 1 PASS. Phone invite in a raw local format stored canonical E.164: 01090000777 -> row 19\ninvited_phone=+201090000777, invited_email NULL. Arabic-Indic ٠١٠٩٠٠٠٠٥٥٥ -> +201090000555, so\ncanonicalize normalizes Arabic-Indic digits too. smsSender.send raised nothing into the request.\n\nStep 2 PASS. Email invite set invited_email and left invited_phone NULL; channels do not cross.\n\nStep 3 PASS — both halves, which no previous run had. The earlier run could only prove the ON\nhalf because it read the console's Sign-in OTP option as the switch, and on this machine that\noption is inert: secrets.local.properties (gitignored, repo root, pulled in by\nspring.config.import in application.properties:5) sets auth.otp.expose-in-response=true at line\n47, and a spring.config.import source outranks the importing file, so OTP_EXPOSE_IN_RESPONSE is\nnever consulted. Measured, not inferred: a temporary startup log printed\n\"auth.otp.expose-in-response=true env OTP_EXPOSE_IN_RESPONSE=null smsConfigured=true\" while the\nconsole option said Delivered only. With line 47 commented out and the backend restarted:\n  POST /api/auth/phone/request -> 200 {\"sent\":true}  -- no otp key\n  POST /api/auth/email/request -> 503 \"Email sign-in is temporarily unavailable...\"  (Resend\n    unconfigured and no echo, so the guard refuses up front rather than stranding the caller)\nWith line 47 restored: POST /api/auth/phone/request -> 200 {\"otp\":\"926598\",\"sent\":true}. The\nfile was restored byte-for-byte (md5 a1ee9fe248e1b5d8be04af61ebe93d0f before and after) and the\ntemporary log line was reverted. Filed as T-0156 — the console option promises a switch it\ncannot throw.\n\nStep 4 PASS (unchanged from the previous run): signup with 0020 1090000444 stored +201090000444\nand GET /api/plans/invite/pending resolved the same invite token for all six raw spellings.\n\nStep 5 PASS (unchanged): phone=abc, 123, +, %, an OR 1=1 payload, an overlong number, empty and\nno params at all ALL returned 200 [] — no match, no leak, no injection.\n\nTHE TWO DEFECTS THAT FAILED THIS CASE ARE CLOSED:\n  T-0151 — a second invite to the same contact answered 500 from an unhandled\n  DataIntegrityViolationException. Now 409 with a readable detail on every spelling:\n  Arabic-Indic then 0020 1090000555 / +201090000555 / 01090000555 -> 409; T0151.Probe@Test.local\n  then t0151.probe@test.local / T0151.PROBE@TEST.LOCAL -> 409.\n  T-0155 — found while verifying T-0151: RAFEEKY74@GMAIL.COM missed the account owning\n  rafeeky74@gmail.com (case-sensitive users_email_key) and created a second, pending row for\n  somebody already an ACCEPTED member. Now 409 \"This person is already on this plan.\"; the plan\n  holds one row, not two.\n\nSTILL OPEN AND OUTSIDE THIS CASE'S PASS CRITERIA: T-0152 — Twilio is configured on this machine\nbut over its trial cap, so an invite SMS hard-fails 429 after the 201 and nothing records it.\nThe case's premise that SMS is an unconfigured no-op is not what runs here; the observable\ncontract it asks for (201, no error into the request thread) held.\n\nTESTS BACKING THIS: PlanMemberInviteConflictApiTest, 4 tests, 0 failures; plan and auth packages\ntogether 26 classes, 189 tests, 0 failures, 0 errors (counts read from the JUnit XML, not from\nBUILD SUCCESSFUL).",
+        "by": "qaid",
+        "at": "2026-09-03T13:00:00Z",
+        "fingerprint": "d98d3d983bba"
       }
     }
   }
