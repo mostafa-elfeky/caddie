@@ -4533,7 +4533,101 @@
           "by": "cli"
         }
       ]
+    },
+    {
+      "id": "T-0143",
+      "kind": "task",
+      "title": "Execute QA-BACKOFFICE-009 — products page catalog lifecycle, all four steps",
+      "status": "done",
+      "notes": "",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-BACKOFFICE-009"
+      ],
+      "created": "2026-09-03T07:58:32Z",
+      "updated": "2026-09-03T08:19:38Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-03T07:58:32Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-03T07:58:34Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T08:19:38Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0144",
+      "kind": "bug",
+      "title": "Save can fail three ways and say nothing",
+      "status": "todo",
+      "notes": "Found executing QA-BACKOFFICE-009 step 2 on the running Backoffice. Two ways the\nproduct form refuses to save and tells the admin nothing.\n\n1. Client validation with nowhere to render. Type a negative Base price on\n/products/new or /products/<id>/edit and the Create / Update button does\nnothing at all: no field error, no notification, no request leaves the browser,\nthe page does not move. Proved live three times on /products/new and once on\n/products/5131/edit; clearing the price made the same click save immediately.\nThe zod schema constrains price, rentalPricePerDay, stock, rentStock and\ntryStock, but the Mantine inputs for those five are rendered without an error\nprop, so react-hook-form holds an error nothing on screen can show. Only\ntitleEn, titleAr, categoryCode, rentalDiscountPercent, tryPricePer30Min and\ntryDiscountPercent are wired.\n\n2. Server failure with nowhere to render either. saveMut in ProductFormPage has\nonSuccess but no onError, so a save the server rejects is equally silent -- see\nT-0146, where a 500 on every save of a product with an image looked exactly\nlike nothing happening.\n\nSmaller thing in the same form: the errors that DO render are raw zod internals\n-- a blank required title reads \"Invalid input: expected string, received\nundefined\" instead of naming the field and what to do.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-BACKOFFICE-009"
+      ],
+      "created": "2026-09-03T08:08:10Z",
+      "updated": "2026-09-03T08:15:12Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-03T08:08:10Z",
+          "by": "qaid"
+        }
+      ]
+    },
+    {
+      "id": "T-0145",
+      "kind": "bug",
+      "title": "Base price says it saved, and saves nothing",
+      "status": "todo",
+      "notes": "Found executing QA-BACKOFFICE-009 step 2 on the running Backoffice and then\nconfirmed straight against the API.\n\nThe product form shows an editable field labelled \"Base price\". Type a number\ninto it, save, and the toast says \"Product updated\" -- but the value is gone.\nReopening the product shows the field empty again. Same on create: POST\n/api/products with price 1234.56 returned 201 with price null (product 5133),\nand PUT /api/products/5131 with price 4321.5 returned 200 with price null and\nleft source_price_amount empty in the database.\n\nCause: ProductResponse.price maps to Product.price, which is a Hibernate\n@Formula reading the newest positive row of app.product_price_history. It is\nderived and read-only; nothing in applyRequest ever consumes request.price().\nThe field's only real job in the form is feeding the rental-price suggestion\nhelper on blur.\n\nSo an admin who sets a catalogue price is told it worked and it never happened.\nEither the field stops pretending to be editable (show the tracked price as\nread-only text) or the request has to write somewhere real. The first is the\nhonest one unless there is a product decision that a manually-set base price\nshould exist.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [
+        "QA-BACKOFFICE-009"
+      ],
+      "created": "2026-09-03T08:10:52Z",
+      "updated": "2026-09-03T08:10:52Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-03T08:10:52Z",
+          "by": "qaid"
+        }
+      ]
+    },
+    {
+      "id": "T-0146",
+      "kind": "bug",
+      "title": "A product with an uploaded image cannot be saved again",
+      "status": "todo",
+      "notes": "Found executing QA-BACKOFFICE-009 step 2. Attach an uploaded image to a product,\nthen save that product again -- any edit at all -- and PUT /api/products/{id}\nthrows.\n\nLive proof on the running service: product 5131 with one image row saved\ncleanly until image reference 77 was attached; every save after that returned\n500, twice in a row, and the backoffice showed nothing whatsoever -- no\nnotification, no field error, the page simply stayed put. The backend log names\nit: duplicate key value violates unique constraint\n\"uq_product_images_product_file\" (V73 unique index on\napp.product_images(product_id, stored_file_id)), raised from\nProductService.update at the flush inside toResponse.\n\nCause: ProductService.replaceImages clears product.getImages() and re-adds a\nProductImage for the same (product, stored_file_id). Hibernate orders the\ninserts before the collection deletes in the same flush, so the row it is about\nto delete is still there when the identical row is inserted. Keeping the rows\nthat are still wanted, or flushing the delete first, both fix it; re-adding\nidentical children never can.\n\nNothing in the local catalogue has an uploaded image row yet, so no shipped\nproduct hits this today -- but create a product, upload a picture, come back and\nchange the title, and it is unfixable through the UI.",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-BACKOFFICE-009"
+      ],
+      "created": "2026-09-03T08:15:02Z",
+      "updated": "2026-09-03T08:15:02Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-03T08:15:02Z",
+          "by": "qaid"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-03T07:55:12Z"
+  "updated": "2026-09-03T08:19:38Z"
 }
