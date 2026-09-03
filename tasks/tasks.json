@@ -4569,20 +4569,30 @@
       "id": "T-0144",
       "kind": "bug",
       "title": "Save can fail three ways and say nothing",
-      "status": "todo",
-      "notes": "Found executing QA-BACKOFFICE-009 step 2 on the running Backoffice. Two ways the\nproduct form refuses to save and tells the admin nothing.\n\n1. Client validation with nowhere to render. Type a negative Base price on\n/products/new or /products/<id>/edit and the Create / Update button does\nnothing at all: no field error, no notification, no request leaves the browser,\nthe page does not move. Proved live three times on /products/new and once on\n/products/5131/edit; clearing the price made the same click save immediately.\nThe zod schema constrains price, rentalPricePerDay, stock, rentStock and\ntryStock, but the Mantine inputs for those five are rendered without an error\nprop, so react-hook-form holds an error nothing on screen can show. Only\ntitleEn, titleAr, categoryCode, rentalDiscountPercent, tryPricePer30Min and\ntryDiscountPercent are wired.\n\n2. Server failure with nowhere to render either. saveMut in ProductFormPage has\nonSuccess but no onError, so a save the server rejects is equally silent -- see\nT-0146, where a 500 on every save of a product with an image looked exactly\nlike nothing happening.\n\nSmaller thing in the same form: the errors that DO render are raw zod internals\n-- a blank required title reads \"Invalid input: expected string, received\nundefined\" instead of naming the field and what to do.",
+      "status": "done",
+      "notes": "FIXED and verified live on localhost:5174. Three changes in apps/backoffice/src/pages/ProductFormPage.tsx: every zod constraint now carries a message written for the admin; Base price and Rental price per day render form.formState.errors; saveMut got an onError; and handleSubmit got an onInvalid net so a constrained field with no visible input (stock, rentStock and tryStock are derived from the location rows and have no input of their own) can still say why nothing happened.\n\nMeasured, all three on the New product page:\n1. Submit with everything blank. Before: the title read \"Invalid input: expected string, received undefined\" and no toast. Now the field reads \"English title is required\" and a red toast reads \"Nothing saved - English title is required\".\n2. Base price -5, titles filled. Before: Create product did nothing at all, no error anywhere. Now the Base price field reads \"Price cannot be negative\" and the toast reads \"Nothing saved - Price cannot be negative\".\n3. A 3000-character English title, which the server answers with a 500 (a real rejection, not a stub). Before: silent, the page just sat there - the same symptom as T-0146. Now a red toast reads \"Could not save this product - Internal Server Error\".\n\nProbe products 5137 and 5138 deleted; catalogue back to 105.",
       "owner": "",
       "priority": "P1",
       "cases": [
         "QA-BACKOFFICE-009"
       ],
       "created": "2026-09-03T08:08:10Z",
-      "updated": "2026-09-03T08:15:12Z",
+      "updated": "2026-09-03T08:33:58Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-03T08:08:10Z",
           "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-03T08:27:39Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T08:33:58Z",
+          "by": "cli"
         }
       ]
     },
@@ -4639,5 +4649,5 @@
       ]
     }
   ],
-  "updated": "2026-09-03T08:27:20Z"
+  "updated": "2026-09-03T08:33:58Z"
 }
