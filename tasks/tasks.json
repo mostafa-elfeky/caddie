@@ -4600,20 +4600,30 @@
       "id": "T-0145",
       "kind": "bug",
       "title": "Base price says it saved, and saves nothing",
-      "status": "todo",
-      "notes": "Found executing QA-BACKOFFICE-009 step 2 on the running Backoffice and then\nconfirmed straight against the API.\n\nThe product form shows an editable field labelled \"Base price\". Type a number\ninto it, save, and the toast says \"Product updated\" -- but the value is gone.\nReopening the product shows the field empty again. Same on create: POST\n/api/products with price 1234.56 returned 201 with price null (product 5133),\nand PUT /api/products/5131 with price 4321.5 returned 200 with price null and\nleft source_price_amount empty in the database.\n\nCause: ProductResponse.price maps to Product.price, which is a Hibernate\n@Formula reading the newest positive row of app.product_price_history. It is\nderived and read-only; nothing in applyRequest ever consumes request.price().\nThe field's only real job in the form is feeding the rental-price suggestion\nhelper on blur.\n\nSo an admin who sets a catalogue price is told it worked and it never happened.\nEither the field stops pretending to be editable (show the tracked price as\nread-only text) or the request has to write somewhere real. The first is the\nhonest one unless there is a product decision that a manually-set base price\nshould exist.",
+      "status": "done",
+      "notes": "FIXED as the honest half: the field stops pretending, and the API stops accepting what it cannot keep.\n\nThe catalogue price is a Hibernate formula over the newest positive row of app.product_price_history - the last reading price tracking took from a store. There is nowhere for a typed number to go, and no good place to invent one: a hand-typed price no shop ever quoted would sit in the same series the drops feed and the price alerts are computed from, indistinguishable from an observation. All 104 of the 105 catalogue products that have a price have it from a provider (AMAZON_EG, SHARAFDG_EG, BTECH_EG and the rest), none from an admin.\n\nBackend, in ProductService.applyRequest: a base price that would change the derived value is refused with a 400 saying where the price does come from. A price that merely echoes the product's current one is allowed, so a client that round-trips a response is not punished. Two tests in ProductBasePriceApiTest cover both.\n\nBackoffice: Base price is read-only, keeps showing the number (the rent and try suggestions are computed from it) and says where it came from - \"Read from the tracked store's latest price, not typed here\" on an existing product, \"From the imported listing...\" on the Amazon-import path, \"Read from the tracked store, not typed here. Link a store and tracking fills it in.\" when there is none. buildProductPayload no longer sends price at all.\n\nMeasured against the running backend on 8080 after a restart:\n- POST /api/products with price 1234.56 answers 400 \"Base price is read from the tracked store listing, not set here. Link the product to a store and price tracking will fill it in.\" Before: 201 with price null.\n- The same POST without price answers 201, as it always did.\n- Probe product 5139 given one price-history row of 777.00: GET reads price 777.0; PUT echoing 777.00 answers 200; PUT with 999 answers 400.\n- In the Backoffice on 5174, the Base price input reads readOnly=true, value 777, description \"Read from the tracked store's latest price, not typed here\"; on /products/new it is empty with placeholder \"Set once a store is tracked\". Editing the Model on that product and pressing Update still answers \"Product updated\", and the tracked price is untouched afterwards (model T0145-MODEL, price 777.0).\n\n4 backend tests green (ProductBasePriceApiTest and the two from T-0146). Probe 5139 deleted; catalogue back to 105.",
       "owner": "",
       "priority": "P1",
       "cases": [
         "QA-BACKOFFICE-009"
       ],
       "created": "2026-09-03T08:10:52Z",
-      "updated": "2026-09-03T08:10:52Z",
+      "updated": "2026-09-03T08:40:57Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-03T08:10:52Z",
           "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-03T08:34:23Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T08:40:57Z",
+          "by": "cli"
         }
       ]
     },
@@ -4649,5 +4659,5 @@
       ]
     }
   ],
-  "updated": "2026-09-03T08:33:58Z"
+  "updated": "2026-09-03T08:40:57Z"
 }
