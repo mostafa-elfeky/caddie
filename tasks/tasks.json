@@ -4502,7 +4502,38 @@
           "by": "cli"
         }
       ]
+    },
+    {
+      "id": "T-0142",
+      "kind": "task",
+      "title": "Execute QA-API-003 — product aggregate identity, ownership, moderation, concurrency",
+      "status": "done",
+      "notes": "",
+      "owner": "",
+      "priority": "P0",
+      "cases": [
+        "QA-API-003"
+      ],
+      "created": "2026-09-03T07:43:59Z",
+      "updated": "2026-09-03T07:55:12Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-03T07:43:59Z",
+          "by": "qaid"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-03T07:44:06Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T07:55:12Z",
+          "by": "cli"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-03T07:43:37Z"
+  "updated": "2026-09-03T07:55:12Z"
 }
