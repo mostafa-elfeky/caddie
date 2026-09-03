@@ -4859,19 +4859,29 @@
       "id": "T-0153",
       "kind": "bug",
       "title": "Public registry profile 500s for anonymous visitors whenever the owner actually has a registry",
-      "status": "todo",
-      "notes": "REPRO (local :8080, no auth header):\nGET /api/registry/profile/70  -> 500 {\"status\":500,\"error\":\"Internal Server Error\"}   (user 70 owns registry plan 200, slug 43280728272c)\nGET /api/registry/profile/70 WITH any user Bearer token -> 200 {\"ownerName\":\"Raqeeb A\",\"registries\":[...]}\nGET /api/registry/profile/71 anonymous -> 200 (user 71 owns NO registry, so the list is empty)\n\nSo the route works anonymously ONLY when there is nothing to return, and 500s in exactly the case it exists to serve: a stranger opening someone's public gift-registry profile.\n\nROOT CAUSE (from the running log):\njava.lang.IllegalStateException: No authenticated user in security context\n  at com.rafeeqy.domain.auth.CurrentUser.id(CurrentUser.java:20)\n  at com.rafeeqy.domain.plan.ShoppingPlanService.toEnrichedDto(ShoppingPlanService.java:1319)\n  at com.rafeeqy.domain.plan.ShoppingPlanService.toListDto(ShoppingPlanService.java:1289)\nRegistryController.getProfile (RegistryController.java:50) is anonymous-reachable (SecurityConfig ends in anyRequest().permitAll()) but calls findActiveRegistriesByUserId -> toListDto -> toEnrichedDto, which calls the throwing CurrentUser.id() rather than CurrentUser.idOrNull(). With an empty registry list toEnrichedDto is never reached, which is why the empty case looks fine.\n\nNote GET /api/registry/{slug} does this correctly — it uses CurrentUser.idOrNull() and serves anonymous fine.\nNOT FIXED — reported by Raqeeb under T-0150.",
+      "status": "done",
+      "notes": "FIXED with T-0154 - the same endpoint, and neither half made sense alone.\n\nShoppingPlanService.toEnrichedDto called the throwing CurrentUser.id() to work out which comment authors the viewer has blocked. That runs for the public registry pages too, where there is no token, so every anonymous visit to a profile that actually HAD a registry answered 500 - the one audience the page exists for. It is now CurrentUser.idOrNull(); blockedBy(null) was already the empty set, which is the right answer for a visitor with no account.\n\nMeasured after a restart, no auth header: GET /api/registry/profile/70 answers 200 with ownerName \"Raqeeb A\" and registry 43280728272c and its items, where it used to be 500. GET /api/registry/profile/4 likewise. A signed-in caller sees the same thing (covered by a test).\n\nEvidence and the full sweep are on T-0154.",
       "owner": "",
       "priority": "P1",
       "cases": [
         "QA-API-004"
       ],
       "created": "2026-09-03T12:32:06Z",
-      "updated": "2026-09-03T12:32:06Z",
+      "updated": "2026-09-03T12:40:42Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-03T12:32:06Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-03T12:34:10Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T12:40:42Z",
           "by": "cli"
         }
       ]
@@ -4880,23 +4890,33 @@
       "id": "T-0154",
       "kind": "bug",
       "title": "Anyone can harvest every user's real name anonymously via /api/registry/profile/{userId}",
-      "status": "todo",
-      "notes": "REPRO (local :8080, NO auth header at all):\nfor i in 1..20: GET /api/registry/profile/$i\nHarvested real names from this dev DB: 1=Mostafa, 2=Amany Mohamed, 3=Test User, 5=Mostafa Elfeky, 6=Mostafa, 14=Mostafa, 18=QA Round2 Upgrade. Ids with no user -> 404, so the response also confirms which ids exist.\n\nGET /api/registry/profile/71 -> 200 {\"ownerName\":\"Raqeeb B\",\"registries\":[]}\nUser 71 has NO registry, has never published anything, and has not consented to any public page — yet an unauthenticated caller learns their name from their numeric id alone.\n\nWHY IT IS REACHABLE: RegistryController.getProfile (services/rafeeqy-service/src/main/java/com/rafeeqy/domain/plan/RegistryController.java:50-59) looks up the user FIRST and returns user.getName() unconditionally, only then filtering registries. It is anonymous-reachable because SecurityConfig ends in anyRequest().permitAll() and nothing above it matches /api/registry/**.\n\nWHY IT SCALES: app.users ids are sequential integers, so 1..N is walkable; and the public registry payload GET /api/registry/{slug} returns the owner's raw \"userId\": 70, which hands an attacker a valid starting id.\n\nEXPECTED: return 404 (or omit ownerName) when the user has no active public registry — a user with nothing published should be indistinguishable from a nonexistent id. Consider not exposing the raw numeric userId in the public registry projection either.\n\nRelated: T-0153 is the 500 on this same endpoint when the user DOES have a registry. Together, the endpoint discloses names for everyone it should not, and fails for the one audience it should serve.\nNOT FIXED — reported by Raqeeb under T-0150.",
+      "status": "done",
+      "notes": "FIXED. RegistryController.getProfile now resolves the active registries FIRST and answers the same 404 as a nonexistent id when there are none, so a name can never be the thing that tells a caller whether an id belongs to somebody. Fixed together with T-0153, which is the same method.\n\nMeasured on the running service after a restart, with no auth header at all:\n- The 1..20 sweep that harvested Mostafa, Amany Mohamed, Test User, Mostafa Elfeky, QA Round2 Upgrade and the rest now returns 404 for every id except 4, and 404 for user 71 - a real account with no registry, the exact case in the report.\n- Id 4 still answers 200 with \"Mostafa Ahmed\" because that user really does have an ACTIVE public registry (plan 2, slug e11d4053d046), and GET /api/registry/e11d4053d046 already serves the identical ownerName to anyone with the link. So nothing is disclosed that the owner has not published.\n- Id 70 answers 200 with \"Raqeeb A\" and registry 43280728272c for the same reason - that is T-0153's case, which used to be a 500.\n\nThe raw numeric userId in the public registry payload is left as it is. It was the enumeration seed, and with the profile now silent for anyone who has published nothing, an id buys an attacker only a name that is already on the registry page it came from. No client reads that field.\n\nStorefront needed no change: /u/71 already renders \"This profile doesn't exist or has no public registries\" on a 404, and /u/4 still lists the registry and its items.\n\n3 new tests in RegistryProfileVisibilityApiTest, plus the 5 in RegistryContractIntegrationTest, all green.",
       "owner": "",
       "priority": "P1",
       "cases": [
         "QA-API-004"
       ],
       "created": "2026-09-03T12:32:18Z",
-      "updated": "2026-09-03T12:32:18Z",
+      "updated": "2026-09-03T12:40:42Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-03T12:32:18Z",
           "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-03T12:34:10Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-03T12:40:42Z",
+          "by": "cli"
         }
       ]
     }
   ],
-  "updated": "2026-09-03T12:33:16Z"
+  "updated": "2026-09-03T12:40:42Z"
 }
