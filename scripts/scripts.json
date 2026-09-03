@@ -187,7 +187,7 @@
               "label": "Local",
               "env": {
                 "API_BASE_URL": "http://192.168.1.13:8080",
-                "APP_NAME": "Rafeeky Local"
+                "WEB_BASE_URL": "http://192.168.1.13:5173"
               }
             },
             {
@@ -195,7 +195,7 @@
               "label": "Production",
               "env": {
                 "API_BASE_URL": "https://askrafeeky.com",
-                "APP_NAME": "Rafeeky"
+                "WEB_BASE_URL": "https://askrafeeky.com"
               }
             }
           ]
