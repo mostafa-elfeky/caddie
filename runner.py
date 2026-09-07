@@ -175,10 +175,20 @@ def resolve_options(script, chosen):
     return env, labels
 
 
+# Where "localhost" is, for a check written before the console had its own.
+# Every service on this page runs on the Mac; in here 127.0.0.1 is the
+# container, which answers nothing, so the panel called four running servers
+# down. Docker Desktop publishes the Mac as host.docker.internal, and it is
+# tried last so a console started from a terminal behaves exactly as before.
+PORT_HOSTS = ("127.0.0.1", "::1") + (
+    ("host.docker.internal",) if IN_CONTAINER else ()
+)
+
+
 def port_open(port, timeout=0.25):
     # Both loopbacks: vite binds ::1 only, so a v4-only check called the
     # backoffice down while it was serving pages perfectly well.
-    for host in ("127.0.0.1", "::1"):
+    for host in PORT_HOSTS:
         try:
             with socket.create_connection((host, port), timeout):
                 return True

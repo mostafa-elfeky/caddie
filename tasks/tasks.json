@@ -9002,7 +9002,36 @@
           "by": "cli"
         }
       ]
+    },
+    {
+      "id": "T-0265",
+      "kind": "bug",
+      "title": "The console calls Mac services down because it checks its own localhost",
+      "status": "done",
+      "notes": "runner.port_open connects to 127.0.0.1/::1, which inside the container is the container. Storefront dev has been serving 5173 on the Mac for an hour and Home says 4 DOWN. Add host.docker.internal when IN_CONTAINER.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [],
+      "created": "2026-09-07T15:05:31Z",
+      "updated": "2026-09-07T15:06:17Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T15:05:31Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-07T15:05:36Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-07T15:06:11Z",
+          "by": "cli"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-07T14:28:36Z"
+  "updated": "2026-09-07T15:06:17Z"
 }
