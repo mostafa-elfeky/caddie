@@ -165,6 +165,11 @@ def qa_state(requested: str | None = None) -> dict:
         "runs": len(store.list_runs()),
         "verified": report["ok"],
         "problems": report["problems"],
+        # Whether this project supplies any route inventory at all. "Verified"
+        # over nothing is not the same claim as "verified" over 221 entry
+        # points, and the page should not make the second one on the first's
+        # evidence.
+        "traced": bool(report["counts"].get("traced inventories", 1)),
     }
 
 
@@ -248,6 +253,14 @@ class Handler(BaseHTTPRequestHandler):
         # The tab strip has to tell two projects apart, so the title is the
         # project's name rather than the one this page was authored with.
         body = body.replace("Rafeeqy console \u2014", "%s console \u2014" % project.NAME)
+        if "<!--PROJECT-NOTES-->" in body:
+            # A project's own front-page notes. It is trusted content — it lives
+            # in the repository the tool was pointed at, beside its config.
+            try:
+                notes = (project.DATA / "home.html").read_text(encoding="utf-8")
+            except OSError:
+                notes = ""
+            body = body.replace("<!--PROJECT-NOTES-->", notes)
         head = "<style>%s</style>" % nav.CSS
         # Which environment the address asked for, so the page does not have to
         # parse its own URL and cannot disagree with the lit half of the switch.

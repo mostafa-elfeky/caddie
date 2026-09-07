@@ -197,57 +197,10 @@
       and the same in both environments.</p>
   </section>
 
-  <details class="panel wide">
-    <summary>Rules that cost time when forgotten</summary>
-    <div class="cols">
-      <ul class="ref">
-        <li><b>Restart <code>rafeeqy-service</code> after every backend change.</b> bootRun keeps old
-          classes loaded — you get <code>NoSuchMethodError</code> and stale response shapes.</li>
-        <li><b>Scraper changes go into the 8011 Docker container</b> (<code>docker cp</code> +
-          <code>docker restart</code>). Editing the 8081 uvicorn does nothing for search — the most
-          repeated mistake in this repo. Use the <code>scraper-deploy</code> script.</li>
-        <li><b>Never deploy to production unless asked.</b> Clean <code>main</code> →
-          <code>./deploy/deploy.sh</code> → <code>./deploy/smoke.sh</code>. <code>prod-smoke</code> is
-          read-only and safe any time. <b>7070 backoffice is production.</b></li>
-        <li><b>Verify in the running app, not by reading code.</b> Browser on
-          <code>localhost:5173</code>, simulator for iOS, <code>adb exec-out screencap -p</code> for
-          Android.</li>
-      </ul>
-      <ul class="ref">
-        <li><b><code>pnpm</code> is not a binary here</b> — an unlinked corepack shim only. Run
-          <code>corepack pnpm --dir apps/storefront dev</code>.</li>
-        <li><b>Postgres:</b> database <code>rafeeqy</code>, schema <code>app</code>. A
-          <code>trynbuy</code> database also exists and will silently answer the wrong question.</li>
-        <li><b>Internal endpoints</b> need <code>X-Internal-Secret: dev-internal-secret</code>.
-          DB changes go in a <i>new</i> Flyway <code>V&lt;n&gt;__*.sql</code>, never an edit to an
-          applied one.</li>
-        <li><b>build_runner:</b> never combine <code>--build-filter</code> with
-          <code>--delete-conflicting-outputs</code>. <code>npx tsc</code> must pass for TS changes.</li>
-      </ul>
-    </div>
-  </details>
-
-  <details class="panel wide">
-    <summary>The team</summary>
-    <div class="cols">
-      <ul class="ref">
-        <li><b>Qaid</b> — the lead session. Plans, reviews the diff, owns git and every release.
-          Never implements.</li>
-        <li><b>Sanad</b> — the builder, on Codex.
-          <code>tools/agents/sanad.sh senior|junior &lt;brief&gt;</code>, fix rounds via
-          <code>sanad.sh resume &lt;tier&gt; &lt;fixes&gt;</code>. Owns the local deploy; never
-          commits.</li>
-      </ul>
-      <ul class="ref">
-        <li><b>Raqeeb</b> — independent verifier, Opus. Tests adversarially, reports PASS/FAIL,
-          never fixes. Junior tier only when the steps are fully enumerated.</li>
-        <li><b>Katib</b> — the scribe, Sonnet. Runs after a PASS, and only when a documented
-          contract or runbook moved. Edits <code>.md</code> only.</li>
-      </ul>
-    </div>
-    <p class="hint">Never pair a junior builder with a junior verifier — that is the round where
-      nobody is looking hard. Visual sign-off is Mostafa's, not an agent's.</p>
-  </details>
+  <!-- The project's own notes, from .console/home.html — the rules its agents
+       forget, who is on the team, whatever that project wants on its front
+       page. Absent is normal and renders nothing. -->
+  <!--PROJECT-NOTES-->
 
 </main>
 
@@ -351,7 +304,9 @@ function renderBoard(qa, cards) {
   </tbody></table>
   <p class="hint ${bad ? 'err' : ''}">${bad
     ? esc((qa.problems || []).length + ' traceability problem(s) — a shipped entry point has no case')
-    : 'Traceability verified — every shipped route, page and controller has a case.'}</p>`;
+    : (qa.traced
+        ? 'Traceability verified — every shipped entry point has a case.'
+        : `${num(qa.cases)} cases, all executable.`)}</p>`;
 }
 
 async function refreshBoard() {

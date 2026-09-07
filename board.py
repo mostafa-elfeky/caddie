@@ -1883,14 +1883,20 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
             surfaces.append(case["surface_name"])
 
     if report["ok"]:
+        # Whatever this project's checks returned, in their own words: the
+        # labels come from the project, so the sentence is assembled rather
+        # than written. A project that supplies no inventories is not silently
+        # congratulated on tracing nothing.
         counts = report["counts"]
-        verify_note = (
-            "Traceability verified &mdash; "
-            f'{counts["Storefront route"]} Storefront routes, '
-            f'{counts["Mobile route"]} mobile routes, '
-            f'{counts["Backoffice page"]} Backoffice pages and '
-            f'{counts["Spring controller"]} controllers each have a case.'
-        )
+        traced = {k: v for k, v in counts.items()
+                  if k not in ("cases", "unlaned", "traced inventories")}
+        if traced:
+            parts = [f"{n} {label.lower()}s" for label, n in sorted(traced.items())]
+            listed = ", ".join(parts[:-1]) + " and " + parts[-1] if len(parts) > 1 else parts[0]
+            verify_note = f"Traceability verified &mdash; {listed} each have a case."
+        else:
+            verify_note = (f'{counts.get("cases", 0)} cases, all executable. '
+                           "This project traces no route inventories.")
         verify_bad = False
     else:
         problems = "; ".join(html.escape(p) for p in report["problems"][:3])

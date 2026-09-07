@@ -128,14 +128,19 @@ CONFIG = _load_config()
 NAME = CONFIG.get("name") or ROOT.name
 
 
-def _pick(new: Path, legacy: Path) -> Path:
-    """`new` if the project has been migrated, `legacy` while it has not.
+# A project that has a .console/ at all is a migrated project, and every path
+# inside it is the new one whether or not it has been created yet. Deciding
+# directory by directory looked more careful and was wrong: a project with a
+# .console/ but no board/ yet fell back to the *tool's* directory, so the first
+# card written for a second project landed inside the console's own source.
+_MIGRATED = DATA.is_dir()
 
-    Existence is the test rather than a version flag: a half-migrated project
-    is a real state — one directory moved, the next not yet — and every path
-    should answer for itself instead of on behalf of the others.
-    """
-    return new if new.exists() else legacy
+
+def _pick(new: Path, legacy: Path) -> Path:
+    """`new` for a project that keeps a `.console/`, `legacy` for one that
+    does not — an install still living at <project>/tools/console, reading the
+    data where it has always been."""
+    return new if _MIGRATED else legacy
 
 
 # --- what the project holds -------------------------------------------------
@@ -160,7 +165,7 @@ LEGACY_BOARD_FILE = BOARD_DIR / "tasks.json"
 QA_DIR = _pick(DATA / "qa", HERE / "qa")
 # Authored cases, one directory per lane. The legacy tree keeps its lanes at
 # the top of qa/, mixed in with loose notes; the new one puts them under lanes/.
-QA_LANES = QA_DIR / "lanes" if (QA_DIR / "lanes").is_dir() else QA_DIR
+QA_LANES = (QA_DIR / "lanes") if _MIGRATED else QA_DIR
 QA_RUNS = QA_DIR / "runs"
 QA_DOCS = QA_DIR / "docs"
 
@@ -171,7 +176,7 @@ VAR_DIR = DATA / "var"
 # nothing to lose by writing them in the new place, because everything here is
 # rebuilt from something else. A project with no .console/ at all keeps writing
 # where it always did, so an unmigrated checkout is untouched.
-_GENERATED_HERE = DATA.exists()
+_GENERATED_HERE = _MIGRATED
 
 
 def _generated(name: str, legacy: Path) -> Path:
