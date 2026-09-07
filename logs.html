@@ -38,10 +38,15 @@
   .wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
   /* ---------- the toolbar ---------- */
+  /* The controls sit on a panel of their own rather than loose on the page.
+     A full-bleed row put the word SOURCE a hairline from the window edge and
+     Refresh the same distance from the other one, which read as a toolbar that
+     had run out of room; the panel is what every other page in this console
+     puts its controls on. */
   .bar {
     display: flex; align-items: center; gap: 9px 10px; flex-wrap: wrap;
-    padding-block: 13px; background: var(--panel);
-    border-bottom: 1px solid var(--line); flex: none;
+    margin-block-end: 12px; padding: 11px 15px; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 10px; flex: none;
   }
   .bar label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .09em;
                color: var(--faint); font-weight: 600; }
@@ -66,7 +71,7 @@
   /* What the filter caught, on its own quiet line under the controls. It sat in
      the toolbar until it was long enough to push Refresh onto a second row. */
   .tally {
-    margin: 0; padding-block: 7px 8px; flex: none;
+    margin: 0; padding-block: 0 9px; flex: none;
     border-bottom: 1px solid var(--line);
     font: 11.5px/1.5 var(--mono); color: var(--faint);
   }

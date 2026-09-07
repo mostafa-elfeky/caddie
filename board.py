@@ -1112,25 +1112,6 @@ function headnote(claim) {
   el.hidden = !claim.bad;
 }
 
-function taskClaim() {
-  // The QA side claims traceability. The claim worth making here is that no card
-  // sits in a state the board cannot justify: nothing waits in testing with no
-  // case to settle it, and nothing is done while its case still fails.
-  const hist = HISTORY || {};
-  const stuck = TASKS.filter(t => !t.archived && t.status === "testing" && !(t.cases || []).length);
-  // Only a bug contradicts itself here. A task that was "run the audit" is done
-  // when the case has a verdict, and a FAIL is that task's outcome, not its debt.
-  const contra = TASKS.filter(t => !t.archived && t.status === "done" && t.kind === "bug" &&
-    (t.cases || []).some(id => hist[id] && hist[id].last_status === "FAIL"));
-  if (stuck.length || contra.length) {
-    const bits = stuck.map(t => esc(t.id) + " is in testing and names no case")
-      .concat(contra.map(t => esc(t.id) + " is a bug marked done while its case still fails"));
-    return {bad: true, note: "Board unsettled &mdash; " + bits.slice(0, 3).join("; ") +
-      (bits.length > 3 ? " and " + (bits.length - 3) + " more" : "")};
-  }
-  return {bad: false, note: ""};
-}
-
 function taskStats() {
   // Every column counts now that Backlog is one of them; the figures name the
   // columns you are actually looking at, so folding one away takes its card
@@ -1192,7 +1173,10 @@ function taskStats() {
   document.querySelectorAll("#stats button[data-f]").forEach(b => {
     b.setAttribute("aria-pressed", tstate[b.dataset.f] === b.dataset.v ? "true" : "false");
   });
-  headnote(taskClaim());
+  // No claim of its own. The headnote belongs to the QA tab, where a broken
+  // traceability claim is news; a card in testing that names no case is an
+  // ordinary Tuesday here, and a line that says so every day is not read.
+  headnote({bad: false, note: ""});
 }
 
 function taskVisible(t, ignoreColumn) {

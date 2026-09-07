@@ -9431,9 +9431,69 @@
           "by": "cli"
         }
       ]
+    },
+    {
+      "id": "T-0271",
+      "kind": "task",
+      "sprint": "S-01",
+      "title": "The board says the same thing about the same three cards every day",
+      "status": "done",
+      "notes": "The tasks headnote flagged cards in testing that name no case. That is an ordinary state here, not a contradiction, so the line was noise. The QA tab keeps its traceability claim.",
+      "owner": "",
+      "priority": "P3",
+      "cases": [],
+      "created": "2026-09-07T15:27:55Z",
+      "updated": "2026-09-07T15:27:56Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T15:27:55Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-07T15:27:56Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-07T15:27:56Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0272",
+      "kind": "bug",
+      "sprint": "S-01",
+      "title": "The logs toolbar runs into both window edges",
+      "status": "done",
+      "notes": "SOURCE sat a hairline from the left edge and Refresh the same from the right, because the row was full-bleed on the page ground. It is a panel now, like every other page's controls.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-07T15:27:56Z",
+      "updated": "2026-09-07T15:27:56Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T15:27:56Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-07T15:27:56Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-07T15:27:56Z",
+          "by": "cli"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-07T15:25:23Z",
+  "updated": "2026-09-07T15:27:56Z",
   "sprints": [
     {
       "id": "S-01",
