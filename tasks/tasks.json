@@ -9031,7 +9031,65 @@
           "by": "cli"
         }
       ]
+    },
+    {
+      "id": "T-0266",
+      "kind": "bug",
+      "title": "The backoffice dev server is invisible to the console",
+      "status": "done",
+      "notes": "vite binds loopback only for apps/backoffice, so host.docker.internal cannot reach it and the console calls it down while it serves 5174 perfectly well. The storefront already sets server.host:true.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-07T15:10:53Z",
+      "updated": "2026-09-07T15:11:48Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T15:10:53Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-07T15:11:02Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-07T15:11:48Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0267",
+      "kind": "bug",
+      "title": "The console's git poll fights every commit for the index lock",
+      "status": "done",
+      "notes": "health._git runs 'git status' every few seconds from the container; status refreshes the index and takes .git/index.lock, so a commit in the same working copy fails with 'Unable to create index.lock'. Fixed with --no-optional-locks. No visible surface — the evidence is the failed commit.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-07T15:12:28Z",
+      "updated": "2026-09-07T15:12:34Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T15:12:28Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-07T15:12:34Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-07T15:12:34Z",
+          "by": "cli"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-07T15:06:17Z"
+  "updated": "2026-09-07T15:12:34Z"
 }

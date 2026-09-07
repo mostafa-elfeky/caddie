@@ -147,8 +147,13 @@ def prod_cached():
 # --- this working copy -----------------------------------------------------------
 
 def _git(*args):
-    out = subprocess.run(("git",) + args, cwd=REPO_ROOT, capture_output=True,
-                         text=True, timeout=10)
+    # --no-optional-locks: `git status` refreshes the index and takes
+    # .git/index.lock to do it. This runs every few seconds against a working
+    # copy somebody is committing in, and the collision surfaces over there as
+    # "Unable to create .git/index.lock", not here. Reading is never worth
+    # taking a write lock for.
+    out = subprocess.run(("git", "--no-optional-locks") + args, cwd=REPO_ROOT,
+                         capture_output=True, text=True, timeout=10)
     return out.stdout.strip() if out.returncode == 0 else ""
 
 
