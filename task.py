@@ -42,6 +42,9 @@ def main(argv: list[str]) -> int:
                      help="shorthand for --kind bug")
     add.add_argument("--shot", action="append", default=[],
                      help="a screenshot to attach; repeatable")
+    add.add_argument("--sprint", default=None,
+                     help="the sprint it belongs to; the current one by default, "
+                          "and none at all in the backlog")
     add.add_argument("--by", default="cli")
 
     move = sub.add_parser("move", help="move a task to another column")
@@ -61,6 +64,14 @@ def main(argv: list[str]) -> int:
     edit.add_argument("--bug", dest="kind", action="store_const", const="bug")
     edit.add_argument("--by", default="cli")
 
+    archive = sub.add_parser("archive", help="hide a finished task without deleting it")
+    archive.add_argument("id")
+    archive.add_argument("--by", default="cli")
+
+    restore = sub.add_parser("restore", help="return an archived task to the board")
+    restore.add_argument("id")
+    restore.add_argument("--by", default="cli")
+
     shot = sub.add_parser("shot", help="attach a screenshot to a task")
     shot.add_argument("id")
     shot.add_argument("file", nargs="+", help="image file(s) to attach")
@@ -72,12 +83,21 @@ def main(argv: list[str]) -> int:
     rm = sub.add_parser("rm", help="delete a task")
     rm.add_argument("id")
 
+    sprint = sub.add_parser("sprint", help="the rounds: list them, or open the next one")
+    sprint.add_argument("name", nargs="?",
+                        help="open a sprint with this name and carry the "
+                             "unfinished work into it; omit to list")
+    sprint.add_argument("--by", default="cli")
+
     args = parser.parse_args(argv)
 
     try:
+        if args.cmd == "sprint":
+            return _sprint(args)
         if args.cmd == "add":
             task = tasks.create(args.title, args.status, args.notes, args.owner,
-                                args.priority, args.cases, args.by, args.kind)
+                                args.priority, args.cases, args.by, args.kind,
+                                args.sprint)
             for name in args.shot:
                 _attach(task["id"], name)
         elif args.cmd == "move":
@@ -86,6 +106,10 @@ def main(argv: list[str]) -> int:
             task = tasks.update(args.id, args.by, title=args.title, priority=args.priority,
                                 owner=args.owner, notes=args.notes, cases=args.cases,
                                 kind=args.kind)
+        elif args.cmd == "archive":
+            task = tasks.update(args.id, args.by, archived=True)
+        elif args.cmd == "restore":
+            task = tasks.update(args.id, args.by, archived=False)
         elif args.cmd == "shot":
             for name in args.file:
                 _attach(args.id, name)
@@ -108,6 +132,25 @@ def main(argv: list[str]) -> int:
 
     print(f"{task['id']}  {task.get('kind', 'task').upper():<4}  "
           f"{tasks.COLUMN_TITLES[task['status']]}  {task['title']}")
+    return 0
+
+
+def _sprint(args) -> int:
+    if not args.name:
+        state = tasks.sprints()
+        if not state["sprints"]:
+            print("no sprints yet — open one with: console task sprint \"Sprint 1\"")
+        for row in state["sprints"]:
+            mark = "*" if row["id"] == state["current"] else " "
+            print("%s %-6s %-28s %3d open / %3d" % (
+                mark, row["id"], row["name"][:28], row["open"], row["total"]))
+        loose = state["unassigned"]
+        if loose["total"]:
+            print("  %-6s %-28s %3d open / %3d" % (
+                "—", "no sprint (backlog and before)", loose["open"], loose["total"]))
+        return 0
+    made = tasks.create_sprint(args.name, args.by)
+    print("%s  %s  carried %d card(s) over" % (made["id"], made["name"], len(made["moved"])))
     return 0
 
 

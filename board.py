@@ -367,6 +367,10 @@ a.caseref.s-BLOCKED{border-color:var(--blocked);color:var(--blocked)}
    where every other control in this bar is 29 — so it hung below the bar and
    the bar's own bottom rule cut across it. */
 .colsw{position:relative;display:flex;align-items:center}
+/* The sprint picker and Add task are one row: a <details> is block-level, and
+   inside the inline span that holds the create action it pushed the button on
+   to a line of its own. */
+#verify-tasks{display:flex;align-items:center;gap:8px}
 .colsw>summary{list-style:none;display:flex;align-items:center;gap:7px;
   font-family:"IBM Plex Mono",monospace;font-size:11.5px;font-weight:500;
   letter-spacing:.05em;text-transform:uppercase;color:var(--ink-2);
@@ -395,6 +399,29 @@ a.caseref.s-BLOCKED{border-color:var(--blocked);color:var(--blocked)}
   text-transform:none;font-variant-numeric:tabular-nums}
 .colmenu label.locked{opacity:.5;cursor:not-allowed}
 .colmenu button{margin-top:4px;width:100%}
+.colmenu hr{border:0;border-top:1px solid var(--line);margin:5px 0}
+.colmenu .pick{display:flex;align-items:center;gap:8px;margin:0;padding:6px 8px;
+  width:100%;text-align:start;background:none;border:0;border-radius:4px;
+  color:var(--ink);font:inherit;cursor:pointer}
+.colmenu .pick:hover{background:var(--ground)}
+.colmenu .pick.on{color:var(--accent)}
+.colmenu .pick em{font-style:normal;color:var(--muted);font-size:10.5px;
+  text-transform:uppercase;letter-spacing:.06em}
+.colmenu .pick span{margin-inline-start:auto;color:var(--muted);
+  font-variant-numeric:tabular-nums}
+.colmenu .newsprint{display:flex;gap:6px;margin-top:7px;padding-top:7px;
+  border-top:1px solid var(--line)}
+.colmenu .newsprint input{flex:1;min-width:0;background:var(--ground);
+  border:1px solid var(--line);border-radius:4px;color:var(--ink);
+  font:inherit;padding:5px 7px}
+.colmenu .newsprint input:focus{outline:none;border-color:var(--accent)}
+.colmenu .newsprint button{margin:0;width:auto;flex:none}
+.colmenu .hint{margin:7px 0 0;font-size:11px;line-height:1.45;color:var(--muted);
+  text-transform:none;letter-spacing:0}
+/* The sprint is a scope, so it reads as a label with a menu rather than as a
+   second Add-task button sitting next to the first. */
+.sprintsw{margin-inline-end:8px}
+.sprintsw .colmenu{min-width:270px}
 #taskbar input[type="search"]{min-width:260px;flex:1 1 320px;text-transform:none}
 #taskbar select{max-width:180px;text-transform:none}
 .task.archived{opacity:.68;border-style:dashed}
@@ -943,6 +970,30 @@ document.getElementById("newrun").addEventListener("click", async () => {
    ========================================================================== */
 
 let TASKS = [];
+// The rounds. `sprintView` is what this browser is looking at: a sprint id, or
+// "all". The backlog is never in a sprint, so it is never filtered out by one —
+// it is the pile you pull the next round from, not part of one.
+let SPRINTS = [];
+let CURRENT_SPRINT = "";
+let sprintView = null;
+try { sprintView = localStorage.getItem("qa-board-sprint"); } catch (e) {}
+
+function sprintName(id) {
+  const found = SPRINTS.find(s => s.id === id);
+  return found ? found.name : id;
+}
+
+function activeSprint() {
+  if (sprintView === "all") return "all";
+  if (sprintView && SPRINTS.some(s => s.id === sprintView)) return sprintView;
+  return CURRENT_SPRINT || "all";
+}
+
+function setSprintView(value) {
+  sprintView = value;
+  try { localStorage.setItem("qa-board-sprint", value); } catch (e) {}
+  renderTasks();
+}
 // Both boards write their figures into the same #stats strip, so whichever is
 // showing owns it — a background reload must not paint over the other one.
 let TAB = "qa";
@@ -1081,7 +1132,12 @@ function taskStats() {
   // count with it rather than leaving a number for a column that is not there.
   const shown = shownCols();
   const keys = shown.map(([key]) => key);
-  const active = TASKS.filter(t => !t.archived && keys.includes(t.status || "todo"));
+  // ...and the round you are in. A header saying 264 cards over a board showing
+  // twelve is a header nobody reads twice.
+  const sprint = activeSprint();
+  const here = t => keys.includes(t.status || "todo") &&
+    (sprint === "all" || t.status === "backlog" || (t.sprint || "") === sprint);
+  const active = TASKS.filter(t => !t.archived && here(t));
   const by = { backlog: 0, todo: 0, doing: 0, testing: 0, review: 0, done: 0 };
   let bugs = 0, p0 = 0, shots = 0, backed = 0, unlinked = 0, last = "";
   active.forEach(t => {
@@ -1094,7 +1150,7 @@ function taskStats() {
     if (t.updated > last) last = t.updated;
   });
   const open = active.length - by.done;
-  const archived = TASKS.filter(t => t.archived && keys.includes(t.status || "todo")).length;
+  const archived = TASKS.filter(t => t.archived && here(t)).length;
   const FIG = {backlog: ["backlog", "backlog"], todo: ["to do", ""],
                doing: ["in progress", "doing"], testing: ["in testing", "testing"],
                review: ["needs your review", "review"], done: ["done", "done"]};
@@ -1135,6 +1191,8 @@ function taskStats() {
 }
 
 function taskVisible(t, ignoreColumn) {
+  const sprint = activeSprint();
+  if (sprint !== "all" && t.status !== "backlog" && (t.sprint || "") !== sprint) return false;
   if (tstate.archive === "active" && t.archived) return false;
   if (tstate.archive === "archived" && !t.archived) return false;
   if (!ignoreColumn && tstate.col !== "all" && t.status !== tstate.col) return false;
@@ -1340,16 +1398,57 @@ function renderColumnSwitches() {
     ? '<button type="button" data-col-toggle="*">Show all</button>' : "");
 }
 
+function renderSprintSwitch() {
+  const label = document.getElementById("sprintsw-label");
+  const menu = document.getElementById("sprintmenu");
+  if (!label || !menu) return;
+  const here = activeSprint();
+  const open = {};
+  SPRINTS.forEach(sp => { open[sp.id] = 0; });
+  let loose = 0;
+  TASKS.forEach(t => {
+    if (t.archived || t.status === "done" || t.status === "backlog") return;
+    if (t.sprint && t.sprint in open) open[t.sprint]++;
+    else loose++;
+  });
+  label.innerHTML = (here === "all" ? "All sprints" : esc(sprintName(here))) +
+    '<span class="chev"></span>';
+  const row = (id, title, count, note) =>
+    '<button type="button" class="pick' + (here === id ? " on" : "") +
+      '" data-sprint="' + esc(id) + '">' + esc(title) +
+      (note ? ' <em>' + esc(note) + "</em>" : "") +
+      '<span>' + count + "</span></button>";
+  const rows = SPRINTS.slice().reverse().map(sp =>
+    row(sp.id, sp.name, open[sp.id] || 0, sp.id === CURRENT_SPRINT ? "current" : ""));
+  if (loose) rows.push(row("", "No sprint", loose, ""));
+  menu.innerHTML =
+    row("all", "All sprints", SPRINTS.length ? "\u2014" : loose, "") +
+    (rows.length ? '<hr>' + rows.join("") : "") +
+    '<form class="newsprint" id="newsprint">' +
+      '<input id="sprintname" placeholder="Next sprint\u2019s name" maxlength="40" ' +
+      'aria-label="Name the next sprint">' +
+      '<button type="submit">Start</button>' +
+    "</form>" +
+    '<p class="hint">Starting a sprint carries every card that is not done and ' +
+    "not in the backlog into it.</p>";
+}
+
 function renderTasks() {
   const kan = document.getElementById("kan");
   const shown = shownCols();
   renderColumnSwitches();
+  renderSprintSwitch();
   kan.style.gridTemplateColumns = "repeat(" + shown.length + ", minmax(0, 1fr))";
   const filtered = tstate.col !== "all" || tstate.kind !== "all" ||
                    tstate.tprio !== "all" || tstate.has !== "all" ||
                    tstate.owner !== "all" || tstate.search || tstate.archive !== "active";
+  // The sprint is a scope, not a filter: a column's own count is what that
+  // column holds in the round you are looking at, and the badge's fraction is
+  // still about the filter bar.
+  const sprint = activeSprint();
   kan.innerHTML = shown.map(([key, title]) => {
     const all = TASKS.filter(t => (t.status || "todo") === key &&
+      (sprint === "all" || key === "backlog" || (t.sprint || "") === sprint) &&
       (tstate.archive === "all" || (tstate.archive === "archived" ? t.archived : !t.archived)));
     const mine = all.filter(taskVisible).sort(taskSort);
     // The column keeps its real count; the filter says how much of it is showing.
@@ -1377,7 +1476,8 @@ function renderTasks() {
   });
   if (TAB === "tasks") taskStats();
   try { localStorage.setItem("qa-board-tasks", JSON.stringify(tstate)); } catch (e) {}
-  const active = TASKS.filter(t => !t.archived && t.status !== "backlog");
+  const active = TASKS.filter(t => !t.archived && t.status !== "backlog" &&
+    (sprint === "all" || (t.sprint || "") === sprint));
   const done = active.filter(t => t.status === "done").length;
   const bugs = active.filter(t => t.kind === "bug").length;
   document.getElementById("tasknote").textContent = active.length
@@ -1403,7 +1503,10 @@ async function taskApi(url, body) {
 }
 
 async function reloadTasks() {
-  TASKS = (await (await fetch("/api/tasks")).json()).tasks || [];
+  const file = await (await fetch("/api/tasks")).json();
+  TASKS = file.tasks || [];
+  SPRINTS = file.sprints || [];
+  CURRENT_SPRINT = file.sprint || "";
   renderTasks();
 }
 
@@ -1470,12 +1573,44 @@ document.getElementById("colsw").addEventListener("click", ev => {
   renderTasks();
 });
 document.addEventListener("click", ev => {
-  const dd = document.getElementById("colsw");
-  if (dd && dd.open && !dd.contains(ev.target)) dd.open = false;
+  document.querySelectorAll("details.colsw[open]").forEach(dd => {
+    if (!dd.contains(ev.target)) dd.open = false;
+  });
 });
 document.addEventListener("keydown", ev => {
-  const dd = document.getElementById("colsw");
-  if (ev.key === "Escape" && dd && dd.open) dd.open = false;
+  if (ev.key !== "Escape") return;
+  document.querySelectorAll("details.colsw[open]").forEach(dd => { dd.open = false; });
+});
+
+/* The sprint the board is looking at, and the one gesture that opens the next
+   one. Naming it is the whole ceremony: the carry-over is the server's job,
+   because doing it card by card is how a board stops being trusted. */
+document.getElementById("sprintsw").addEventListener("click", ev => {
+  const pick = ev.target.closest("button[data-sprint]");
+  if (!pick) return;
+  document.getElementById("sprintsw").open = false;
+  setSprintView(pick.dataset.sprint);
+});
+document.getElementById("sprintsw").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const field = document.getElementById("sprintname");
+  const name = (field.value || "").trim();
+  if (!name) { field.focus(); return; }
+  const button = ev.target.querySelector("button");
+  button.disabled = true;
+  try {
+    const made = await taskApi("/api/sprints", { name: name });
+    document.getElementById("sprintsw").open = false;
+    await reloadTasks();
+    setSprintView(made.id);
+    document.getElementById("tasknote").textContent = made.name +
+      " started \u2014 " + made.moved.length + " card" +
+      (made.moved.length === 1 ? "" : "s") + " carried over from the last round.";
+  } catch (e) {
+    alert("Could not start that sprint: " + e.message);
+  } finally {
+    button.disabled = false;
+  }
 });
 
 document.addEventListener("click", ev => {
@@ -1696,6 +1831,8 @@ async function boot() {
     RUN = run;
     HISTORY = history;
     TASKS = taskFile.tasks || [];
+    SPRINTS = taskFile.sprints || [];
+    CURRENT_SPRINT = taskFile.sprint || "";
   } catch (e) {
     board.innerHTML = '<p class="loading">The board could not read the catalogue: ' +
       e.message + "</p>";
@@ -1798,7 +1935,12 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
         <span aria-hidden="true">&#9654;</span> Continue</button>
       <span id="verify-qa"><button class="addbtn" id="newrun" type="button">
         <span>+</span> New run</button></span>
-      <span id="verify-tasks" hidden><button class="addbtn" id="addbtn" type="button">
+      <span id="verify-tasks" hidden>
+        <details class="colsw sprintsw" id="sprintsw">
+          <summary id="sprintsw-label">Sprint<span class="chev"></span></summary>
+          <div class="colmenu" id="sprintmenu"></div>
+        </details>
+        <button class="addbtn" id="addbtn" type="button">
         <span>+</span> Add task</button></span>
     </div>
   </div>

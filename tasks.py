@@ -9,28 +9,45 @@ that closes it. No database, no login, stdlib only.
 A task carries the case ids it relates to, so the two halves of the board can
 answer each other: a FAIL on the QA tab becomes a task here, and that task says
 which case it will be closed against.
+
+A sprint is the round the work belongs to. Creating one carries every card that
+is neither done nor in the backlog into it, which is what "starting the next
+sprint" means in practice; done cards keep the sprint they were finished in, so
+a closed sprint still says what it closed. The backlog belongs to no sprint by
+definition — it is the pile you pull the next round from, not part of one.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
+import tempfile
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+
+import fcntl
 
 from cases import HERE
 
 STORE = HERE / "tasks" / "tasks.json"
 SHOTS = HERE / "tasks" / "shots"
+LOCK = Path(tempfile.gettempdir()) / "rafeeqy-console-tasks.lock"
 
-# The four columns, in the order work moves through them. "testing" is separate
+# Backlog is a separate parking view. The remaining values are the work columns.
+# "review" is reserved for a decision or approval from Mostafa;
+# technical review, implementation and QA continue in the normal work columns.
+# "testing" is separate
 # from "doing" on purpose: this repository's rule is that a change is not done
 # because it compiles, so the board has a place to sit while it is being proved.
-COLUMNS = ["todo", "doing", "testing", "done"]
+COLUMNS = ["backlog", "todo", "doing", "testing", "review", "done"]
 COLUMN_TITLES = {
+    "backlog": "Backlog",
     "todo": "To do",
     "doing": "In progress",
     "testing": "In testing",
+    "review": "Needs your review",
     "done": "Done",
 }
 PRIORITIES = ["P0", "P1", "P2", "P3", ""]
@@ -49,6 +66,7 @@ IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
 MAX_SHOT_BYTES = 8 * 1024 * 1024
 
 _ID = re.compile(r"^T-(\d+)$")
+_SPRINT_ID = re.compile(r"^S-(\d+)$")
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]+")
 
 
@@ -56,8 +74,19 @@ def _now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def read() -> dict:
-    """The whole board. Missing file means an empty board, not an error."""
+@contextmanager
+def _locked(exclusive: bool = False):
+    """Coordinate browser and CLI read-modify-write cycles across processes."""
+    LOCK.parent.mkdir(parents=True, exist_ok=True)
+    with LOCK.open("a+") as handle:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def _read_unlocked() -> dict:
     if not STORE.exists():
         return {"tasks": []}
     try:
@@ -67,6 +96,12 @@ def read() -> dict:
     if not isinstance(data, dict) or not isinstance(data.get("tasks"), list):
         return {"tasks": []}
     return data
+
+
+def read() -> dict:
+    """The whole board. Missing file means an empty board, not an error."""
+    with _locked():
+        return _read_unlocked()
 
 
 def shots_for(task_id: str) -> list[dict]:
@@ -96,10 +131,12 @@ def payload() -> dict:
     data = read()
     for task in data["tasks"]:
         task["shots"] = shots_for(task.get("id", ""))
+    data["sprints"] = _sprints_of(data)
+    data["sprint"] = _current_sprint(data)
     return data
 
 
-def write(data: dict) -> dict:
+def _write_unlocked(data: dict) -> dict:
     """Ordered by id so the file diffs as a list of changes, not a reshuffle."""
     # `shots` is computed from the directory; it must never be written back in,
     # or a hand-deleted file would live on in the JSON.
@@ -108,8 +145,24 @@ def write(data: dict) -> dict:
     data["tasks"] = sorted(data.get("tasks", []), key=_sort_key)
     data["updated"] = _now()
     STORE.parent.mkdir(parents=True, exist_ok=True)
-    STORE.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    encoded = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    fd, name = tempfile.mkstemp(prefix=".tasks-", suffix=".json", dir=STORE.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(encoded)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(name, STORE)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
     return data
+
+
+def write(data: dict) -> dict:
+    """Replace the board atomically while holding the cross-process lock."""
+    with _locked(exclusive=True):
+        return _write_unlocked(data)
 
 
 def _sort_key(task: dict):
@@ -134,8 +187,103 @@ def _clean_cases(value) -> list[str]:
     return out
 
 
+def _sprints_of(data: dict) -> list[dict]:
+    value = data.get("sprints")
+    return value if isinstance(value, list) else []
+
+
+def _current_sprint(data: dict) -> str:
+    """The sprint new work joins. The last one created, unless one is named."""
+    named = data.get("sprint")
+    known = [s.get("id") for s in _sprints_of(data)]
+    if named in known:
+        return named
+    return known[-1] if known else ""
+
+
+def _next_sprint_id(sprints: list[dict]) -> str:
+    used = [int(m.group(1)) for m in
+            (_SPRINT_ID.match(s.get("id", "")) for s in sprints) if m]
+    return "S-%02d" % ((max(used) + 1) if used else 1)
+
+
+def _sprint_for(data: dict, status: str, asked=None) -> str:
+    """Which sprint a card in this column belongs to.
+
+    Backlog is the one column with an answer of its own: nothing parked there
+    is in a round, so a card moved into it leaves whatever sprint it was in and
+    a card moved out of it joins the current one.
+    """
+    if status == "backlog":
+        return ""
+    if asked is not None:
+        asked = str(asked).strip().upper()
+        if not asked:
+            return ""
+        if asked not in [s.get("id") for s in _sprints_of(data)]:
+            raise ValueError(f"no sprint named {asked}")
+        return asked
+    return _current_sprint(data)
+
+
+def sprints() -> dict:
+    """Every sprint, with what it is carrying, newest last."""
+    data = read()
+    counts = {}
+    for task in data["tasks"]:
+        if task.get("archived"):
+            continue
+        key = task.get("sprint", "")
+        row = counts.setdefault(key, {"total": 0, "open": 0})
+        row["total"] += 1
+        if task.get("status") != "done":
+            row["open"] += 1
+    out = []
+    for sprint in _sprints_of(data):
+        row = counts.get(sprint.get("id"), {"total": 0, "open": 0})
+        out.append(dict(sprint, total=row["total"], open=row["open"]))
+    loose = counts.get("", {"total": 0, "open": 0})
+    return {"sprints": out, "current": _current_sprint(data),
+            "unassigned": loose}
+
+
+def create_sprint(name: str, by: str = "") -> dict:
+    """Open the next round and pull the unfinished work into it.
+
+    Everything that is not done and not parked in the backlog comes along —
+    that is the whole point of the gesture, and doing it card by card is how a
+    board stops being trusted. Done cards keep the sprint they were closed in.
+    """
+    name = (name or "").strip()
+    if not name:
+        raise ValueError("a sprint needs a name")
+    with _locked(exclusive=True):
+        data = _read_unlocked()
+        existing = _sprints_of(data)
+        if any(s.get("name", "").lower() == name.lower() for s in existing):
+            raise ValueError(f"there is already a sprint called {name}")
+        sprint = {"id": _next_sprint_id(existing), "name": name,
+                  "created": _now(), "by": by or ""}
+        existing.append(sprint)
+        data["sprints"] = existing
+        data["sprint"] = sprint["id"]
+        moved = []
+        for task in data["tasks"]:
+            if task.get("archived"):
+                continue
+            status = task.get("status", "todo")
+            if status in ("done", "backlog"):
+                continue
+            if task.get("sprint") != sprint["id"]:
+                task["sprint"] = sprint["id"]
+                moved.append(task.get("id", ""))
+        _write_unlocked(data)
+        return dict(sprint, moved=moved)
+
+
 def create(title: str, status: str = "todo", notes: str = "", owner: str = "",
-           priority: str = "", cases=None, by: str = "", kind: str = "task") -> dict:
+           priority: str = "", cases=None, by: str = "", kind: str = "task",
+           sprint=None) -> dict:
     title = (title or "").strip()
     if not title:
         raise ValueError("a task needs a title")
@@ -149,76 +297,100 @@ def create(title: str, status: str = "todo", notes: str = "", owner: str = "",
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {', '.join(KINDS)}")
 
-    data = read()
-    now = _now()
-    task = {
-        "id": _next_id(data["tasks"]),
-        "kind": kind,
-        "title": title,
-        "status": status,
-        "notes": notes or "",
-        "owner": owner or "",
-        "priority": priority,
-        "cases": _clean_cases(cases),
-        "created": now,
-        "updated": now,
-        # Every column change, kept. A card that reached Done matters less than
-        # when it got there and who moved it, which is the part a card alone
-        # cannot tell you a week later.
-        "moves": [{"to": status, "at": now, "by": by or ""}],
-    }
-    data["tasks"].append(task)
-    write(data)
-    return task
+    with _locked(exclusive=True):
+        data = _read_unlocked()
+        now = _now()
+        task = {
+            "id": _next_id(data["tasks"]),
+            "kind": kind,
+            # Which round this belongs to. Empty for the backlog, and for a
+            # board that has never opened a sprint.
+            "sprint": _sprint_for(data, status, sprint),
+            "title": title,
+            "status": status,
+            "notes": notes or "",
+            "owner": owner or "",
+            "priority": priority,
+            "cases": _clean_cases(cases),
+            "created": now,
+            "updated": now,
+            # Every column change, kept. A card that reached Done matters less than
+            # when it got there and who moved it, which is the part a card alone
+            # cannot tell you a week later.
+            "moves": [{"to": status, "at": now, "by": by or ""}],
+        }
+        data["tasks"].append(task)
+        _write_unlocked(data)
+        return task
 
 
 def update(task_id: str, by: str = "", **fields) -> dict:
     """Patch semantics: a field absent from the call is a field left alone."""
-    data = read()
-    for task in data["tasks"]:
-        if task.get("id") == task_id:
-            break
-    else:
-        raise ValueError(f"no task named {task_id}")
+    with _locked(exclusive=True):
+        data = _read_unlocked()
+        for task in data["tasks"]:
+            if task.get("id") == task_id:
+                break
+        else:
+            raise ValueError(f"no task named {task_id}")
 
-    if "status" in fields and fields["status"] is not None:
-        status = str(fields["status"]).strip().lower()
-        if status not in COLUMNS:
-            raise ValueError(f"status must be one of {', '.join(COLUMNS)}")
-        if status != task.get("status"):
-            task.setdefault("moves", []).append({"to": status, "at": _now(), "by": by or ""})
-        task["status"] = status
-    if "kind" in fields and fields["kind"] is not None:
-        kind = str(fields["kind"]).strip().lower()
-        if kind not in KINDS:
-            raise ValueError(f"kind must be one of {', '.join(KINDS)}")
-        task["kind"] = kind
-    if "priority" in fields and fields["priority"] is not None:
-        priority = str(fields["priority"]).strip().upper()
-        if priority not in PRIORITIES:
-            raise ValueError("priority must be P0, P1, P2, P3 or empty")
-        task["priority"] = priority
-    if "cases" in fields and fields["cases"] is not None:
-        task["cases"] = _clean_cases(fields["cases"])
-    for name in ("title", "notes", "owner"):
-        if name in fields and fields[name] is not None:
-            value = str(fields[name])
-            if name == "title" and not value.strip():
-                raise ValueError("a task needs a title")
-            task[name] = value.strip() if name != "notes" else value
+        if "status" in fields and fields["status"] is not None:
+            status = str(fields["status"]).strip().lower()
+            if status not in COLUMNS:
+                raise ValueError(f"status must be one of {', '.join(COLUMNS)}")
+            if status != task.get("status"):
+                task.setdefault("moves", []).append({"to": status, "at": _now(), "by": by or ""})
+                # Into the backlog is out of the round; out of it is into the
+                # current one. Any other move leaves the sprint alone.
+                if status == "backlog":
+                    task["sprint"] = ""
+                elif task.get("status") == "backlog" and not task.get("sprint"):
+                    task["sprint"] = _current_sprint(data)
+            task["status"] = status
+        if "sprint" in fields and fields["sprint"] is not None:
+            task["sprint"] = _sprint_for(
+                data, task.get("status", "todo"), fields["sprint"])
+        if "kind" in fields and fields["kind"] is not None:
+            kind = str(fields["kind"]).strip().lower()
+            if kind not in KINDS:
+                raise ValueError(f"kind must be one of {', '.join(KINDS)}")
+            task["kind"] = kind
+        if "priority" in fields and fields["priority"] is not None:
+            priority = str(fields["priority"]).strip().upper()
+            if priority not in PRIORITIES:
+                raise ValueError("priority must be P0, P1, P2, P3 or empty")
+            task["priority"] = priority
+        if "cases" in fields and fields["cases"] is not None:
+            task["cases"] = _clean_cases(fields["cases"])
+        if "archived" in fields and fields["archived"] is not None:
+            archived = fields["archived"]
+            if not isinstance(archived, bool):
+                raise ValueError("archived must be true or false")
+            if archived and task.get("status") != "done":
+                raise ValueError("only a done task can be archived")
+            task["archived"] = archived
+            task["archived_at"] = _now() if archived else ""
+            task["archived_by"] = (by or "") if archived else ""
+        for name in ("title", "notes", "owner"):
+            if name in fields and fields[name] is not None:
+                value = str(fields[name])
+                if name == "title" and not value.strip():
+                    raise ValueError("a task needs a title")
+                task[name] = value.strip() if name != "notes" else value
 
-    task["updated"] = _now()
-    write(data)
-    return task
+        task["updated"] = _now()
+        _write_unlocked(data)
+        return task
 
 
 def delete(task_id: str) -> bool:
-    data = read()
-    before = len(data["tasks"])
-    data["tasks"] = [t for t in data["tasks"] if t.get("id") != task_id]
-    if len(data["tasks"]) == before:
-        return False
-    write(data)
+    with _locked(exclusive=True):
+        data = _read_unlocked()
+        before = len(data["tasks"])
+        data["tasks"] = [t for t in data["tasks"] if t.get("id") != task_id]
+        if len(data["tasks"]) == before:
+            return False
+        _write_unlocked(data)
     folder = SHOTS / task_id
     if folder.is_dir():
         for path in folder.iterdir():
@@ -277,7 +449,8 @@ def delete_shot(task_id: str, name: str) -> bool:
 
 def state() -> dict:
     """The one-call answer, in the shape /api/state already speaks."""
-    tasks = read()["tasks"]
+    all_tasks = read()["tasks"]
+    tasks = [task for task in all_tasks if not task.get("archived")]
     tally = {c: 0 for c in COLUMNS}
     for task in tasks:
         status = task.get("status", "todo")
@@ -286,6 +459,7 @@ def state() -> dict:
     bugs = sum(1 for t in tasks if t.get("kind") == "bug")
     return {
         "total": len(tasks),
+        "archived": len(all_tasks) - len(tasks),
         "columns": tally,
         "kinds": {"bug": bugs, "task": len(tasks) - bugs},
         "open": len(tasks) - tally.get("done", 0),

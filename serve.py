@@ -430,6 +430,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/tasks":
                 return self._json(tasks.payload())
 
+            if path == "/api/sprints":
+                return self._json(tasks.sprints())
+
             if path == "/api/tasks.csv":
                 return self._send(200, _tasks_csv(tasks.read()), "text/csv; charset=utf-8")
 
@@ -502,13 +505,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"built": build.build()["count"]})
 
             # -- tasks ------------------------------------------------------
+            if path == "/api/sprints":
+                try:
+                    made = tasks.create_sprint(body.get("name", ""), body.get("by", "board"))
+                except ValueError as exc:
+                    return self._error(400, str(exc))
+                return self._json(made)
+
             if path == "/api/tasks":
                 try:
                     created = tasks.create(
                         body.get("title", ""), body.get("status", "todo"),
                         body.get("notes", ""), body.get("owner", ""),
                         body.get("priority", ""), body.get("cases"), body.get("by", "board"),
-                        body.get("kind", "task"),
+                        body.get("kind", "task"), body.get("sprint"),
                     )
                 except ValueError as exc:
                     return self._error(400, str(exc))
@@ -547,7 +557,7 @@ class Handler(BaseHTTPRequestHandler):
                 # Absent keys are left alone, so the board can send one field.
                 fields = {k: body[k] for k in
                           ("title", "status", "notes", "owner", "priority", "cases", "kind",
-                           "archived")
+                           "archived", "sprint")
                           if k in body}
                 try:
                     return self._json(tasks.update(rest, body.get("by", "board"), **fields))

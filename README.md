@@ -295,6 +295,31 @@ because an empty board and a broken one look the same. What is folded away is
 also out of the figures over the board — those name the columns you are
 actually looking at.
 
+### Sprints
+
+A sprint is the round the work belongs to, and the dropdown beside **Add task**
+is the whole of it: it picks the round the board is showing, and names the next
+one.
+
+Starting a sprint carries every card that is neither done nor in the backlog
+into it. That is what starting a round means in practice, and doing it card by
+card is how a board stops being trusted. Done cards keep the sprint they were
+finished in, so a closed round still says what it closed.
+
+The backlog belongs to no sprint. It is the pile you pull the next round from,
+not part of one, so it shows in every sprint view; a card moved into it leaves
+its round, and a card promoted out of it joins the current one. The board's own
+figures follow the same scope — a header saying 264 cards over a board showing
+twelve is a header nobody reads twice.
+
+From a shell:
+
+```bash
+tools/console/console task sprint                # the rounds, with what each is carrying
+tools/console/console task sprint "Sprint 4"     # open it, and carry the unfinished work over
+tools/console/console task add "..." --sprint S-03
+```
+
 "In testing" is its own column rather than a footnote on "in progress" because
 of this repository's own rule: a change is not done because it compiles, it is
 done when it has been verified in the running app. Work needs somewhere to sit

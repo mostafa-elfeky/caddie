@@ -17,8 +17,9 @@
 #   tools/console/console task add <title> [--bug] [--col c] [--prio P1] [--owner who]
 #                                 [--case ID] [--note n] [--shot file.png]
 #   tools/console/console task shot <T-0001> <file.png>   # attach a screenshot
-#   tools/console/console task move <T-0001> <todo|doing|testing|done>
+#   tools/console/console task move <T-0001> <todo|doing|testing|review|done>
 #   tools/console/console task rm <T-0001>
+#   tools/console/console task sprint ["Sprint 4"]   # list rounds, or open the next
 #
 # Everything the tool owns lives under tools/console/: scripts/ (the registry and
 # the shell scripts), qa/ (case markdown, catalogue, run files) and tasks/ (cards
@@ -189,6 +190,6 @@ print(f'  QA_RUN={run_id} tools/console/console record <case> <environment> <PAS
   *)
     echo "usage: console serve | state | scripts [where] | run <script> | build | verify |" >&2
     echo "       cases [surface] | record <case> <env> <status> [note] | report [run] |" >&2
-    echo "       history [case] | next [run] | tasks [column] | task add|move|shot|rm ..." >&2
+    echo "       history [case] | next [run] | tasks [column] | task add|move|shot|sprint|rm ..." >&2
     exit 2 ;;
 esac

@@ -1238,7 +1238,8 @@
           "at": "2026-09-05T20:16:32Z",
           "by": "qaid"
         }
-      ]
+      ],
+      "sprint": "S-01"
     },
     {
       "id": "T-0038",
@@ -3603,7 +3604,8 @@
           "at": "2026-09-05T16:48:28Z",
           "by": "Sanad"
         }
-      ]
+      ],
+      "sprint": "S-01"
     },
     {
       "id": "T-0108",
@@ -5506,7 +5508,8 @@
           "at": "2026-09-03T15:47:22Z",
           "by": "qaid"
         }
-      ]
+      ],
+      "sprint": "S-01"
     },
     {
       "id": "T-0163",
@@ -6941,7 +6944,8 @@
           "at": "2026-09-05T16:48:44Z",
           "by": "Sanad"
         }
-      ]
+      ],
+      "sprint": "S-01"
     },
     {
       "id": "T-0201",
@@ -7672,7 +7676,8 @@
           "at": "2026-09-06T06:07:54Z",
           "by": "cli"
         }
-      ]
+      ],
+      "sprint": "S-01"
     },
     {
       "id": "T-0224",
@@ -8439,7 +8444,8 @@
           "at": "2026-09-07T12:56:22Z",
           "by": "qaid"
         }
-      ]
+      ],
+      "sprint": "S-01"
     },
     {
       "id": "T-0245",
@@ -8523,7 +8529,8 @@
           "at": "2026-09-05T12:32:36Z",
           "by": "Sanad"
         }
-      ]
+      ],
+      "sprint": "S-01"
     },
     {
       "id": "T-0248",
@@ -8653,7 +8660,8 @@
           "at": "2026-09-07T12:50:25Z",
           "by": "cli"
         }
-      ]
+      ],
+      "sprint": "S-01"
     },
     {
       "id": "T-0253",
@@ -8677,7 +8685,8 @@
           "at": "2026-09-07T13:05:36Z",
           "by": "cli"
         }
-      ]
+      ],
+      "sprint": "S-01"
     },
     {
       "id": "T-0254",
@@ -8701,7 +8710,8 @@
           "at": "2026-09-07T13:05:36Z",
           "by": "cli"
         }
-      ]
+      ],
+      "sprint": "S-01"
     },
     {
       "id": "T-0255",
@@ -8725,7 +8735,8 @@
           "at": "2026-09-07T13:05:36Z",
           "by": "cli"
         }
-      ]
+      ],
+      "sprint": "S-01"
     },
     {
       "id": "T-0256",
@@ -9089,7 +9100,46 @@
           "by": "cli"
         }
       ]
+    },
+    {
+      "id": "T-0268",
+      "kind": "task",
+      "title": "The board has no sprints",
+      "status": "done",
+      "notes": "A sprint groups the work of one round. Creating one carries every unfinished card into it; the backlog belongs to no sprint by definition. Dropdown beside Create task selects a sprint or makes a new one.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [],
+      "created": "2026-09-07T15:13:20Z",
+      "updated": "2026-09-07T15:20:17Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T15:13:20Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-07T15:20:16Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-07T15:20:17Z",
+          "by": "cli"
+        }
+      ],
+      "sprint": "S-01"
     }
   ],
-  "updated": "2026-09-07T15:12:34Z"
+  "updated": "2026-09-07T15:20:17Z",
+  "sprints": [
+    {
+      "id": "S-01",
+      "name": "Sprint 1",
+      "created": "2026-09-07T15:17:37Z",
+      "by": "board"
+    }
+  ],
+  "sprint": "S-01"
 }
