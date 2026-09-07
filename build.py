@@ -18,10 +18,11 @@ import io
 import json
 from pathlib import Path
 
+import project
 from cases import ENVIRONMENTS, FLOWS, REPO, SURFACES, load
 
-CASES_JSON = FLOWS / "cases.json"
-CASES_CSV = FLOWS / "cases.csv"
+CASES_JSON = project.CASES_JSON
+CASES_CSV = project.CASES_CSV
 
 
 def sources() -> list[Path]:
@@ -38,7 +39,7 @@ def stale() -> bool:
 def build() -> dict:
     catalogue = load()
     payload = {
-        "generated_from": "tools/console/qa/*/scenarios/*.md",
+        "generated_from": project.relative(FLOWS) + "/*/scenarios/*.md",
         "surfaces": SURFACES,
         "environments": ENVIRONMENTS,
         "count": len(catalogue),

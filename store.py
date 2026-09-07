@@ -18,9 +18,10 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from cases import FLOWS, STATUSES
+import project
+from cases import STATUSES
 
-RUNS = FLOWS / "runs"
+RUNS = project.QA_RUNS
 SLUG = re.compile(r"[^a-z0-9-]+")
 
 

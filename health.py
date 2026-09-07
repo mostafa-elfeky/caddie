@@ -27,9 +27,14 @@ import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO_ROOT = os.path.dirname(HERE)
+import project
 
-PROD_BASE = os.environ.get("PROD_BASE_URL", "https://askrafeeky.com").rstrip("/")
+REPO_ROOT = str(project.ROOT)
+
+_prod = project.CONFIG.get("prod") or {}
+# The environment variable still wins, so a probe can be pointed at staging for
+# one run without editing the project's config.
+PROD_BASE = (os.environ.get("PROD_BASE_URL") or _prod.get("base_url") or "").rstrip("/")
 
 # label, path, what a healthy answer looks like.
 #
@@ -37,13 +42,13 @@ PROD_BASE = os.environ.get("PROD_BASE_URL", "https://askrafeeky.com").rstrip("/"
 # route answers 200 text/html and passes a status-code-only check. Every JSON
 # row here is gated on the content type for that reason — the same gate
 # smoke.sh uses, and the same reason.
+# The project's own list, from `.console/config.json`. A project that names
+# none gets an empty panel that says so, which is the honest answer — the
+# alternative is a green tick earned by probing nothing.
 CHECKS = [
-    ("Storefront", "/", "html", '<div id="root"', "the app shell"),
-    ("API", "/api/config/settings", "json", "rentalMode", "config settings"),
-    ("Search → DB", "/api/products/typeahead?q=iphone", "json", '"productId"',
-     "a real query against the catalogue"),
-    ("Price drops", "/api/storefront/price-drops/paged?page=0&size=1", "json",
-     '"content"', "a feed the home page depends on"),
+    (c.get("label", c.get("path", "check")), c.get("path", "/"),
+     c.get("kind", "html"), c.get("needle", ""), c.get("why", ""))
+    for c in (_prod.get("checks") or [])
 ]
 
 PROD_TTL = 120.0        # seconds a reading stays good for
@@ -66,7 +71,7 @@ def _one(label, path, kind, needle, why):
            "code": None, "ms": None, "detail": ""}
     started = time.time()
     request = urllib.request.Request(PROD_BASE + path, method="GET",
-                                     headers={"User-Agent": "rafeeqy-console"})
+                                     headers={"User-Agent": "cockpit-console"})
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
             body = response.read(200000).decode("utf-8", "replace")
@@ -99,6 +104,11 @@ def _one(label, path, kind, needle, why):
 
 
 def _probe():
+    if not PROD_BASE or not CHECKS:
+        # Nothing configured is not a failure. `ok: None` is the third state the
+        # page already understands: not proved, not broken, not asked.
+        return {"checked": time.time(), "base": PROD_BASE, "checks": [],
+                "ok": None}
     rows = [None] * len(CHECKS)
 
     def run(i, spec):

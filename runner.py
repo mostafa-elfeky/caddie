@@ -31,14 +31,17 @@ import termios
 import threading
 import time
 
+import project
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO_ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
-RUNS_DIR = os.path.join(REPO_ROOT, ".ops-runs")
-SCRIPTS_FILE = os.path.join(HERE, "scripts", "scripts.json")
+# The project the console is pointed at — not the repository this file sits in.
+REPO_ROOT = str(project.ROOT)
+RUNS_DIR = str(project.RUN_LOGS)
+SCRIPTS_FILE = str(project.SCRIPTS_FILE)
 # Standalone pages an agent produced for a human to open — a bench of deep
 # links to tap on a phone, a report to read. The console serves them so they
 # have an address on the LAN instead of living in someone's scratch dir.
-PAGES_DIR = os.path.join(HERE, "pages")
+PAGES_DIR = str(project.PAGES_DIR)
 
 # The landing page's usage panel scans every Claude and Codex transcript — about a second
 # on a fortnight of logs, which is too slow to redo on every poll of a page that refreshes

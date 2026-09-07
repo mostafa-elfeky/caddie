@@ -29,11 +29,13 @@ from pathlib import Path
 
 import fcntl
 
-from cases import HERE
+import project
 
-STORE = HERE / "tasks" / "tasks.json"
-SHOTS = HERE / "tasks" / "shots"
-LOCK = Path(tempfile.gettempdir()) / "rafeeqy-console-tasks.lock"
+STORE = project.LEGACY_BOARD_FILE
+SHOTS = project.SHOTS_DIR
+# One lock per project, so two consoles on two projects never wait on each other.
+LOCK = Path(tempfile.gettempdir()) / (
+    "cockpit-board-%s.lock" % abs(hash(str(project.ROOT))))
 
 # Backlog is a separate parking view. The remaining values are the work columns.
 # "review" is reserved for a decision or approval from Mostafa;

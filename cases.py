@@ -13,11 +13,14 @@ import re
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
-HERE = Path(__file__).resolve().parent
-# The tool keeps its own data beside its code: cases here, board cards in
-# ../tasks, script registry in ../scripts.
-FLOWS = HERE / "qa"
+import project
+
+# The project under inspection, and the folder inside it that holds this
+# project's console data. Both come from project.py — nothing here may be
+# derived from where this file happens to live.
+REPO = project.ROOT
+HERE = project.DATA
+FLOWS = project.QA_LANES
 
 SURFACES = {
     "chat": "Chat",

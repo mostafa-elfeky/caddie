@@ -45,9 +45,14 @@ import subprocess
 import time
 from datetime import datetime, timedelta, timezone
 
+import project
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO_ROOT = os.path.dirname(os.path.dirname(HERE))
-INBOX = os.path.join(REPO_ROOT, "infra", "monitoring", "logs-inbox")
+REPO_ROOT = str(project.ROOT)
+# A directory of log files shipped in from elsewhere. Configured per project;
+# absent means this project has no inbox and only its containers are readable.
+_inbox = (project.CONFIG.get("logs") or {}).get("inbox") or ""
+INBOX = str(project.in_project(_inbox)) if _inbox else ""
 
 # How much of each file's tail to even look at. Filtering happens over this
 # window, so a search reaches further back than the rows it returns — but not
