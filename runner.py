@@ -79,6 +79,34 @@ def corepack_shims():
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]")
 
 
+# ---------------------------------------------------------------- the host
+#
+# The console runs two ways: as a process in a terminal on this Mac, and as a
+# container in the `monitoring` Compose project. The container is the one that
+# is always up, and it can do most of what the console is for — the boards, the
+# logs, health, and every script that is really just docker or curl or git.
+#
+# What it cannot do is the Mac. There is no Xcode in a Linux container, no
+# Simulator, no adb, and a `pnpm dev` started in here would serve a port nobody
+# mapped and talk to a database that is not on its localhost. Those scripts are
+# marked `"host": true` in the registry and refused with a reason rather than
+# run into a "command not found" buried three hundred lines down a pty log.
+#
+# Marked explicitly rather than sniffed: eight entries are cheap to maintain and
+# a guess that is wrong here fails in the least legible way there is.
+IN_CONTAINER = (
+    os.path.exists("/.dockerenv")
+    or os.environ.get("CONSOLE_IN_CONTAINER") == "1"
+)
+
+
+def blocked(script) -> str:
+    """Why this script cannot run where the console is running, or ""."""
+    if IN_CONTAINER and script.get("host"):
+        return script.get("host_reason") or "needs the Mac's own tooling"
+    return ""
+
+
 def load_scripts():
     with open(SCRIPTS_FILE, "r", encoding="utf-8") as fh:
         return json.load(fh)["scripts"]
@@ -435,6 +463,13 @@ def start_script(script_id, chosen=None):
     script = find_script(script_id)
     if not script:
         return None, "unknown script: %s" % script_id
+    why = blocked(script)
+    if why:
+        # Refused here rather than spawned and left to fail: a container has no
+        # xcrun to not-find, and the useful sentence is this one, not bash's.
+        return None, "%s runs on the Mac, not in the console container — %s. " \
+                     "Run it from a terminal: cd %s && %s" % (
+                         script_id, why, script.get("cwd", "."), script["cmd"])
     existing = live_run_for(script_id)
     if existing:
         return existing, "already running"
@@ -468,13 +503,17 @@ def state():
             "confirm": bool(script.get("confirm")),
             "options": script.get("options", []),
             "run": run.meta() if run else None,
+            # "" when it can run here. The page shows the reason instead of a
+            # Run button, so the split is visible before it is discovered.
+            "blocked": blocked(script),
         }
         if script.get("port"):
             entry["port"] = script["port"]
             entry["port_open"] = port_open(script["port"])
         out.append(entry)
     recent = [r.meta() for r in all_runs[-25:]][::-1]
-    return {"scripts": out, "runs": recent, "repo": REPO_ROOT}
+    return {"scripts": out, "runs": recent, "repo": REPO_ROOT,
+            "host": "container" if IN_CONTAINER else "mac"}
 
 
 def pages():

@@ -11,7 +11,9 @@
       "cmd": "pnpm --dir apps/storefront dev",
       "port": 5173,
       "service": true,
-      "note": "http://localhost:5173"
+      "note": "http://localhost:5173",
+      "host": true,
+      "host_reason": "a Vite dev server in here would serve a port nobody mapped"
     },
     {
       "id": "backoffice",
@@ -21,14 +23,16 @@
       "cmd": "pnpm --dir apps/backoffice dev",
       "port": 5174,
       "service": true,
-      "note": "http://localhost:5174 — desktop-only"
+      "note": "http://localhost:5174 — desktop-only",
+      "host": true,
+      "host_reason": "a Vite dev server in here would serve a port nobody mapped"
     },
     {
       "id": "backend",
       "name": "Java API (bootRun)",
       "env": "Local",
       "group": "Services",
-      "cmd": "./gradlew bootRun",
+      "cmd": "./gradlew bootRun --args=\"--auth.otp.expose-in-response=${OTP_EXPOSE_IN_RESPONSE:-false}\"",
       "port": 8080,
       "service": true,
       "note": "Restart after every backend change. Relevance=on sends scorer='model', which routes candidates through the 8010 service; off leaves the scraper's own rule scorer to label them.",
@@ -63,7 +67,9 @@
             {
               "id": "sent",
               "label": "Delivered only",
-              "env": {}
+              "env": {
+                "OTP_EXPOSE_IN_RESPONSE": "false"
+              }
             },
             {
               "id": "exposed",
@@ -74,7 +80,9 @@
             }
           ]
         }
-      ]
+      ],
+      "host": true,
+      "host_reason": "bootRun needs the JDK and a database on its own localhost"
     },
     {
       "id": "docker-up",
@@ -156,7 +164,9 @@
       "cmd": "xcrun simctl boot \"iPhone 13 QA\" 2>/dev/null; open -a Simulator; flutter run -d \"iPhone 13 QA\"",
       "cwd": "apps/mobile",
       "service": true,
-      "note": "Shares the Mac's loopback, so it talks to localhost:8080"
+      "note": "Shares the Mac's loopback, so it talks to localhost:8080",
+      "host": true,
+      "host_reason": "there is no iOS Simulator in a Linux container"
     },
     {
       "id": "android-sim",
@@ -166,7 +176,9 @@
       "cmd": "adb devices | grep -q '^emulator' || flutter emulators --launch trynbuy_qa_api35; adb wait-for-device; flutter run -d \"$(adb devices | awk '/^emulator/{print $1; exit}')\" --dart-define=API_BASE_URL=http://10.0.2.2:8080",
       "cwd": "apps/mobile",
       "service": true,
-      "note": "Reaches the Mac's backend at 10.0.2.2, not localhost"
+      "note": "Reaches the Mac's backend at 10.0.2.2, not localhost",
+      "host": true,
+      "host_reason": "needs adb and the Android emulator on this Mac"
     },
     {
       "id": "deploy-iphone",
@@ -200,7 +212,9 @@
             }
           ]
         }
-      ]
+      ],
+      "host": true,
+      "host_reason": "needs Xcode and a device on this Mac's USB"
     },
     {
       "id": "android-apk",
@@ -209,7 +223,9 @@
       "group": "Mobile",
       "cmd": "./build-android-release.sh --apk",
       "cwd": "apps/mobile",
-      "note": "Points at production — a release build refuses cleartext to a local backend"
+      "note": "Points at production — a release build refuses cleartext to a local backend",
+      "host": true,
+      "host_reason": "needs the Android SDK on this Mac"
     },
     {
       "id": "mobile-tests",
@@ -217,28 +233,36 @@
       "env": "Local",
       "group": "Checks",
       "cmd": "flutter test",
-      "cwd": "apps/mobile"
+      "cwd": "apps/mobile",
+      "host": true,
+      "host_reason": "needs the Flutter SDK on this Mac"
     },
     {
       "id": "build-apps",
       "name": "Build web apps",
       "env": "Local",
       "group": "Checks",
-      "cmd": "pnpm --reporter=append-only build:apps"
+      "cmd": "pnpm --reporter=append-only build:apps",
+      "host": true,
+      "host_reason": "needs the repo's node_modules as installed on this Mac"
     },
     {
       "id": "lint-apps",
       "name": "Lint web apps",
       "env": "Local",
       "group": "Checks",
-      "cmd": "pnpm --reporter=append-only lint:apps"
+      "cmd": "pnpm --reporter=append-only lint:apps",
+      "host": true,
+      "host_reason": "needs the repo's node_modules as installed on this Mac"
     },
     {
       "id": "gradle-test",
       "name": "Java tests",
       "env": "Local",
       "group": "Checks",
-      "cmd": "./gradlew test"
+      "cmd": "./gradlew test",
+      "host": true,
+      "host_reason": "needs the JDK and the Gradle cache on this Mac"
     },
     {
       "id": "store-hub-sweep",
@@ -313,7 +337,9 @@
       "cmd": "./build-ios-release.sh",
       "cwd": "apps/mobile",
       "confirm": true,
-      "note": "Blocked until paid Apple Developer enrolment"
+      "note": "Blocked until paid Apple Developer enrolment",
+      "host": true,
+      "host_reason": "needs Xcode on this Mac"
     },
     {
       "id": "android-aab",
@@ -322,7 +348,9 @@
       "group": "App releases",
       "cmd": "./build-android-release.sh",
       "cwd": "apps/mobile",
-      "confirm": true
+      "confirm": true,
+      "host": true,
+      "host_reason": "needs the Android SDK on this Mac"
     },
     {
       "id": "ios-device-test",
@@ -331,7 +359,9 @@
       "group": "App releases",
       "cmd": "./build-ios-device-test.sh",
       "cwd": "apps/mobile",
-      "note": "Release config against prod, free team, stops launching after 7 days"
+      "note": "Release config against prod, free team, stops launching after 7 days",
+      "host": true,
+      "host_reason": "needs Xcode and a device on this Mac's USB"
     },
     {
       "id": "openrouter-key-to-vm",
