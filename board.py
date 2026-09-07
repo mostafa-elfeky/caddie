@@ -345,8 +345,16 @@ a.caseref.s-FAIL{border-color:var(--fail);color:var(--fail)}
 a.caseref.s-BLOCKED{border-color:var(--blocked);color:var(--blocked)}
 .task .move{display:flex;gap:4px}
 .task .move button{padding:3px 7px;font-size:10px;letter-spacing:.06em}
+/* The id is a button because the thing you want from it is the six characters
+   themselves — in a commit message, in a curl. It still has to read as a label,
+   so it borrows nothing from button styling until you point at it. COPIED is
+   the same six characters as T-0282, which is why the swap does not reflow. */
 .tid{font-family:"IBM Plex Mono",monospace;font-size:10.5px;font-weight:600;letter-spacing:.04em;
-  color:var(--muted)}
+  color:var(--muted);background:none;border:0;padding:1px 3px;margin:-1px -3px;border-radius:4px;
+  cursor:pointer;text-transform:none}
+.tid:hover{color:var(--text);background:var(--panel-2)}
+.tid:focus-visible{outline:1px solid var(--accent);outline-offset:0}
+.tid.copied{color:var(--ok,#7ee2a8);background:transparent}
 
 /* The composer is a form, not a modal: adding a task should cost one field and
    the Enter key, and editing one should not hide the board behind it. */
@@ -1205,7 +1213,6 @@ function taskSort(a, b) {
 
 function taskCard(t) {
   const cases = (t.cases || []).map(caseRef).join(" ");
-  const idx = ALL_COLS.findIndex(c => c[0] === t.status);
   const moved = (t.moves || []).length ? (t.moves || [])[t.moves.length - 1] : null;
   const shots = (t.shots || []).length;
   const notes = (t.notes || "").length > 190 ? t.notes.slice(0, 190).trim() + "…" : (t.notes || "");
@@ -1214,14 +1221,12 @@ function taskCard(t) {
     '" id="' + esc(t.id) +
     '" data-kind="' + esc(t.kind || "task") + '">' +
     '<div class="tmeta">' +
-      '<span class="tid">' + esc(t.id) + "</span>" +
+      '<button type="button" class="tid" title="Copy ' + esc(t.id) + '">' +
+        esc(t.id) + "</button>" +
       kindPill(t.kind) +
       (t.priority ? '<span class="prio p-' + esc(t.priority) + '">' + esc(t.priority) + "</span>" : "") +
       (t.owner ? '<span class="owner">' + esc(t.owner) + "</span>" : "") +
-      (t.archived ? '<span class="grow"></span>' : '<span class="move grow">' +
-        '<button data-move="-1" title="Move left"' + (idx <= 0 ? " disabled" : "") + ">&larr;</button>" +
-        '<button data-move="1" title="Move right"' + (idx >= ALL_COLS.length - 1 ? " disabled" : "") + ">&rarr;</button>" +
-      "</span>") +
+      '<span class="grow"></span>' +
     "</div>" +
     '<h3 title="Open the full card">' + esc(t.title) + "</h3>" +
     (notes ? '<p class="tnotes">' + esc(notes) + "</p>" : "") +
@@ -1258,7 +1263,8 @@ function detailHtml(t) {
     (m.by ? "<span>by " + esc(m.by) + "</span>" : "") + "</li>").join("");
   return '<form class="dwrap" id="dform">' +
     '<div class="dhead">' +
-      '<span class="tid">' + esc(t.id) + "</span>" + kindPill(t.kind) +
+      '<button type="button" class="tid" title="Copy ' + esc(t.id) + '">' +
+        esc(t.id) + "</button>" + kindPill(t.kind) +
       (t.priority ? '<span class="prio p-' + esc(t.priority) + '">' + esc(t.priority) + "</span>" : "") +
       '<span class="pill">' + esc(COL_TITLE[t.status] || t.status) + "</span>" +
       '<button class="x" type="button" data-close="1">Close</button>' +
@@ -1624,12 +1630,28 @@ document.addEventListener("click", ev => {
     return;
   }
 
-  const move = ev.target.closest(".task [data-move]");
-  if (move) {
-    const card = move.closest(".task");
-    const task = TASKS.find(t => t.id === card.dataset.id);
-    const idx = ALL_COLS.findIndex(c => c[0] === task.status) + Number(move.dataset.move);
-    if (ALL_COLS[idx]) moveTask(task.id, ALL_COLS[idx][0]);
+  const tid = ev.target.closest(".tid");
+  if (tid) {
+    // Not the title, not the URL — the id alone, which is what a commit
+    // message and a curl both want.
+    const id = tid.textContent.trim();
+    if (copyId(id)) {
+      tid.textContent = "COPIED";
+      tid.classList.add("copied");
+      clearTimeout(tid._back);
+      tid._back = setTimeout(() => {
+        tid.textContent = id;
+        tid.classList.remove("copied");
+      }, 1100);
+    } else {
+      // A browser that refused the write should not leave you thinking it
+      // worked. Select it instead so Cmd-C still has something to take.
+      const r = document.createRange();
+      r.selectNodeContents(tid);
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+    }
     return;
   }
 
@@ -1648,6 +1670,21 @@ document.addEventListener("click", ev => {
   const open = ev.target.closest(".task [data-open]");
   if (open) openDetail(open.closest(".task").dataset.id);
 });
+
+/* execCommand is deprecated but synchronous and permission-free; the async
+   clipboard API needs a granted origin, which a tool served over plain http on
+   localhost does not reliably have. Same approach as the Scripts page. */
+function copyId(text) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0";
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch { ok = false; }
+  ta.remove();
+  return ok;
+}
 
 /* ---- dialog events ------------------------------------------------------ */
 
