@@ -19,7 +19,6 @@ definition — it is the pile you pull the next round from, not part of one.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -28,16 +27,16 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-import fcntl
-
 import project
+import board_store as _store
 
 BOARD_DIR = project.BOARD_DIR
-STORE = project.LEGACY_BOARD_FILE
 SHOTS = project.SHOTS_DIR
-# One lock per project, so two consoles on two projects never wait on each other.
-LOCK = Path(tempfile.gettempdir()) / (
-    "cockpit-board-%s.lock" % abs(hash(str(project.ROOT))))
+
+# How the cards reach the disk — files by default, a database if this project
+# asked for one. Everything below this line is the same either way: the rules
+# about ids, sprints and moves are the board's, not the backend's.
+STORAGE = _store.build()
 
 # Backlog is a separate parking view. The remaining values are the work columns.
 # "review" is reserved for a decision or approval from Mostafa;
@@ -81,140 +80,52 @@ def _now() -> str:
 @contextmanager
 def _locked(exclusive: bool = False):
     """Coordinate browser and CLI read-modify-write cycles across processes."""
-    LOCK.parent.mkdir(parents=True, exist_ok=True)
-    with LOCK.open("a+") as handle:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
-        try:
-            yield
-        finally:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    with STORAGE.lock(exclusive):
+        yield
 
 
 # --- storage ------------------------------------------------------------------
 #
-# The board is several files rather than one, and the split follows the way the
-# work actually moves: everything in a sprint lives in that sprint's file, the
-# backlog lives in its own, and the rounds themselves are listed in meta.json.
-#
-# One file meant every write rewrote all 275 cards — a diff nobody can read, a
-# merge conflict whenever two branches both touched the board, and a rewrite of
-# a closed round's history every time a new card was added. A finished sprint's
-# file now never changes again.
-#
-# Reading merges them back into the single shape the rest of the tool expects,
-# so nothing above this line knows there is more than one file.
-
-# Every file is derived from BOARD_DIR at the moment it is used, never bound at
-# import. A test that points the board at a temporary directory has one thing to
-# override, and cannot half-redirect the store into somebody's real board — which
-# is exactly what a first cut of this split did.
-def _meta() -> Path:
-    return BOARD_DIR / "meta.json"
-
-
-def _backlog() -> Path:
-    return BOARD_DIR / "backlog.json"
-
-
-def _sprints_dir() -> Path:
-    return BOARD_DIR / "sprints"
-
-
-def _unassigned() -> Path:
-    # Cards that are neither in the backlog nor in any round. The board makes
-    # this hard to reach, but a hand-edited file can, and dropping them
-    # silently would be the worst possible answer.
-    return BOARD_DIR / "unassigned.json"
-
-
-def _load(path: Path) -> dict:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def _slug(text: str) -> str:
-    out = re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
-    return out[:40]
-
-
-def _sprint_file(sprint: dict) -> Path:
-    """`S-01-sprint-1.json` — the id is what identifies it, the name is there so
-    the directory reads like a list of rounds instead of a list of ids."""
-    name = _slug(sprint.get("name", ""))
-    return _sprints_dir() / ("%s-%s.json" % (sprint["id"], name) if name
-                             else "%s.json" % sprint["id"])
-
-
-def _existing_file(sprint_id: str) -> Path | None:
-    folder = _sprints_dir()
-    if not folder.is_dir():
-        return None
-    for path in sorted(folder.glob("%s*.json" % sprint_id)):
-        stem = path.stem
-        if stem == sprint_id or stem.startswith(sprint_id + "-"):
-            return path
-    return None
-
-
-def _read_split() -> dict | None:
-    """The board as several files, or None if this project has none yet."""
-    if not _meta().exists():
-        return None
-    meta = _load(_meta())
-    tasks: list[dict] = []
-    for path in (_backlog(), _unassigned()):
-        tasks.extend(_load(path).get("tasks") or [])
-    for sprint in meta.get("sprints") or []:
-        path = _existing_file(sprint)  if isinstance(sprint, str) else _existing_file(sprint.get("id", ""))
-        if path:
-            tasks.extend(_load(path).get("tasks") or [])
-    return {"tasks": tasks,
-            "sprints": meta.get("sprints") or [],
-            "sprint": meta.get("sprint") or "",
-            "updated": meta.get("updated") or ""}
+# There is one function here now, and it is a delegation. The board used to
+# spread itself across a backlog file and one file per sprint, and that layout
+# lived in this module beside the rules about what a card is — which meant the
+# only way to keep a board somewhere else was to rewrite the half of this file
+# that also decides how ids are allocated. `board_store.py` owns the bytes; this
+# module owns the board.
 
 
 def _read_unlocked() -> dict:
-    split = _read_split()
-    if split is not None:
-        return split
-    # The single file the board used to be. Read until it is split, which is
-    # what makes the split a migration rather than a flag day.
-    if not STORE.exists():
-        return {"tasks": []}
-    try:
-        data = json.loads(STORE.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return {"tasks": []}
-    if not isinstance(data, dict) or not isinstance(data.get("tasks"), list):
-        return {"tasks": []}
+    return STORAGE.read()
+
+
+def _write_unlocked(data: dict) -> dict:
+    """Persist the board. Ordered by id, so a file diffs as a list of changes
+    rather than a reshuffle."""
+    # `shots` is computed from the directory; it must never be written back in,
+    # or a hand-deleted file would live on in the JSON.
+    for task in data.get("tasks", []):
+        task.pop("shots", None)
+    data["tasks"] = sorted(data.get("tasks", []), key=_sort_key)
+    data["sprints"] = _sprints_of(data)
+    STORAGE.write(data)
+    # The board's timestamp is whatever its newest card says, never a value of
+    # its own — a board-level `updated` rewritten on every write is a line two
+    # branches collide on without disagreeing about anything.
+    data["updated"] = _store.board_updated(data["tasks"])
     return data
 
 
 def version() -> str:
-    """A cheap fingerprint of the board on disk, for polling.
+    """A cheap fingerprint of the board, for polling.
 
-    The board is 744 KB of JSON; asking for all of it every few seconds to find
-    out whether anything moved is the most expensive way to learn "no". Stat is
-    free by comparison, and the split into one file per sprint means a closed
-    round's file does not even change its mtime, so this is stable exactly when
-    the board is.
+    The board is most of a megabyte; asking for all of it every few seconds to
+    find out whether anything moved is the most expensive way to learn "no".
     """
-    marks = []
-    for path in sorted(BOARD_DIR.rglob("*.json")):
-        try:
-            st = path.stat()
-        except OSError:
-            continue
-        marks.append("%s:%s:%s" % (path.name, st.st_mtime_ns, st.st_size))
-    return hashlib.sha1("|".join(marks).encode()).hexdigest()[:16] if marks else "empty"
+    return STORAGE.version()
 
 
 def read() -> dict:
-    """The whole board. Missing file means an empty board, not an error."""
+    """The whole board. Nothing stored yet means an empty board, not an error."""
     with _locked():
         return _read_unlocked()
 
@@ -248,69 +159,6 @@ def payload() -> dict:
         task["shots"] = shots_for(task.get("id", ""))
     data["sprints"] = _sprints_of(data)
     data["sprint"] = _current_sprint(data)
-    return data
-
-
-def _atomic(path: Path, payload: dict) -> None:
-    """Write one file, or leave the old one exactly as it was."""
-    encoded = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
-    if path.exists() and path.read_text(encoding="utf-8") == encoded:
-        return                      # unchanged: no write, no mtime, no diff
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, name = tempfile.mkstemp(prefix=".board-", suffix=".json", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(encoded)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(name, path)
-    finally:
-        if os.path.exists(name):
-            os.unlink(name)
-
-
-def _write_unlocked(data: dict) -> dict:
-    """The board, spread across its files. Ordered by id inside each one, so a
-    file diffs as a list of changes rather than a reshuffle."""
-    # `shots` is computed from the directory; it must never be written back in,
-    # or a hand-deleted file would live on in the JSON.
-    for task in data.get("tasks", []):
-        task.pop("shots", None)
-    data["tasks"] = sorted(data.get("tasks", []), key=_sort_key)
-    data["updated"] = _now()
-
-    sprints = _sprints_of(data)
-    known = {s.get("id") for s in sprints}
-
-    # Partition. A card in the backlog belongs to no round by definition, which
-    # is why status is read before sprint.
-    buckets: dict[str, list[dict]] = {"": [], "backlog": []}
-    for sprint in sprints:
-        buckets[sprint["id"]] = []
-    for task in data["tasks"]:
-        if task.get("status") == "backlog":
-            buckets["backlog"].append(task)
-            continue
-        sid = task.get("sprint") or ""
-        buckets[sid if sid in known else ""].append(task)
-
-    _atomic(_meta(), {"sprints": sprints, "sprint": data.get("sprint") or "",
-                      "updated": data["updated"]})
-    _atomic(_backlog(), {"tasks": buckets["backlog"]})
-    if buckets[""]:
-        _atomic(_unassigned(), {"tasks": buckets[""]})
-    elif _unassigned().exists():
-        _unassigned().unlink()
-
-    for sprint in sprints:
-        wanted = _sprint_file(sprint)
-        found = _existing_file(sprint["id"])
-        if found and found != wanted:
-            found.rename(wanted)                       # the round was renamed
-        _atomic(wanted, {"sprint": sprint, "tasks": buckets[sprint["id"]]})
-
-    # The single file is not deleted here: `migrate.py` owns that, so a board
-    # that has just been split can still be compared against what it came from.
     return data
 
 

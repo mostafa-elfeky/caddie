@@ -23,7 +23,7 @@ nearest `.console/` above the working directory.
 |---|---|
 | `config.json` | what the tool cannot guess: the project's name, its production URL and the read-only checks worth making against it, where the log inbox is, which extra checks it supplies |
 | `scripts/` | `scripts.json` — the registry the Scripts tab runs — and `bin/`, the scripts it points at |
-| `board/` | `meta.json`, `backlog.json`, one file per sprint under `sprints/`, and screenshots under `shots/<id>/` |
+| `board/` | `cards/` — one JSON file per card — plus `meta.json` (the rounds) and screenshots under `shots/<id>/` |
 | `qa/` | `lanes/` (the case markdown), `runs/` (one JSON file per run of verdicts), `docs/` (the notes around them) |
 | `checks/` | optional python modules the project supplies for `verify` — see below |
 | `home.html` | optional: the project's own notes, injected into the front page |
@@ -516,8 +516,42 @@ by owner/priority/archive state, and orders every column P0 through P3 before
 unprioritised work. Linked case verdicts sit on the card; when every linked case
 passes, the card offers a direct move to Done. Done cards can be archived and
 restored without deleting their history or screenshots. Browser and CLI writes
-share a file lock and replace `tasks.json` atomically, so concurrent edits do
-not overwrite each other.
+share a file lock and replace one card's file atomically, so concurrent edits
+do not overwrite each other.
+
+### Where the cards are kept
+
+One JSON file per card, `board/cards/T-0286.json`, and that layout is the
+answer to the only question a second developer asks about this tool. The board
+used to be a backlog file plus one per sprint, which is fine for one person and
+hostile to two: two branches that both add a card append to the end of the same
+array *and* both claim the same next id, and any two branches that touched the
+board at all collided on the `updated` timestamp `meta.json` rewrote on every
+write. Measured, on the same two-developer scenario:
+
+| | old layout | one file per card |
+|---|---|---|
+| two people add a card | conflict in `backlog.json` **and** `meta.json`, both cards claiming `T-0002` | merges clean, both cards kept |
+| two people move different cards | possible | two different files |
+| two people edit the same card | conflict | conflict — correctly; that is a real disagreement |
+
+`meta.json` holds the rounds and nothing else. The board's `updated` is derived
+from its newest card, because a board-level timestamp rewritten on every write
+is a line two branches collide on without disagreeing about anything.
+
+A project that wants one shared board instead of one per branch can say so:
+
+```json
+"board": {"storage": "sqlite", "path": "var/board.db"}
+```
+
+`board_store.py` holds both, behind four operations — `lock`, `read`, `write`,
+`version` — and the same test suite runs against each, so the rules about ids,
+sprints and moves cannot drift between them. `files` is the default, and the
+trade going the other way is worth stating plainly: a database is not in the
+repository, so the board stops arriving in the same diff as the change that
+closes a card, and stops branching with the work. That is the whole reason the
+`Task: T-0286` trailer works, so Rafeeqy itself stays on `files`.
 
 Once something is up, verify it in the real thing rather than by reading code:
 the browser tools against `localhost:5173`, the simulator tools for iOS,

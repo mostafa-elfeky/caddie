@@ -83,6 +83,11 @@ DEFAULTS: dict = {
         # label, path, kind (html|json), needle, what it proves.
         "checks": [],
     },
+    # Where the board keeps its cards. "files" is one JSON file per card, in
+    # the project's repository; "sqlite" is one database outside it. The
+    # default is files because a board that merges and travels in the diff is
+    # what most projects want, and it is the only one that needs no decision.
+    "board": {"storage": "files", "path": "var/board.db"},
     "logs": {
         # A directory of log files shipped in from somewhere else. Docker
         # containers are read through the daemon and need no configuration.
@@ -155,12 +160,8 @@ PAGES_DIR = _pick(DATA / "pages", HERE / "pages")
 
 BOARD_DIR = _pick(DATA / "board", HERE / "tasks")
 SHOTS_DIR = BOARD_DIR / "shots"
-# One file per round plus the backlog, so a closed sprint's file stops changing.
-SPRINTS_DIR = BOARD_DIR / "sprints"
-BACKLOG_FILE = BOARD_DIR / "backlog.json"
-# The single file the board used to be. Still read when it is the only thing
-# there, which is what makes the split a migration rather than a data loss.
-LEGACY_BOARD_FILE = BOARD_DIR / "tasks.json"
+# How the cards are laid out inside BOARD_DIR — a file each, or a database —
+# belongs to board_store, not here. This module answers where, not how.
 
 QA_DIR = _pick(DATA / "qa", HERE / "qa")
 # Authored cases, one directory per lane. The legacy tree keeps its lanes at

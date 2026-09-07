@@ -9,27 +9,55 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import board_store
 import tasks
 
 
-def _create_from_process(number: int) -> None:
+def _create_from_process(backend: str, root: str, number: int) -> None:
+    """One card, from a genuinely separate interpreter.
+
+    Spawned rather than forked, and not only for tidiness: SQLite cannot be
+    used in a child that was forked from a parent which had already used it —
+    every such child segfaults, on macOS at least. A second console is a second
+    process, never a fork of this one, so spawn is also what the test is
+    supposed to be simulating.
+    """
+    board = Path(root)
+    tasks.STORAGE = (board_store.SqliteStore(board / "board.db")
+                     if backend == "sqlite" else board_store.FileStore(board))
+    tasks.BOARD_DIR = board
+    tasks.SHOTS = board / "shots"
     tasks.create(f"concurrent {number}")
 
 
-class TasksTest(unittest.TestCase):
+class BoardCase(unittest.TestCase):
+    """The board's rules, against whichever backend `storage()` returns.
+
+    Subclassed once per backend at the bottom of this file. The rules about
+    ids, sprints and moves belong to the board and not to the way it is
+    stored, so the same assertions have to hold for every store — a suite that
+    only ever ran against files would let a second backend drift the first
+    time somebody added a field.
+    """
+
+    backend = ""
+
+    def storage(self, root: Path):
+        raise NotImplementedError
+
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
         root = Path(self.temp.name)
-        # BOARD_DIR is the one path the store derives every file from; the
-        # temporary board has to be complete, or a test writes into the real one.
-        self.originals = tasks.BOARD_DIR, tasks.STORE, tasks.SHOTS, tasks.LOCK
+        # STORAGE is what every read and write goes through; redirecting the
+        # paths alone would leave the store pointed at the real board, which is
+        # exactly the bug this replaced.
+        self.originals = tasks.STORAGE, tasks.BOARD_DIR, tasks.SHOTS
+        tasks.STORAGE = self.storage(root)
         tasks.BOARD_DIR = root
-        tasks.STORE = root / "tasks.json"
         tasks.SHOTS = root / "shots"
-        tasks.LOCK = root / "tasks.lock"
 
     def tearDown(self) -> None:
-        tasks.BOARD_DIR, tasks.STORE, tasks.SHOTS, tasks.LOCK = self.originals
+        tasks.STORAGE, tasks.BOARD_DIR, tasks.SHOTS = self.originals
         self.temp.cleanup()
 
     def test_archive_is_recoverable_and_requires_done(self) -> None:
@@ -94,8 +122,9 @@ class TasksTest(unittest.TestCase):
 
     def test_concurrent_creates_do_not_lose_cards_or_reuse_ids(self) -> None:
         process_count = 12
-        context = multiprocessing.get_context("fork")
-        processes = [context.Process(target=_create_from_process, args=(n,))
+        context = multiprocessing.get_context("spawn")
+        processes = [context.Process(target=_create_from_process,
+                                     args=(self.backend, self.temp.name, n))
                      for n in range(process_count)]
         for process in processes:
             process.start()
@@ -130,37 +159,43 @@ class TasksTest(unittest.TestCase):
 
 
 
-    def test_the_board_is_split_by_sprint_and_a_closed_round_stops_changing(self) -> None:
-        # One round with work in it, then a second opened on top: the first
-        # round's file is now history and must never be rewritten again.
-        old = tasks.create("shipped last round")
-        tasks.update(old["id"], status="done")
-        tasks.create_sprint("Sprint 1")
-        tasks.create_sprint("Sprint 2")
+    def test_one_file_per_card_so_two_people_adding_work_do_not_collide(self) -> None:
+        # The layout is the whole reason a second developer is possible: a card
+        # is its own file, so two branches adding cards write two different new
+        # files instead of both appending to the end of one array.
+        if not isinstance(tasks.STORAGE, board_store.FileStore):
+            self.skipTest("layout is a file-store concern")
+        first = tasks.create("mine")
+        second = tasks.create("theirs")
+        cards = Path(self.temp.name) / "cards"
+        self.assertEqual({first["id"] + ".json", second["id"] + ".json"},
+                         {p.name for p in cards.glob("*.json")})
 
-        board = Path(self.temp.name)
-        first = next(p for p in (board / "sprints").iterdir() if p.name.startswith("S-01"))
-        self.assertTrue((board / "meta.json").exists())
-        self.assertTrue((board / "backlog.json").exists())
+        # And a card nobody touched is not rewritten by unrelated work, so it
+        # does not turn up in a diff it has nothing to do with.
+        untouched = cards / (first["id"] + ".json")
+        before = untouched.read_bytes(), untouched.stat().st_mtime_ns
+        tasks.update(second["id"], status="doing")
+        tasks.create("a third")
+        self.assertEqual(before, (untouched.read_bytes(), untouched.stat().st_mtime_ns),
+                         "an untouched card was rewritten by unrelated work")
 
-        before = first.read_bytes(), first.stat().st_mtime_ns
+    def test_the_board_has_no_timestamp_of_its_own_to_collide_on(self) -> None:
+        # `updated` used to be stored at board level and rewritten on every
+        # write, which made any two concurrent branches conflict on one line
+        # without disagreeing about anything. It is derived now.
+        task = tasks.create("something")
+        self.assertEqual(task["updated"], tasks.read()["updated"])
+        if isinstance(tasks.STORAGE, board_store.FileStore):
+            meta = json.loads((Path(self.temp.name) / "meta.json").read_text())
+            self.assertNotIn("updated", meta)
 
-        # Work that has nothing to do with the closed round.
-        fresh = tasks.create("this round's work")
-        tasks.update(fresh["id"], status="doing")
-        tasks.create("parked", status="backlog")
-
-        self.assertEqual(before, (first.read_bytes(), first.stat().st_mtime_ns),
-                         "a closed sprint's file was rewritten by unrelated work")
-
-        # And the whole board still reads back as one list.
-        ids = {t["id"] for t in tasks.read()["tasks"]}
-        self.assertIn(old["id"], ids)
-        self.assertIn(fresh["id"], ids)
-
-    def test_a_split_board_is_read_from_the_single_file_until_it_is_written(self) -> None:
-        # The migration path: a project whose board is still one file reads it,
-        # and the first write spreads it out without losing anything.
+    def test_an_older_board_is_read_where_it_was_until_it_is_written(self) -> None:
+        # A project whose board is still one tasks.json reads it, and the first
+        # write converts it without losing anything. That is what makes the
+        # layout change a migration rather than a flag day.
+        if not isinstance(tasks.STORAGE, board_store.FileStore):
+            self.skipTest("legacy layouts are a file-store concern")
         legacy = Path(self.temp.name) / "tasks.json"
         legacy.write_text(json.dumps({"tasks": [
             {"id": "T-0001", "title": "old", "status": "todo", "kind": "task"},
@@ -168,11 +203,31 @@ class TasksTest(unittest.TestCase):
         ]}), encoding="utf-8")
         self.assertEqual(2, len(tasks.read()["tasks"]))
 
-        tasks.create("new one")
+        fresh = tasks.create("new one")
+        self.assertEqual("T-0003", fresh["id"], "the id counter ignored the old board")
         self.assertEqual(3, len(tasks.read()["tasks"]))
-        self.assertTrue((Path(self.temp.name) / "meta.json").exists())
-        backlog = json.loads((Path(self.temp.name) / "backlog.json").read_text())
-        self.assertEqual(["T-0002"], [t["id"] for t in backlog["tasks"]])
+        cards = Path(self.temp.name) / "cards"
+        self.assertEqual({"T-0001.json", "T-0002.json", "T-0003.json"},
+                         {p.name for p in cards.glob("*.json")})
+
+
+class FilesTest(BoardCase):
+    backend = "files"
+
+    def storage(self, root: Path):
+        return board_store.FileStore(root)
+
+
+class SqliteTest(BoardCase):
+    backend = "sqlite"
+
+    def storage(self, root: Path):
+        return board_store.SqliteStore(root / "board.db")
+
+
+# The base class is the shared suite, not a test in its own right.
+del BoardCase
+
 
 if __name__ == "__main__":
     unittest.main()

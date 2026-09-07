@@ -70,6 +70,8 @@ def build_plan() -> None:
             plan("script", path, DATA / "scripts" / "bin" / path.name)
 
     # --- board: cards and their evidence -------------------------------------
+    # Moved as it stands, whatever shape it is in; cards_per_file() converts
+    # the layout afterwards, once it is in the project.
     plan("board", HERE / "tasks" / "tasks.json", DATA / "board" / "tasks.json")
     plan("shots", HERE / "tasks" / "shots", DATA / "board" / "shots")
 
@@ -130,6 +132,15 @@ TEMPLATE = {
         "base_url": "",
         "checks": [],
     },
+    "board": {
+        "//": "Where the cards are kept. files is one JSON file per card, in "
+              "the repository, so the board is reviewed in pull requests and "
+              "travels with the commit that closes a card. sqlite is one "
+              "database outside version control, for a team that wants a "
+              "single shared board rather than one per branch — and gives up "
+              "that the board is part of the diff.",
+        "storage": "files",
+    },
     "logs": {
         "//": "inbox is a directory of log files shipped in from elsewhere, "
               "relative to the project root. Containers are read through the "
@@ -159,33 +170,66 @@ def write_config(apply: bool) -> None:
                     encoding="utf-8")
 
 
-def split_board(apply: bool) -> None:
-    """One tasks.json becomes meta.json + backlog.json + one file per round.
+def cards_per_file(apply: bool) -> None:
+    """Turn a board kept in a few big files into one file per card.
 
-    The read path already prefers the split files and falls back to the single
-    one, so this is a read followed by a write — the store does the splitting,
-    and this only has to decide when and to retire what it came from.
+    The old layout — a backlog file plus one per sprint — is fine for one
+    person and hostile to two. Two branches that both add a card append to the
+    end of the same array and both claim the same next id; two branches that
+    touch the board at all collided on the `updated` line `meta.json` rewrote
+    every time. One file per card removes both, and leaves conflicting only
+    what genuinely conflicts: the same card, edited twice.
+
+    Read through the store, which already understands every older layout, then
+    write through the store, which only knows the new one.
     """
+    import board_store
     import tasks
-    if not tasks.STORE.exists() or (tasks.BOARD_DIR / "meta.json").exists():
+    board = tasks.BOARD_DIR
+    if (board / "cards").is_dir():
+        print("  cards: already one file per card")
         return
-    board = tasks.read()
-    print("  split  %d card(s), %d sprint(s) out of %s"
-          % (len(board["tasks"]), len(board.get("sprints") or []),
-             project.relative(tasks.STORE)))
+    existing = board_store.legacy_cards(board)
+    if not existing:
+        return
+    meta = board_store.legacy_meta(board)
+    print("  cards: %d card(s) → %s"
+          % (len(existing), project.relative(board / "cards")))
     if not apply:
         return
-    tasks.write(board)
-    after = tasks.read()
-    if len(after["tasks"]) != len(board["tasks"]):
-        raise RuntimeError("split lost cards: %d in, %d out"
-                           % (len(board["tasks"]), len(after["tasks"])))
-    print("  retire %s — the split files are the board now"
-          % project.relative(tasks.STORE))
-    if tracked(tasks.STORE):
-        subprocess.run(("git", "rm", "-q", str(tasks.STORE)), cwd=ROOT, check=True)
+    store = board_store.FileStore(board)
+    store.write({"tasks": existing,
+                 "sprints": meta.get("sprints") or [],
+                 "sprint": meta.get("sprint") or ""})
+    after = store.read()["tasks"]
+    if len(after) != len(existing):
+        raise RuntimeError("conversion lost cards: %d in, %d out"
+                           % (len(existing), len(after)))
+    # Only once the new files are on disk and read back correctly.
+    for name in ("backlog.json", "unassigned.json"):
+        stale = board / name
+        if stale.exists():
+            _drop(stale)
+    sprints = board / "sprints"
+    if sprints.is_dir():
+        for path in sorted(sprints.glob("*.json")):
+            _drop(path)
+        if not any(sprints.iterdir()):
+            sprints.rmdir()
+    print("  retire the per-sprint files — cards/ is the board now")
+
+
+def _drop(path: Path) -> None:
+    """Retire a file whose contents have already been written somewhere else.
+
+    `-f` because a board with uncommitted moves on it is the normal case, and
+    plain `git rm` refuses a modified file. Losing those edits would be a real
+    risk if this ran first — it runs after the new files are on disk and have
+    been read back and counted, so what is being discarded is a copy."""
+    if tracked(path):
+        subprocess.run(("git", "rm", "-q", "-f", str(path)), cwd=ROOT, check=True)
     else:
-        tasks.STORE.unlink()
+        path.unlink()
 
 
 def main() -> int:
@@ -203,7 +247,7 @@ def main() -> int:
             move(src, dst, apply)
 
     print()
-    split_board(apply)
+    cards_per_file(apply)
     rewrite_registry(apply)
     write_gitignore(apply)
     write_config(apply)
