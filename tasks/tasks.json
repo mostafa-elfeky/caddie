@@ -9491,9 +9491,34 @@
           "by": "cli"
         }
       ]
+    },
+    {
+      "id": "T-0273",
+      "kind": "task",
+      "sprint": "S-01",
+      "title": "Give Scripts the logs toolbar's panel treatment",
+      "status": "done",
+      "notes": "Sidebar, the controls header, the note line and the output all become bordered rounded panels on the page ground, matching the /logs toolbar. Also hides the empty #toast, which was painting a stray violet lozenge over the footer on every scripts screenshot.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-07T15:37:27Z",
+      "updated": "2026-09-07T15:37:31Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T15:37:27Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-07T15:37:31Z",
+          "by": "cli"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-07T15:27:56Z",
+  "updated": "2026-09-07T15:37:31Z",
   "sprints": [
     {
       "id": "S-01",

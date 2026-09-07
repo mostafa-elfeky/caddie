@@ -35,14 +35,22 @@
      falls where home's first panel falls and the brand above it lines up. */
   .shell {
     flex: 1; min-height: 0;
-    display: grid; grid-template-columns: 260px minmax(0, 1fr);
+    display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 14px;
+    padding-block-end: 16px;
   }
 
   /* ---------- sidebar ---------- */
   /* min-height:0 on every flex/grid child that owns a scrollbar: the default
      min-height:auto lets it grow to its content instead of scrolling. */
   .cnav { flex: none; }
-  aside { background: var(--panel); border-inline: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  /* Panels, not compartments. The runner used to be two full-bleed columns
+     divided by hairlines, which put the section headings and the Run button
+     hard against the window edges; the page is a sidebar panel beside a stack
+     of them now, the way the log reader's controls stand on one. */
+  aside {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    display: flex; flex-direction: column; min-height: 0;
+  }
 
 
   .list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 8px 16px; }
@@ -100,12 +108,13 @@
   .go.stop { color: var(--fail); border-color: #4a2b2f; }
 
   /* ---------- main ---------- */
-  main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  main { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 12px; }
   /* `main >`, not a bare `header`: the shared bar is a <header> too, and a bare
      rule reaches up and repads it. */
   main > header {
-    padding: 13px 20px; border-bottom: 1px solid var(--line);
-    display: flex; align-items: center; gap: 10px;
+    padding: 11px 15px; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 10px;
+    display: flex; align-items: center; gap: 10px; flex: none;
   }
   main > header .heading { flex: 1; min-width: 0; }
   main > header .title { font-size: 15px; font-weight: 600; }
@@ -145,13 +154,15 @@
   button.action.primary:hover:not(:disabled) { filter: brightness(1.1); }
 
   #note {
-    padding: 8px 20px; border-bottom: 1px solid var(--line);
-    font-size: 12px; color: var(--muted); background: var(--panel);
+    padding: 9px 15px; border: 1px solid var(--line); border-radius: 10px;
+    font-size: 12px; line-height: 1.55; color: var(--muted); background: var(--panel);
+    flex: none;
   }
   #note[hidden] { display: none; }
 
   #log {
-    flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 16px 20px 40px;
+    flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 14px 16px 28px;
+    border: 1px solid var(--line); border-radius: 10px;
     font-family: var(--mono); font-size: 12.5px; line-height: 1.55;
     white-space: pre-wrap; word-break: break-word; color: #ccd2e0;
   }
@@ -161,8 +172,8 @@
   .empty { color: var(--faint); padding: 32px 0; font-family: -apple-system, sans-serif; }
 
   footer {
-    border-top: 1px solid var(--line); padding: 7px 20px; font: 11px/1.6 var(--mono);
-    color: var(--faint); display: flex; gap: 16px;
+    padding: 0 4px; font: 11px/1.6 var(--mono);
+    color: var(--faint); display: flex; gap: 16px; flex: none;
   }
   footer .path { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -194,6 +205,9 @@
     font-size: 13px; opacity: 0; transition: opacity .18s; pointer-events: none;
   }
   .toast.show { opacity: 1; }
+  /* Transparent is not absent: an empty toast still painted a violet lozenge
+     into every screenshot of this page. */
+  .toast:empty { display: none; }
 </style>
 </head>
 <body>
