@@ -15,6 +15,14 @@ CSS = """
    They are the same tool seen from three angles; they should not be three
    widths. (The runner is edge-to-edge: a sidebar and an output pane.) */
 :root{--console-page:1720px}
+/* Every page's content sits in one of these, so the brand in the bar, the first
+   panel on home, the first column of the board, the log toolbar and the
+   runner's sidebar all begin on the same vertical line. Pages that fill the
+   window vertically (logs, the runner) make theirs a full-height flex child;
+   the measure is the only thing they all share. */
+.cshell{box-sizing:border-box;width:100%;max-width:var(--console-page);
+  margin-inline:auto;padding-inline:30px}
+@media (max-width:720px){ .cshell{padding-inline:12px} }
 /* The bar itself is full-bleed — its colour reaches both edges of the window —
    but what is written on it sits on the same measure as the page below, so the
    brand starts where the first panel starts. */
@@ -77,6 +85,11 @@ CSS = """
 .cnav .envsw a.live i{background:#a78bfa;opacity:1;
   animation:cnav-pulse 1.1s ease-in-out infinite}
 .cnav .envsw a.on.live i{background:#fff}
+/* On a page the environment does not change, the switch still works — it is how
+   you carry the choice to the next page — but it stops claiming to filter what
+   you are looking at. */
+.cnav .envsw.na{opacity:.42}
+.cnav .envsw.na a.on{background:#242a36;box-shadow:none;color:#c3c9d8}
 /* The repo path stops being the thing pushed to the right once the switch is
    there; it sits after it, and gives way first when the window is narrow. */
 .cnav .repo{margin-left:0}
@@ -106,10 +119,17 @@ ITEMS = [
     ("/", "Home", "home"),
     ("/qa", "QA cases", "qa"),
     ("/tasks", "Tasks", "tasks"),
-    ("/backlog", "Backlog", "backlog"),
     ("/logs", "Logs", "logs"),
     ("/scripts", "Scripts", "scripts"),
 ]
+
+# The pages the switch actually changes. Home shows one environment's services
+# or one environment's smoke checks; Scripts lists that environment's scripts;
+# Logs reads that environment's log estate. The board is neither: a QA case and
+# a task card are the same card whichever server you are pointed at, and a
+# switch that silently did nothing there would be the console lying about its
+# own filter. So on the board it is drawn dimmed, and says why.
+ENV_SCOPED = {"home", "logs", "scripts"}
 
 # The two environments the whole console can be pointed at. They used to be two
 # tabs in the row above — which said they were two places, when they are the
@@ -150,14 +170,23 @@ def bar(active: str, repo: str = "", env: str = DEFAULT_ENV) -> str:
             name.lower(), name, ' class="on"' if name == env else "", name)
         for name in ENVS
     )
+    # On a board the switch is drawn dimmed and carries the reason as its title,
+    # so it never claims to be filtering what is under it.
+    if active in ENV_SCOPED:
+        swclass, swtitle = "", ""
+    else:
+        swclass = " na"
+        swtitle = (' title="This page reads the same in both environments \u2014 a '
+                   "case and a card do not belong to a server. The choice still "
+                   'travels with you to Home, Logs and Scripts."')
     return (
         '<header class="cnav"><div class="cnav-in">'
         '<a class="brand" href="/"><i></i><span>Rafeeqy console</span></a>'
         '<div class="tabs">%s</div>'
         '<span class="tick" id="tick"></span>'
-        '<div class="envsw" id="envsw">%s</div>'
+        '<div class="envsw%s" id="envsw"%s>%s</div>'
         '<span class="repo" id="repo">%s</span>'
-        "</div></header>%s" % (links, switch, repo, SCRIPT)
+        "</div></header>%s" % (links, swclass, swtitle, switch, repo, SCRIPT)
     )
 
 

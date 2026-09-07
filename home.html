@@ -35,8 +35,10 @@
   /* Two even columns, not auto-fit: auto-fit made five of them at this measure
      and left the two panels huddled in the first two, with a third of the page
      empty beside them. */
+  /* The measure and the gutters are nav.py's .cshell, so this page cannot
+     drift from the board, the log reader or the runner. */
   .panels {
-    max-width: var(--console-page); margin: 0 auto; padding: 22px 30px;
+    padding-block: 22px;
     display: grid; gap: 16px; grid-template-columns: 1fr 1fr;
     align-items: start;
   }
@@ -144,20 +146,23 @@
 
 <!--NAV-->
 
-<main class="panels">
+<main class="panels cshell">
 
+  <!-- One environment at a time. The switch in the bar says which world you are
+       looking at, so showing both halves at once made it a label rather than a
+       filter: you read the local ports while the bar said Production. -->
   <section class="wide status">
-    <div class="env">
+    <div class="env" id="env-local" hidden>
       <div class="ehead">
         <h2>Local</h2>
         <span class="verdict" id="local-verdict"></span>
       </div>
       <div id="services"><p class="hint">checking ports…</p></div>
       <p class="hint">TCP checks against this machine, every 5s. Start and stop them on the
-        <a href="/scripts/local">Local</a> tab.</p>
+        <a href="/scripts?env=local">Scripts</a> page.</p>
     </div>
 
-    <div class="env">
+    <div class="env" id="env-prod" hidden>
       <div class="ehead">
         <h2>Production</h2>
         <span class="verdict" id="prod-verdict"></span>
@@ -169,22 +174,25 @@
     </div>
 
     <div class="env">
-      <div class="ehead"><h2>This working copy</h2></div>
+      <div class="ehead"><h2 id="git-title">This working copy</h2></div>
       <div id="git"><p class="hint">reading git…</p></div>
-      <p class="hint">The branch these pages are served from — not what production is running.</p>
+      <p class="hint" id="git-note">The branch these pages are served from — not what production
+        is running.</p>
     </div>
   </section>
 
   <section>
-    <h2>Recent runs</h2>
+    <h2 id="runs-title">Recent runs</h2>
     <div id="runs"><p class="hint">…</p></div>
+    <p class="hint" id="runs-note"></p>
   </section>
 
   <section>
     <h2>QA and tasks</h2>
     <div id="qa"><p class="hint">reading the board…</p></div>
-    <p class="hint">The catalogue and the four columns live on the
-      <a href="/qa">QA</a> and <a href="/tasks">Tasks</a> tabs — same server, same repository.</p>
+    <p class="hint">The catalogue and the board live on the
+      <a href="/qa">QA</a> and <a href="/tasks">Tasks</a> pages — same server, same repository,
+      and the same in both environments.</p>
   </section>
 
   <details class="panel wide">
@@ -243,6 +251,12 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
+// Which world this page is reading — the same value the switch in the bar has
+// lit. Home used to answer for both at once; it answers for one now, because
+// "is it up" and "which of the two is broken" are different questions and only
+// the first one is a home page.
+const ENV = window.CONSOLE_ENV || 'Local';
+const IS_PROD = ENV === 'Production';
 const num = (n) => (n ?? 0).toLocaleString();
 
 // Script commands are shell — quotes, angle brackets, the lot. Interpolated raw they close
@@ -252,7 +266,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
 
 function renderServices(scripts) {
   // Only scripts that declare a port are services; everything else is one-shot.
-  const svc = scripts.filter(t => t.port);
+  const svc = scripts.filter(t => t.port && (t.env || 'Local') === ENV);
   if (!svc.length) return '<p class="hint">no port-backed scripts defined</p>';
   return svc.map(t => `
     <div class="svc">
@@ -301,8 +315,14 @@ function renderGit(g) {
       <span class="v hint">${esc(g.commit)} · ${esc(g.when)}</span></div>`;
 }
 
-function renderRuns(runs) {
-  if (!runs || !runs.length) return '<p class="hint">nothing has run yet this session</p>';
+// A run belongs to the environment its script was declared in, so a prod-smoke
+// in the history is not something the Local page should be reporting.
+function renderRuns(runs, scripts) {
+  const envOf = {};
+  (scripts || []).forEach(t => { envOf[t.id] = t.env || 'Local'; });
+  runs = (runs || []).filter(r => (envOf[r.script_id] || 'Local') === ENV);
+  if (!runs.length) return '<p class="hint">nothing has run against ' + ENV.toLowerCase() +
+    ' yet this session</p>';
   return '<table><tbody>' + runs.slice(0, 7).map(r => {
     const done = r.exit_code === 0 ? 'ok'
       : (r.exit_code === null || r.exit_code === undefined) ? 'running' : 'exit ' + r.exit_code;
@@ -347,12 +367,14 @@ async function refreshBoard() {
 async function refreshState() {
   try {
     const s = await (await fetch('/api/scripts/state', { cache: 'no-store' })).json();
-    const svc = (s.scripts || []).filter(t => t.port);
-    $('services').innerHTML = renderServices(s.scripts || []);
-    $('runs').innerHTML = renderRuns(s.runs || []);
-    renderVerdict($('local-verdict'),
-      svc.length ? svc.every(t => t.port_open) : null,
-      ['all up', svc.filter(t => !t.port_open).length + ' down']);
+    const svc = (s.scripts || []).filter(t => t.port && (t.env || 'Local') === ENV);
+    $('runs').innerHTML = renderRuns(s.runs || [], s.scripts || []);
+    if (!IS_PROD) {
+      $('services').innerHTML = renderServices(s.scripts || []);
+      renderVerdict($('local-verdict'),
+        svc.length ? svc.every(t => t.port_open) : null,
+        ['all up', svc.filter(t => !t.port_open).length + ' down']);
+    }
     $('tick').textContent = 'updated ' + new Date().toLocaleTimeString();
   } catch (err) {
     $('tick').textContent = 'server unreachable';
@@ -390,12 +412,28 @@ async function refreshGit() {
   } catch (err) { /* keep what is on screen */ }
 }
 
-// Services move minute to minute; the transcript scan is server-cached and far heavier.
+// Only the half the switch is pointing at is on the page, and only that half is
+// polled: production is somebody else's server and the local port checks are a
+// socket a second, so neither should run for a panel nobody is looking at.
+$('env-local').hidden = IS_PROD;
+$('env-prod').hidden = !IS_PROD;
+$('runs-title').textContent = IS_PROD ? 'Recent production runs' : 'Recent local runs';
+$('runs-note').textContent = IS_PROD
+  ? 'Deploys, smoke checks and log pulls — what the Scripts page lists under Production.'
+  : 'Dev servers, builds and tests — what the Scripts page lists under Local.';
+if (IS_PROD) {
+  $('git-title').textContent = 'What you would be deploying';
+  $('git-note').textContent = 'The branch and commit in this working copy — what a release '
+    + 'would push. It is not what production is running today.';
+}
+
 refreshState();
 setInterval(refreshState, 5000);
-refreshProd(false);
-setInterval(() => refreshProd(false), 120000);
-$('recheck').onclick = () => refreshProd(true);
+if (IS_PROD) {
+  refreshProd(false);
+  setInterval(() => refreshProd(false), 120000);
+  $('recheck').onclick = () => refreshProd(true);
+}
 refreshGit();
 setInterval(refreshGit, 30000);
 refreshBoard();

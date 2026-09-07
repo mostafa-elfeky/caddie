@@ -24,22 +24,25 @@
   body {
     background: var(--bg); color: var(--text);
     font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    /* The shared bar spans both columns; the two panes fill what is left. */
-    display: grid; grid-template-columns: 260px 1fr; grid-template-rows: 58px 1fr;
+    /* The bar, then everything else: the two panes live inside a shell that
+       holds the same measure as home, the board and the log reader, so the
+       sidebar begins where the first panel on home begins. */
+    display: flex; flex-direction: column;
     height: 100vh; overflow: hidden;
   }
-
-  /* This page is a sidebar and an output pane, edge to edge, so the bar over it
-     drops the shared measure the panelled pages hold to. Two selectors deep on
-     purpose: nav.py's stylesheet is injected after this one, and an even match
-     would lose to it. */
-  body > .cnav > .cnav-in { max-width: none; }
+  /* The shell is the grid — sidebar and output pane — and it carries the
+     measure and the 30px gutters every other page uses, so the sidebar's edge
+     falls where home's first panel falls and the brand above it lines up. */
+  .shell {
+    flex: 1; min-height: 0;
+    display: grid; grid-template-columns: 260px minmax(0, 1fr);
+  }
 
   /* ---------- sidebar ---------- */
   /* min-height:0 on every flex/grid child that owns a scrollbar: the default
      min-height:auto lets it grow to its content instead of scrolling. */
-  .cnav { grid-column: 1 / -1; }
-  aside { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .cnav { flex: none; }
+  aside { background: var(--panel); border-inline: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
 
 
   .list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 8px 16px; }
@@ -197,6 +200,8 @@
 
 <!--NAV-->
 
+<div class="shell cshell">
+
 <aside>
   <div class="list" id="list"></div>
 </aside>
@@ -222,6 +227,8 @@
     <span id="f-meta"></span>
   </footer>
 </main>
+
+</div>
 
 <div class="sheet" id="sheet" hidden>
   <div class="card">

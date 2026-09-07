@@ -291,10 +291,12 @@ footer{margin-top:52px;padding-top:18px;border-top:1px solid var(--line);font-si
    Work is not finished when it compiles: this
    repository's rule is that it is verified in the running app, so "in testing"
    is a place work sits, not a footnote on "in progress". */
-.kan{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-top:26px;
+.kan{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;margin-top:26px;
   align-items:start}
-@media (max-width:1080px){.kan{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:640px){.kan{grid-template-columns:1fr}}
+/* Below the wide measure the column count JS wrote is a lie the layout cannot
+   keep, so the media queries win it back. */
+@media (max-width:1080px){.kan{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media (max-width:640px){.kan{grid-template-columns:1fr!important}}
 .col{background:var(--surface-2);border:1px solid var(--line);border-radius:3px;
   min-height:120px;display:flex;flex-direction:column}
 .col>header{display:flex;align-items:baseline;gap:8px;padding:11px 13px 9px;
@@ -354,13 +356,39 @@ a.caseref.s-BLOCKED{border-color:var(--blocked);color:var(--blocked)}
 #compose .go{font-family:"IBM Plex Mono",monospace;text-transform:uppercase;font-size:11.5px}
 #compose .go:hover{border-color:var(--accent);color:var(--accent)}
 .tasknote{margin:12px 0 0;font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--muted)}
-.backlog-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;
-  margin:26px 0 14px;padding-bottom:14px;border-bottom:1px solid var(--line)}
-.backlog-head h2{margin:0;font:600 19px/1.2 Archivo,sans-serif;color:var(--text)}
-.backlog-head p{max-width:760px;margin:5px 0 0;color:var(--muted);font-size:13px;line-height:1.5}
-.backlog-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-@media (max-width:1080px){.backlog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:640px){.backlog-grid{grid-template-columns:1fr}.backlog-head{align-items:flex-start}}
+/* Which columns are showing — a dropdown in the filter bar, next to All, since
+   it is a filter like the others: it changes what the board and every figure
+   over it are counting. Folded columns are named on the button so the state is
+   readable without opening it. */
+.colsw{position:relative}
+.colsw>summary{list-style:none;display:inline-flex;align-items:center;gap:7px;
+  font-family:"IBM Plex Mono",monospace;font-size:11.5px;font-weight:500;
+  letter-spacing:.05em;text-transform:uppercase;color:var(--ink-2);
+  background:var(--surface);border:1px solid var(--line-2);border-radius:2px;
+  padding:6px 10px;cursor:pointer}
+.colsw>summary::-webkit-details-marker{display:none}
+.colsw>summary:hover{border-color:var(--accent);color:var(--accent)}
+.colsw[open]>summary{border-color:var(--accent);color:var(--accent)}
+.colsw>summary em{font-style:normal;color:var(--muted);text-transform:none;
+  letter-spacing:0}
+.colsw>summary .chev{width:0;height:0;border-left:4px solid currentColor;
+  border-top:3.5px solid transparent;border-bottom:3.5px solid transparent;
+  transition:transform .12s ease;transform-origin:35% 50%}
+.colsw[open]>summary .chev{transform:rotate(90deg)}
+/* The button is the last thing in the bar, hard against the right edge, so the
+   menu hangs from that edge rather than off the side of the window. */
+.colmenu{position:absolute;z-index:40;top:calc(100% + 5px);inset-inline-end:0;
+  min-width:230px;padding:7px;background:var(--surface);border:1px solid var(--line-2);
+  border-radius:3px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:2px}
+.colmenu label{display:flex;align-items:center;gap:9px;padding:6px 8px;cursor:pointer;
+  font-family:"IBM Plex Mono",monospace;font-size:11.5px;letter-spacing:.05em;
+  text-transform:uppercase;color:var(--ink-2);border-radius:2px}
+.colmenu label:hover{background:var(--ground)}
+.colmenu input{width:13px;height:13px;padding:0;accent-color:var(--accent)}
+.colmenu label span{margin-inline-start:auto;color:var(--muted);letter-spacing:0;
+  text-transform:none;font-variant-numeric:tabular-nums}
+.colmenu label.locked{opacity:.5;cursor:not-allowed}
+.colmenu button{margin-top:4px;width:100%}
 #taskbar input[type="search"]{min-width:260px;flex:1 1 320px;text-transform:none}
 #taskbar select{max-width:180px;text-transform:none}
 .task.archived{opacity:.68;border-style:dashed}
@@ -749,9 +777,7 @@ function pendingCases() {
 
 function openCards() {
   const rank = {doing: 0, testing: 1, todo: 2};
-  const parked = TAB === "backlog";
-  return TASKS.filter(t => parked ? t.status === "backlog" :
-      t.status !== "done" && t.status !== "backlog")
+  return TASKS.filter(t => t.status !== "done" && t.status !== "backlog")
     .sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9)
                  || (PRIO_ORDER[a.priority] ?? 9) - (PRIO_ORDER[b.priority] ?? 9)
                  || a.id.localeCompare(b.id));
@@ -786,7 +812,7 @@ function openNext() {
       : "";
   } else {
     const open = openCards();
-    title.textContent = TAB === "backlog" ? "Cards parked in backlog" : "Cards nobody has closed";
+    title.textContent = "Cards nobody has closed";
     body.innerHTML = open.length
       ? nextRows(open.map(t =>
           '<a class="nid" href="#" data-task="' + esc(t.id) + '">' + esc(t.id) + "</a>" +
@@ -813,7 +839,8 @@ document.addEventListener("click", ev => {
   document.getElementById("next").close();
   if (row.dataset.task) {
     const task = TASKS.find(t => t.id === row.dataset.task);
-    tabTo(task && task.status === "backlog" ? "backlog" : "tasks");
+    if (task && task.status === "backlog") hidden.delete("backlog");
+    tabTo("tasks");
     openDetail(row.dataset.task);
     return;
   }
@@ -915,19 +942,50 @@ let TASKS = [];
 let TAB = "qa";
 const COL_TITLE = {backlog: "Backlog", todo: "To do", doing: "In progress",
                    testing: "In testing", review: "Needs your review", done: "Done"};
-const COLS = [["todo", "To do"], ["doing", "In progress"],
+// Backlog is the first column, not a separate page. It was a tab of its own
+// while it was a different kind of thing — parked ideas rather than work — but
+// it is the same card in the same file, and a card promoted out of it should
+// move one column to the right like every other move, not change address.
+const COLS = [["backlog", "Backlog"], ["todo", "To do"], ["doing", "In progress"],
               ["testing", "In testing"], ["review", "Needs your review"], ["done", "Done"]];
-const ALL_COLS = [["backlog", "Backlog"]].concat(COLS);
+const ALL_COLS = COLS;
+// Six columns is more than most days need — Done alone is two hundred cards —
+// so any of them can be folded away. Kept per browser, not in tasks.json: it is
+// how one person is reading the board today, not a fact about the work.
+const COL_KEYS = COLS.map(c => c[0]);
+let hidden = new Set();
+try {
+  const saved = JSON.parse(localStorage.getItem("qa-board-cols") || "[]");
+  if (Array.isArray(saved)) hidden = new Set(saved.filter(k => COL_KEYS.includes(k)));
+} catch (e) {}
+// Never hide the lot: an empty board is indistinguishable from a broken one.
+if (hidden.size >= COL_KEYS.length) hidden = new Set();
+const shownCols = () => COLS.filter(([key]) => !hidden.has(key));
+
+function toggleCol(key) {
+  if (hidden.has(key)) hidden.delete(key);
+  else if (hidden.size < COL_KEYS.length - 1) hidden.add(key);
+  try { localStorage.setItem("qa-board-cols", JSON.stringify([...hidden])); } catch (e) {}
+  renderTasks();
+}
 
 function tabTo(name) {
+  // /backlog was the third tab; it is a column now, so the old address lands on
+  // the board with everything but Backlog folded away — which is what that page
+  // was.
+  if (name === "backlog") {
+    hidden = new Set(COL_KEYS.filter(k => k !== "backlog"));
+    try { localStorage.setItem("qa-board-cols", JSON.stringify([...hidden])); } catch (e) {}
+    name = "tasks";
+    // The columns are already drawn by the time boot resolves the address, so
+    // folding them is a redraw, not just a flag.
+    if (TASKS.length) renderTasks();
+  }
   const qa = name === "qa";
-  const backlog = name === "backlog";
-  const tasks = !qa && !backlog;
-  if (!qa && (backlog || tstate.col === "backlog")) tstate.col = "all";
+  const tasks = !qa;
   TAB = name;
   document.getElementById("view-qa").hidden = !qa;
   document.getElementById("view-tasks").hidden = !tasks;
-  document.getElementById("view-backlog").hidden = !backlog;
   // The filter bar filters cases, so it leaves with them.
   document.getElementById("qabar").hidden = !qa;
   document.getElementById("taskbar").hidden = qa;
@@ -935,13 +993,13 @@ function tabTo(name) {
   document.getElementById("verify-qa").hidden = !qa;
   document.getElementById("verify-tasks").hidden = qa;
   if (qa) { stats(); renderChips(); } else taskStats();
-  document.querySelectorAll('.cnav a[data-nav="qa"], .cnav a[data-nav="tasks"], .cnav a[data-nav="backlog"]').forEach(a => {
+  document.querySelectorAll('.cnav a[data-nav="qa"], .cnav a[data-nav="tasks"]').forEach(a => {
     a.classList.toggle("on", a.dataset.nav === name);
   });
   // The two boards are two addresses, so the URL follows the tab and a reload
   // (or a link pasted to someone) comes back to the same one.
   const deep = location.hash && location.hash !== "#tasks" ? location.hash : "";
-  history.replaceState(null, "", (qa ? "/qa" : backlog ? "/backlog" : "/tasks") + deep);
+  history.replaceState(null, "", (qa ? "/qa" : "/tasks") + deep);
   try { localStorage.setItem("qa-board-tab", name); } catch (e) {}
 }
 
@@ -1012,9 +1070,12 @@ function taskClaim() {
 }
 
 function taskStats() {
-  const backlogView = TAB === "backlog";
-  const active = TASKS.filter(t => !t.archived &&
-    (backlogView ? t.status === "backlog" : t.status !== "backlog"));
+  // Every column counts now that Backlog is one of them; the figures name the
+  // columns you are actually looking at, so folding one away takes its card
+  // count with it rather than leaving a number for a column that is not there.
+  const shown = shownCols();
+  const keys = shown.map(([key]) => key);
+  const active = TASKS.filter(t => !t.archived && keys.includes(t.status || "todo"));
   const by = { backlog: 0, todo: 0, doing: 0, testing: 0, review: 0, done: 0 };
   let bugs = 0, p0 = 0, shots = 0, backed = 0, unlinked = 0, last = "";
   active.forEach(t => {
@@ -1027,18 +1088,14 @@ function taskStats() {
     if (t.updated > last) last = t.updated;
   });
   const open = active.length - by.done;
-  const archived = TASKS.filter(t => t.archived &&
-    (backlogView ? t.status === "backlog" : t.status !== "backlog")).length;
-  const whereTitle = backlogView ? "What is parked" : "Where the work is";
-  const whereMeter = backlogView ? meter([["backlog", by.backlog]]) :
-    meter(COLS.map(([key]) => [key, by[key]]));
-  const whereFigures = backlogView
-    ? fig("col", "backlog", "backlog", by.backlog, "backlog")
-    : fig("col", "todo", "to do", by.todo) +
-      fig("col", "doing", "in progress", by.doing, "doing") +
-      fig("col", "testing", "in testing", by.testing, "testing") +
-      fig("col", "review", "needs your review", by.review, "review") +
-      fig("col", "done", "done", by.done, "done");
+  const archived = TASKS.filter(t => t.archived && keys.includes(t.status || "todo")).length;
+  const FIG = {backlog: ["backlog", "backlog"], todo: ["to do", ""],
+               doing: ["in progress", "doing"], testing: ["in testing", "testing"],
+               review: ["needs your review", "review"], done: ["done", "done"]};
+  const whereTitle = "Where the work is";
+  const whereMeter = meter(shown.map(([key]) => [key, by[key]]));
+  const whereFigures = shown.map(([key]) =>
+    fig("col", key, FIG[key][0], by[key], FIG[key][1])).join("");
 
   document.getElementById("stats").innerHTML =
     '<section class="panel"><h2 class="ptitle">' + whereTitle +
@@ -1068,7 +1125,7 @@ function taskStats() {
   document.querySelectorAll("#stats button[data-f]").forEach(b => {
     b.setAttribute("aria-pressed", tstate[b.dataset.f] === b.dataset.v ? "true" : "false");
   });
-  headnote(backlogView ? {bad: false, note: ""} : taskClaim());
+  headnote(taskClaim());
 }
 
 function taskVisible(t, ignoreColumn) {
@@ -1249,26 +1306,43 @@ async function attachShots(id, files) {
   if (OPEN_ID === id) openDetail(id);
 }
 
-function renderBacklog() {
-  const all = TASKS.filter(t => t.status === "backlog" &&
-    (tstate.archive === "all" || (tstate.archive === "archived" ? t.archived : !t.archived)));
-  const mine = all.filter(t => taskVisible(t, true)).sort(taskSort);
-  document.getElementById("backlog").innerHTML = mine.length
-    ? mine.map(taskCard).join("")
-    : '<p class="hint">' + (all.length ? "Nothing here matches that." : "The backlog is empty.") + "</p>";
-  document.getElementById("backlognote").textContent = all.length
-    ? mine.length + (mine.length === all.length ? "" : "/" + all.length) +
-      " parked card" + (all.length === 1 ? "" : "s") +
-      ". Move a card right or change its status to promote it to To do."
-    : "New agent suggestions and low priority ideas can be parked here.";
+// The columns dropdown. The button says how many are folded away, because that
+// changes what the board and every figure over it are counting; the menu is
+// one checkbox per column with its card count beside it. The last visible
+// column cannot be unticked — an empty board is indistinguishable from a
+// broken one.
+function renderColumnSwitches() {
+  const counts = {};
+  COLS.forEach(([key]) => { counts[key] = 0; });
+  TASKS.forEach(t => {
+    if (tstate.archive === "active" && t.archived) return;
+    if (tstate.archive === "archived" && !t.archived) return;
+    const key = t.status || "todo";
+    if (key in counts) counts[key]++;
+  });
+  const shown = COLS.length - hidden.size;
+  document.getElementById("colsw-label").innerHTML = "Columns" + (hidden.size
+    ? ' <em>' + shown + "/" + COLS.length + "</em>" : "") + '<span class="chev"></span>';
+  document.getElementById("colmenu").innerHTML = COLS.map(([key, title]) => {
+    const on = !hidden.has(key);
+    const locked = on && shown === 1;
+    return '<label class="' + (locked ? "locked" : "") + '">' +
+      '<input type="checkbox" data-col-toggle="' + key + '"' + (on ? " checked" : "") +
+      (locked ? " disabled" : "") + ">" + esc(title) +
+      "<span>" + counts[key] + "</span></label>";
+  }).join("") + (hidden.size
+    ? '<button type="button" data-col-toggle="*">Show all</button>' : "");
 }
 
 function renderTasks() {
   const kan = document.getElementById("kan");
+  const shown = shownCols();
+  renderColumnSwitches();
+  kan.style.gridTemplateColumns = "repeat(" + shown.length + ", minmax(0, 1fr))";
   const filtered = tstate.col !== "all" || tstate.kind !== "all" ||
                    tstate.tprio !== "all" || tstate.has !== "all" ||
                    tstate.owner !== "all" || tstate.search || tstate.archive !== "active";
-  kan.innerHTML = COLS.map(([key, title]) => {
+  kan.innerHTML = shown.map(([key, title]) => {
     const all = TASKS.filter(t => (t.status || "todo") === key &&
       (tstate.archive === "all" || (tstate.archive === "archived" ? t.archived : !t.archived)));
     const mine = all.filter(taskVisible).sort(taskSort);
@@ -1282,6 +1356,7 @@ function renderTasks() {
     return '<section class="col" data-col="' + key + '"><header><h2>' + title +
       '</h2><span class="n">' + badge + "</span></header>" +
       (key === "review" ? '<p class="hint">Your decision or approval is needed. Technical review stays in the work columns.</p>' : '') +
+      (key === "backlog" ? '<p class="hint">Parked until you promote it. Agents do not take their next card from here.</p>' : '') +
       '<div class="drop">' + cards + "</div></section>";
   }).join("");
   const owner = document.getElementById("task-owner");
@@ -1294,8 +1369,7 @@ function renderTasks() {
   document.querySelectorAll("#taskbar button[data-f]").forEach(b => {
     b.setAttribute("aria-pressed", tstate[b.dataset.f] === b.dataset.v ? "true" : "false");
   });
-  renderBacklog();
-  if (TAB === "tasks" || TAB === "backlog") taskStats();
+  if (TAB === "tasks") taskStats();
   try { localStorage.setItem("qa-board-tasks", JSON.stringify(tstate)); } catch (e) {}
   const active = TASKS.filter(t => !t.archived && t.status !== "backlog");
   const done = active.filter(t => t.status === "done").length;
@@ -1373,6 +1447,29 @@ document.addEventListener("drop", ev => {
   col.classList.remove("over");
   const id = ev.dataTransfer.getData("text/plain");
   if (id) moveTask(id, col.dataset.col);
+});
+
+// The menu stays open while you tick through it — hiding three columns is one
+// decision, not three trips to the same button — and closes on the next click
+// outside it or on Escape.
+document.getElementById("colsw").addEventListener("change", ev => {
+  const box = ev.target.closest("input[data-col-toggle]");
+  if (box) toggleCol(box.dataset.colToggle);
+});
+document.getElementById("colsw").addEventListener("click", ev => {
+  const all = ev.target.closest('button[data-col-toggle="*"]');
+  if (!all) return;
+  hidden = new Set();
+  try { localStorage.setItem("qa-board-cols", "[]"); } catch (e) {}
+  renderTasks();
+});
+document.addEventListener("click", ev => {
+  const dd = document.getElementById("colsw");
+  if (dd && dd.open && !dd.contains(ev.target)) dd.open = false;
+});
+document.addEventListener("keydown", ev => {
+  const dd = document.getElementById("colsw");
+  if (ev.key === "Escape" && dd && dd.open) dd.open = false;
 });
 
 document.addEventListener("click", ev => {
@@ -1673,7 +1770,9 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
         for s in surfaces
     )
     export = f'/api/qa/runs/{html.escape(run["id"])}/export.csv'
-    nav_bar = nav.bar(initial_tab or "qa", repo, env)
+    # /backlog lights the Tasks tab: it is that board with one column showing.
+    nav_bar = nav.bar("tasks" if initial_tab == "backlog" else (initial_tab or "qa"),
+                      repo, env)
 
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -1753,6 +1852,10 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
       <button data-f="archive" data-v="archived">Archived</button>
       <button data-f="archive" data-v="all">All</button>
     </div>
+    <details class="colsw" id="colsw">
+      <summary id="colsw-label">Columns<span class="chev"></span></summary>
+      <div class="colmenu" id="colmenu"></div>
+    </details>
   </div>
 </div></nav>
 
@@ -1766,16 +1869,6 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
   <div class="kan" id="kan"></div>
 
   <p class="tasknote" id="tasknote"></p>
-</section>
-
-<section id="view-backlog" hidden>
-  <div class="backlog-head">
-    <div><h2>Backlog</h2>
-      <p>Ideas and low priority work parked until you promote them. Agents do not receive these cards as their next work.</p>
-    </div>
-  </div>
-  <div class="backlog-grid" id="backlog"></div>
-  <p class="tasknote" id="backlognote"></p>
 </section>
 
 <dialog id="add" aria-label="Add a task"><form class="dwrap" id="compose">

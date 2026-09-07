@@ -8641,7 +8641,7 @@
       "priority": "P1",
       "cases": [],
       "created": "2026-09-07T12:42:48Z",
-      "updated": "2026-09-07T12:50:25Z",
+      "updated": "2026-09-07T13:10:10Z",
       "moves": [
         {
           "to": "todo",
@@ -8726,7 +8726,109 @@
           "by": "cli"
         }
       ]
+    },
+    {
+      "id": "T-0256",
+      "kind": "task",
+      "title": "Console pages hold one measure",
+      "status": "done",
+      "notes": "Home and the board sit on --console-page (1720px, 30px gutters); Logs and Scripts are edge-to-edge, so the nav brand and the first panel jump sideways as you move between tabs. Put every page on the one measure, including the bar over the runner.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-07T13:45:54Z",
+      "updated": "2026-09-07T14:01:34Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T13:45:54Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-07T13:47:44Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-07T14:01:34Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-07T14:01:34Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0257",
+      "kind": "bug",
+      "title": "The environment switch does not filter Home",
+      "status": "done",
+      "notes": "Selecting Production still renders the Local services panel, the working-copy panel and every script's run history. Scripts and Logs scope correctly; Home does not. The board (QA/Tasks/Backlog) has no per-environment data at all and should say so rather than pretend to filter.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-07T13:45:54Z",
+      "updated": "2026-09-07T14:01:34Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T13:45:54Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-07T13:47:44Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-07T14:01:34Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-07T14:01:34Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0258",
+      "kind": "task",
+      "title": "Backlog is a column on the board, and columns can be hidden",
+      "status": "done",
+      "notes": "Backlog is its own tab today. Put it on the Tasks board as the first column, before To do, and give every column a show/hide toggle (remembered per browser) so a 228-card Done column can be folded away.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-07T13:47:40Z",
+      "updated": "2026-09-07T14:01:34Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T13:47:40Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-07T13:47:44Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-07T14:01:34Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-07T14:01:34Z",
+          "by": "cli"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-07T13:05:36Z"
+  "updated": "2026-09-07T14:01:34Z"
 }

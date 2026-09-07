@@ -305,6 +305,9 @@ class Handler(BaseHTTPRequestHandler):
                     "id": run["id"], "title": run["title"],
                     "created": run["created"], "verdicts": 0,
                 }]
+                # /backlog is no longer a tab of its own — the backlog is the
+                # board's first column — but the address still resolves: the
+                # board opens with every other column folded away.
                 active = ("backlog" if path.startswith("/backlog") else
                           "tasks" if path.startswith("/tasks") else "qa")
                 html = board.page(catalogue, run, runs, verify.run(), active,

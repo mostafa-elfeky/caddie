@@ -31,14 +31,16 @@
   a { color: var(--accent); text-decoration: none; }
   a:hover { text-decoration: underline; }
 
-  /* Edge-to-edge like the runner, not a column like home: a log line is long
-     and the window is the only thing that should decide where it wraps. */
+  /* The same measure every other page holds to — nav.py's .cshell — but full
+     height, because the rows scroll inside it rather than under the window.
+     The gutters are the shell's, so the toolbar and the first timestamp start
+     on the line the first panel on home starts on. */
   .wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
   /* ---------- the toolbar ---------- */
   .bar {
     display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-    padding: 10px 18px; background: var(--panel);
+    padding-block: 10px; background: var(--panel);
     border-bottom: 1px solid var(--line); flex: none;
   }
   .bar label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .09em;
@@ -79,7 +81,7 @@
   .rows { flex: 1; min-height: 0; overflow: auto; }
   .row {
     display: grid; grid-template-columns: 176px 62px 132px 1fr;
-    gap: 12px; padding: 3px 18px; align-items: baseline;
+    gap: 12px; padding-block: 3px; align-items: baseline;
     border-bottom: 1px solid rgba(38,43,54,.5); cursor: pointer;
     font: 12.5px/1.5 var(--mono);
   }
@@ -100,14 +102,14 @@
   /* The whole document, for when the fields the table shows are not the ones
      that matter. This is the "expand the JSON" Kibana was mostly used for. */
   .raw {
-    margin: 0; padding: 10px 18px 14px 206px; background: var(--panel);
+    margin: 0; padding-block: 10px 14px; padding-inline-start: 188px; background: var(--panel);
     border-bottom: 1px solid var(--line);
     font: 11.5px/1.6 var(--mono); color: var(--muted);
     white-space: pre-wrap; word-break: break-word;
   }
   .raw .k { color: #c4b5fd; }
 
-  .empty { padding: 60px 20px; text-align: center; color: var(--faint); }
+  .empty { padding-block: 60px; text-align: center; color: var(--faint); }
   .empty h3 { color: var(--muted); font-size: 14px; font-weight: 600; margin: 0 0 8px; }
   .empty code { background: var(--panel); border: 1px solid var(--line); border-radius: 5px;
                 padding: 2px 6px; font: 12px/1 var(--mono); color: var(--text); }
@@ -116,7 +118,7 @@
 </head>
 <body>
 <!--NAV-->
-<div class="wrap">
+<div class="wrap cshell">
   <div class="bar">
     <label for="src">Source</label>
     <select id="src"></select>

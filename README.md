@@ -20,25 +20,34 @@ this folder:
 |---|---|
 | `scripts/` | `scripts.json` — the registry the Scripts tab runs — and the shell scripts it points at |
 | `qa/` | the case markdown, the compiled catalogue, and one JSON file per run of verdicts |
-| `tasks/` | `tasks.json`, the four columns of cards, and their screenshots under `shots/<id>/` |
+| `tasks/` | `tasks.json`, the six columns of cards, and their screenshots under `shots/<id>/` |
 
 Run logs stay outside it, in `.ops-runs/` at the repo root, because they are
 transient and gitignored. `.ops-runs/latest/output.log` is always the newest.
 
-## The four pages
+## The five pages
 
 | Address | What it answers |
 |---|---|
-| `/` | Home — the dashboard: local services, production, and this working copy across the top, then recent runs and what QA and the board say. The repo's traps and the agent roster fold out underneath |
-| `/scripts/local` | The script runner in the local environment: services, Docker, the database, the phones, the checks |
-| `/scripts/production` | The same runner pointed at askrafeeky.com: deploys, the smoke test, prod logs, store builds |
+| `/` | Home — the dashboard for whichever environment the switch is on: that environment's services or smoke checks, this working copy, its recent runs, and what QA and the board say. The repo's traps and the agent roster fold out underneath |
 | `/qa` | The 168 QA cases, what each has ever been judged, and what this run says |
-| `/tasks` | To do · In progress · In testing · Done |
+| `/tasks` | Backlog · To do · In progress · In testing · Needs your review · Done |
+| `/logs` | The log estate of the environment the switch is on |
+| `/scripts` | The script runner in that environment: services, Docker, the database, the phones, the checks locally; deploys, the smoke test, prod logs and store builds in production |
 
-Local and Production are one page with one environment showing; QA and Tasks
-are one page with one board showing. In both, the address follows the tab, which
-is why all four are linkable — and neither page carries a second strip of tabs
-of its own. `/scripts` and the pre-merge `/console` both mean the local one.
+QA and Tasks are one page with one board showing, and the address follows the
+tab, so both are linkable. `/scripts/local`, `/scripts/production` and the
+pre-merge `/console` all still resolve; the first two also choose the
+environment. `/backlog` was a page of its own until the backlog became the
+board's first column — it still resolves, and opens the board with every other
+column folded away.
+
+**The environment switch is global, and it is not a filter everywhere.** It
+scopes Home, Logs and Scripts, which read one environment's ports, logs and
+scripts. It does not scope QA and Tasks: a case and a card belong to the
+repository, not to a server. On those two pages the switch is drawn dimmed and
+says so in its tooltip, rather than sitting bright over content it is not
+touching. `nav.ENV_SCOPED` is the list.
 
 All five carry the same bar across the top — brand mark, the destinations,
 the repo path — written once in [`nav.py`](nav.py) and injected into the static
@@ -52,8 +61,9 @@ and verdict colours stayed distinct — those carry meaning.
 
 ### What home reads
 
-Three answers sit across the top, because the question is usually "which side is
-broken":
+Two answers sit across the top: the environment the switch is on, and this
+working copy. It showed both environments at once until the switch was made a
+filter — which meant reading the local ports while the bar said Production.
 
 - **Local** — the TCP check per declared port, the same one the sidebar dots use.
   It tries both loopbacks: vite binds `::1` only, and a v4-only check called the
@@ -66,7 +76,13 @@ broken":
   index.html for anything it does not route — a broken API answers 200 text/html
   and passes a status-code check.
 - **This working copy** — branch, how much is uncommitted, last commit. What is
-  checked out here, which is not what production is running.
+  checked out here, which is not what production is running. In Production it is
+  titled *what you would be deploying*, because that is the question it answers
+  there.
+
+Only the half on screen is polled: production is somebody else's server, and the
+local port checks are a socket a second. Recent runs is scoped the same way — a
+run belongs to the environment its script was declared in.
 
 `PROD_BASE_URL` points the production column somewhere else (staging, say).
 
@@ -152,9 +168,59 @@ ones. "Deploy to iPhone" uses it to pick the backend:
 }]
 ```
 
+### OTP/SMS safety
+
+The local Twilio account is live and **can send real SMS messages**. Never probe
+an OTP or phone-invite endpoint with a routable number you do not own and control.
+The provider's daily cap resets and is not a safety barrier: a request can still
+be delivered and charged. A `555`-looking fixture is only test data; by itself it
+does not isolate the transport or prove that delivery and charges are impossible.
+
+Automated phone/OTP checks must replace `SmsSender` with a mocked, intercepted,
+or otherwise controlled test transport before making the request. Use this
+existing regression command; both selected Spring integration tests declare
+`@MockitoBean SmsSender`, so outbound delivery is impossible:
+
+```bash
+./gradlew :services:rafeeqy-service:test \
+  --tests 'com.rafeeqy.domain.plan.InviteDeliveryContractIntegrationTest' \
+  --tests 'com.rafeeqy.domain.auth.OtpExposureEnabledIntegrationTest' --console=plain
+```
+
+`OTP_EXPOSE_IN_RESPONSE=true` only controls whether the generated code is echoed
+in the HTTP response. It does **not** disable, mock, or intercept SMS delivery.
+
+The Java API's Sign-in OTP option is deliberately resolved into the Spring
+command-line property passed through `bootRun --args`. Spring command-line
+properties outrank both `secrets.local.properties` and environment inherited
+by a long-lived Gradle daemon, so **Delivered only** reliably passes `false`
+and **Also in the response** reliably passes `true`. Keep both choices
+explicit; an environment variable by itself does not override an imported,
+already-resolved Spring property on this local stack.
+
 Scripts shell out to the real scripts. Don't reimplement a script's logic in
 the registry — [`DEPLOYMENT.md`](../../DEPLOYMENT.md) stays the canonical prose,
 the `.sh` files stay the canonical behaviour, and the registry is only a pointer.
+
+### AI model rows and the backend cache
+
+Do not normally update `app.config_admin.ai_model_*` with SQL. Use the authenticated admin settings
+API documented in [`DEPLOYMENT.md`](../../DEPLOYMENT.md#changing-ai-model-settings-locally): first
+`GET /api/admin/ai-settings`, then send the area's uppercase entry from the response `versions` map
+as the required `If-Match` header on `PUT /api/admin/ai-settings/{area}`. This validates the model,
+guards against lost updates, and evicts the cache. The GET value is an effective resolved model;
+fallbacks and the `CHAT`/`BEST_DEAL` per-plan overrides mean it need not equal one database row.
+
+The `aiModelSettings` cache is local to each Java process and has no expiry. Its first proxied read
+(often at startup) populates it; direct SQL neither signals nor evicts it. Supported `set`,
+`setVersioned`, reset, and explicit-refresh calls evict when invoked through Spring's proxy. Internal
+`resolvePlanModel` self-invocation bypasses that proxy, so do not describe all model reads as stale or
+all rows as read exactly once at boot.
+
+For an emergency **local** SQL edit, commit it and restart the `Java API (bootRun)` script on the
+Local page, keeping the current Relevance and Sign-in OTP selections. Never use
+`use-default-for-all` merely to refresh: it destructively removes every area override. This is not a
+production restart instruction; production remains a separately approved release operation.
 
 ## QA cases
 
@@ -212,7 +278,22 @@ Adding an entry point without a case row fails verification. That is the point.
 ## Tasks
 
 The QA tab answers *what has been proved*. The Tasks tab answers *what is being
-worked on*, in four columns — **To do, In progress, In testing, Done**.
+worked on*, in six columns — **Backlog, To do, In progress, In testing, Needs
+your review, Done**.
+
+Backlog is the first of them rather than a page of its own. It holds ideas and
+low priority work parked until you promote them, and agents do not take their
+next card from it; but it is the same card in the same file, so promoting one
+should be a move to the right like every other move, not a change of address.
+
+Six columns is more than most days need — Done alone is two hundred cards — so
+the **Columns** dropdown at the end of the filter bar folds any of them away,
+with each column's card count beside it. The choice is per browser
+(`localStorage`, not `tasks.json`): it is how one person is reading the board
+today, not a fact about the work. The last visible column cannot be unticked,
+because an empty board and a broken one look the same. What is folded away is
+also out of the figures over the board — those name the columns you are
+actually looking at.
 
 "In testing" is its own column rather than a footnote on "in progress" because
 of this repository's own rule: a change is not done because it compiles, it is
@@ -327,6 +408,8 @@ curl -s -X POST localhost:7777/api/tasks -H 'Content-Type: application/json' \
      -d '{"title":"Fix the thing","priority":"P1","cases":["QA-WEB-015"]}'
 curl -s -X POST localhost:7777/api/tasks/T-0001 -H 'Content-Type: application/json' \
      -d '{"status":"testing"}'
+curl -s -X POST localhost:7777/api/tasks/T-0001 -H 'Content-Type: application/json' \
+     -d '{"archived":true}'                # done cards only; false restores one
 curl -s -X POST localhost:7777/api/tasks/T-0001/delete
 ```
 
@@ -335,6 +418,14 @@ a case id that is not in this repository; `IDLE` clears a verdict. A screenshot
 arrives as base64 or a `data:` URL — the board has a `FileReader` and a
 multipart parser is not worth writing for this. `POST /api/tasks/<id>` is a
 patch: a field you do not send is a field left alone.
+
+The Tasks tab searches ids, titles, notes, owners and linked case ids, filters
+by owner/priority/archive state, and orders every column P0 through P3 before
+unprioritised work. Linked case verdicts sit on the card; when every linked case
+passes, the card offers a direct move to Done. Done cards can be archived and
+restored without deleting their history or screenshots. Browser and CLI writes
+share a file lock and replace `tasks.json` atomically, so concurrent edits do
+not overwrite each other.
 
 Once something is up, verify it in the real thing rather than by reading code:
 the browser tools against `localhost:5173`, the simulator tools for iOS,
