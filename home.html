@@ -38,7 +38,9 @@
   /* The measure and the gutters are nav.py's .cshell, so this page cannot
      drift from the board, the log reader or the runner. */
   .panels {
-    padding-block: 22px;
+    /* The gap above is the bar's now (nav.py, --console-top), so every page
+       starts at the same line; this page only owns the room at the end. */
+    padding-block: 0 22px;
     display: grid; gap: 16px; grid-template-columns: 1fr 1fr;
     align-items: start;
   }

@@ -279,8 +279,6 @@ code{font-family:"IBM Plex Mono",monospace;font-size:.9em;background:var(--surfa
   padding:1px 4px;border-radius:2px}
 .empty{display:none;padding:40px 0;text-align:center;color:var(--muted)}
 .loading{padding:64px 0;text-align:center;color:var(--muted);font-size:14px}
-footer{margin-top:52px;padding-top:18px;border-top:1px solid var(--line);font-size:13.5px;
-  color:var(--muted);max-width:70ch}
 
 /* -- the header's actions ---------------------------------------------------
    Two boards, one port. This row used to carry a strip of tabs saying QA cases
@@ -1927,19 +1925,7 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
 <dialog id="detail" aria-label="Task detail"></dialog>
 <dialog id="lightbox" class="lightbox"></dialog>
 
-<footer><p>Cases live in <code>tools/console/qa/cases.json</code> and verdicts in
-<code>tools/console/qa/runs/</code> &mdash; one file per run, both in the repository, so a verdict
-travels in the same diff as the case it judges. This page holds no copy of either: it reads
-<code>/api/cases</code> and <code>/api/history</code> on load, the same two endpoints every agent
-reads. Every run in that folder feeds the execution history, which is why a case can read
-<em>never run</em> here and still be years old.</p>
-<p>Tasks live in <code>tools/console/tasks/tasks.json</code>, in the same repository and for the same
-reason: a task is a claim about this codebase at this commit, so it travels in the diff that
-closes it. A card can name the case ids it will be closed against, and each one links to that
-case on the QA tab &mdash; which is where the claim is actually settled. Moving a card is a
-<code>POST</code> to <code>/api/tasks/&lt;id&gt;</code> and is written to the file immediately;
-every column change is kept on the card, so <em>done</em> carries when and by whom.</p>
-</footer></main>
+</main>
 
 <script>
 const RUN_ID = {js_literal(run["id"])};

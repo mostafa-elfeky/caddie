@@ -8915,7 +8915,94 @@
           "by": "cli"
         }
       ]
+    },
+    {
+      "id": "T-0262",
+      "kind": "task",
+      "title": "The tasks page ends in a paragraph nobody is reading",
+      "status": "done",
+      "notes": "board.py: the two footnotes about where cases.json and tasks.json live are documentation, and the README is where documentation goes.",
+      "owner": "",
+      "priority": "P3",
+      "cases": [],
+      "created": "2026-09-07T14:26:20Z",
+      "updated": "2026-09-07T14:28:36Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T14:26:20Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-07T14:28:36Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-07T14:28:36Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0263",
+      "kind": "bug",
+      "title": "Every page begins at a different distance below the bar",
+      "status": "done",
+      "notes": "Home gave itself 22px, the board, the log reader and the runner gave themselves none, so the toolbar sat flush against the header and the bar looked like it moved between tabs. The gap is nav.py's now (--console-top).",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-07T14:26:20Z",
+      "updated": "2026-09-07T14:28:36Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T14:26:20Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-07T14:28:36Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-07T14:28:36Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0264",
+      "kind": "bug",
+      "title": "A blocked script tells you to 'cd .'",
+      "status": "done",
+      "notes": "runner.py: the message is built for a reader on the Mac but spelled with the container's own cwd. It asks the daemon where /repo is mounted from and prints that instead; Copy on a blocked script now hands over the line to paste.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-07T14:26:20Z",
+      "updated": "2026-09-07T14:28:36Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T14:26:20Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-07T14:28:36Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-07T14:28:36Z",
+          "by": "cli"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-07T14:19:31Z"
+  "updated": "2026-09-07T14:28:36Z"
 }

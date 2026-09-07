@@ -100,6 +100,45 @@ IN_CONTAINER = (
 )
 
 
+def host_repo_root() -> str:
+    """REPO_ROOT as the Mac sees it.
+
+    Inside the container the repo is a bind mount at /repo, so the path this
+    process knows is meaningless in the terminal the reader is being sent to.
+    The daemon knows where the mount came from and its socket is already here
+    for `docker logs`, so ask it once and remember the answer.
+    """
+    global _HOST_REPO
+    if _HOST_REPO is not None:
+        return _HOST_REPO
+    _HOST_REPO = REPO_ROOT
+    if IN_CONTAINER:
+        me = os.environ.get("HOSTNAME", "")
+        fmt = ('{{range .Mounts}}{{if eq .Destination "%s"}}{{.Source}}'
+               "{{end}}{{end}}" % REPO_ROOT)
+        try:
+            out = subprocess.run(
+                ["docker", "inspect", "--format", fmt, me],
+                capture_output=True, text=True, timeout=5,
+            ).stdout.strip()
+            if out.startswith("/"):
+                _HOST_REPO = out
+        except Exception:
+            pass
+    return _HOST_REPO
+
+
+_HOST_REPO = None
+
+
+def host_cwd(script) -> str:
+    """The directory to stand in, spelled the way the Mac spells it."""
+    rel = script.get("cwd", ".")
+    root = host_repo_root()
+    return root if rel in (".", "", "./") else os.path.normpath(
+        os.path.join(root, rel))
+
+
 def blocked(script) -> str:
     """Why this script cannot run where the console is running, or ""."""
     if IN_CONTAINER and script.get("host"):
@@ -469,7 +508,7 @@ def start_script(script_id, chosen=None):
         # xcrun to not-find, and the useful sentence is this one, not bash's.
         return None, "%s runs on the Mac, not in the console container — %s. " \
                      "Run it from a terminal: cd %s && %s" % (
-                         script_id, why, script.get("cwd", "."), script["cmd"])
+                         script_id, why, host_cwd(script), script["cmd"])
     existing = live_run_for(script_id)
     if existing:
         return existing, "already running"
@@ -507,6 +546,10 @@ def state():
             # Run button, so the split is visible before it is discovered.
             "blocked": blocked(script),
         }
+        if entry["blocked"]:
+            # The line to paste, spelled for the Mac's filesystem rather than
+            # for /repo, which exists only in here.
+            entry["host_cmd"] = "cd %s && %s" % (host_cwd(script), script["cmd"])
         if script.get("port"):
             entry["port"] = script["port"]
             entry["port_open"] = port_open(script["port"])

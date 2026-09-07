@@ -491,7 +491,7 @@ function renderHeader() {
 
   const bits = [];
   if (script.blocked) bits.push('Runs on the Mac, not in the console container — '
-    + script.blocked + '. Copy takes the command.');
+    + script.blocked + '. Copy takes the line to paste: ' + (script.host_cmd || script.cmd));
   if (script.note) bits.push(script.note);
   const env = chosenEnv(script);
   for (const k of Object.keys(env).sort()) bits.push(k + '=' + env[k]);
@@ -642,6 +642,12 @@ function copyNow(text) {
 function copyReport() {
   const script = scriptById(selected);
   if (!script) return;
+  // A script that cannot run in here has no report to copy and never will,
+  // so Copy hands over the one thing that helps: the line to paste on the Mac.
+  if (script.blocked && !script.run) {
+    const line = script.host_cmd || script.cmd;
+    return copyNow(line) ? toast('Copied — paste it in a terminal') : openSheet(line, null);
+  }
   if (!script.run) return toast('Nothing to copy yet — run it first');
 
   const text = report.key === reportKey(script.run) ? report.text : null;

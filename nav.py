@@ -19,7 +19,7 @@ CSS = """
      light scrollbars — a white bar down the right of a black page — and light
      form controls to go with them. */
   color-scheme:dark;
-  --cnav-h:56px;
+  --cnav-h:56px; --console-top:22px;
   --cnav-ink:#e8eaf0;      /* what you read */
   --cnav-dim:#8b93a7;      /* what you read second */
   --cnav-faint:#636b7f;    /* what you read only when you look for it */
@@ -178,6 +178,12 @@ CSS = """
    what keeps the gap between the two documents from flashing white. When a
    real transition did run, `.vt` is set from `pagereveal` and this stands
    down - one animation, never two. */
+/* Every page starts the same distance below the bar. The pages are written by
+   four different hands - a static file, a generated board, a grid with a
+   sidebar - and each had its own idea of how close it could sit to the header,
+   which read as the bar moving between tabs. The gap is the bar's to give. */
+.cnav{margin-block-end:var(--console-top)}
+
 @keyframes console-arrive{from{opacity:0;transform:translateY(4px)}
                           to{opacity:1;transform:none}}
 body>:not(.cnav){animation:console-arrive .18s cubic-bezier(.22,1,.36,1) both}
