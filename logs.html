@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rafeeqy console — logs</title>
+<style>
+  /* The console's tokens, same as home and the board. */
+  :root {
+    --bg: #0e1014;
+    --panel: #15181f;
+    --panel-2: #1b1f28;
+    --line: #262b36;
+    --text: #e6e8ee;
+    --muted: #8b93a7;
+    --faint: #5c6478;
+    --accent: #8b5cf6;
+    --ok: #34d399;
+    --fail: #f87171;
+    --warn: #fbbf24;
+    --info: #60a5fa;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* Edge-to-edge like the runner, not a column like home: a log line is long
+     and the window is the only thing that should decide where it wraps. */
+  .wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+  /* ---------- the toolbar ---------- */
+  .bar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 10px 18px; background: var(--panel);
+    border-bottom: 1px solid var(--line); flex: none;
+  }
+  .bar label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .09em;
+               color: var(--faint); font-weight: 600; }
+  select, input[type=search] {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 7px; padding: 6px 9px; font: 12.5px/1.2 inherit; outline: 0;
+  }
+  select:focus, input[type=search]:focus { border-color: #3f4658; }
+  input[type=search] { min-width: 240px; font-family: var(--mono); }
+  select { max-width: 320px; }
+  .btn {
+    border: 1px solid var(--line); background: var(--panel-2); color: var(--muted);
+    border-radius: 7px; font: 12px/1 inherit; padding: 7px 11px; cursor: pointer;
+  }
+  .btn:hover { color: var(--text); border-color: #3a4152; }
+  .btn.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .spacer { margin-left: auto; }
+  .tally { font: 11.5px/1 var(--mono); color: var(--faint); white-space: nowrap; }
+  .tally b { color: var(--muted); font-weight: 600; }
+
+  /* Level pills double as the filter: clicking one is the filter most people
+     actually want, and the select is there for the rest. */
+  .levels { display: flex; gap: 4px; }
+  .lv {
+    border: 1px solid var(--line); background: var(--panel-2); color: var(--faint);
+    border-radius: 999px; font: 10.5px/1 inherit; letter-spacing: .06em;
+    text-transform: uppercase; font-weight: 600; padding: 6px 11px; cursor: pointer;
+  }
+  .lv:hover { color: var(--text); }
+  .lv.on { color: #fff; }
+  .lv[data-lv=error].on { background: rgba(248,113,113,.22); border-color: var(--fail); color: var(--fail); }
+  .lv[data-lv=warn].on  { background: rgba(251,191,36,.20); border-color: var(--warn); color: var(--warn); }
+  .lv[data-lv=info].on  { background: rgba(96,165,250,.18); border-color: var(--info); color: var(--info); }
+  .lv[data-lv=""].on    { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* ---------- the rows ---------- */
+  .rows { flex: 1; min-height: 0; overflow: auto; }
+  .row {
+    display: grid; grid-template-columns: 176px 62px 132px 1fr;
+    gap: 12px; padding: 3px 18px; align-items: baseline;
+    border-bottom: 1px solid rgba(38,43,54,.5); cursor: pointer;
+    font: 12.5px/1.5 var(--mono);
+  }
+  .row:hover { background: var(--panel); }
+  .row .t { color: var(--faint); white-space: nowrap; overflow: hidden; }
+  .row .s { color: var(--muted); white-space: nowrap; overflow: hidden;
+            text-overflow: ellipsis; }
+  .row .m { white-space: pre-wrap; word-break: break-word; min-width: 0; }
+  .row .l { font-size: 10px; letter-spacing: .07em; text-transform: uppercase;
+            font-weight: 700; color: var(--faint); }
+  .row.error { background: rgba(248,113,113,.06); }
+  .row.error .l { color: var(--fail); }
+  .row.error .m { color: #fecaca; }
+  .row.warn .l { color: var(--warn); }
+  .row.info .l { color: var(--info); }
+  .row.debug .l, .row.trace .l { color: var(--faint); }
+
+  /* The whole document, for when the fields the table shows are not the ones
+     that matter. This is the "expand the JSON" Kibana was mostly used for. */
+  .raw {
+    margin: 0; padding: 10px 18px 14px 206px; background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    font: 11.5px/1.6 var(--mono); color: var(--muted);
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .raw .k { color: #c4b5fd; }
+
+  .empty { padding: 60px 20px; text-align: center; color: var(--faint); }
+  .empty h3 { color: var(--muted); font-size: 14px; font-weight: 600; margin: 0 0 8px; }
+  .empty code { background: var(--panel); border: 1px solid var(--line); border-radius: 5px;
+                padding: 2px 6px; font: 12px/1 var(--mono); color: var(--text); }
+  .empty p { margin: 6px 0; font-size: 13px; }
+</style>
+</head>
+<body>
+<!--NAV-->
+<div class="wrap">
+  <div class="bar">
+    <label for="src">Source</label>
+    <select id="src"></select>
+
+    <div class="levels" id="levels">
+      <button class="lv on" data-lv="">All</button>
+      <button class="lv" data-lv="error">Error</button>
+      <button class="lv" data-lv="warn">Warn+</button>
+      <button class="lv" data-lv="info">Info+</button>
+    </div>
+
+    <input type="search" id="q" placeholder="search the message…" autocomplete="off">
+
+    <label for="since">Since</label>
+    <select id="since">
+      <option value="">everything</option>
+      <option value="15m">15 minutes</option>
+      <option value="1h">1 hour</option>
+      <option value="24h">24 hours</option>
+      <option value="7d">7 days</option>
+    </select>
+
+    <select id="limit" title="rows returned">
+      <option value="300">300 rows</option>
+      <option value="1000">1000 rows</option>
+      <option value="5000">5000 rows</option>
+    </select>
+
+    <span class="spacer"></span>
+    <span class="tally" id="tally"></span>
+    <button class="btn" id="live" title="refresh every 5 seconds">● Live</button>
+    <button class="btn" id="refresh">Refresh</button>
+  </div>
+
+  <div class="rows" id="rows"></div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let LIVE = false, timer = null;
+// Every load takes a ticket. A reply whose ticket is no longer the newest is
+// dropped rather than rendered: change the source and the level quickly and the
+// two fetches can land out of order, which would leave the rows showing one
+// filter while the controls claim the other. A "busy, skip this one" guard is
+// worse — it drops the newer request, which is the one the user just asked for.
+let seq = 0;
+
+const esc = (s) => String(s == null ? "" : s)
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+// 2026-07-19T17:22:08.125707955Z -> 07-19 17:22:08.125 — the date matters when
+// the inbox spans days, the nanoseconds never do.
+function stamp(ts) {
+  if (!ts) return "—";
+  const m = /^(\d{4})-(\d\d)-(\d\d)[T ]([\d:]{8})(\.\d{1,3})?/.exec(ts);
+  return m ? `${m[2]}-${m[3]} ${m[4]}${m[5] || ""}` : ts.slice(0, 19);
+}
+
+function params() {
+  const p = new URLSearchParams();
+  p.set("source", $("src").value || "prod");
+  const lv = document.querySelector(".lv.on");
+  if (lv && lv.dataset.lv) p.set("level", lv.dataset.lv);
+  if ($("q").value.trim()) p.set("q", $("q").value.trim());
+  if ($("since").value) p.set("since", $("since").value);
+  p.set("limit", $("limit").value);
+  return p;
+}
+
+async function loadSources() {
+  const r = await fetch("/api/logs/sources").then((x) => x.json());
+  const sel = $("src");
+  const keep = sel.value;
+  let html = "";
+  if (r.files && r.files.length) {
+    html += `<option value="prod">Production — all ${r.files.length} file(s)</option>`;
+    html += `<optgroup label="Production files">`;
+    for (const f of r.files) {
+      html += `<option value="file:${esc(f.name)}">${esc(f.name)} · ${Math.round(f.bytes / 1024)}KB</option>`;
+    }
+    html += `</optgroup>`;
+  }
+  if (r.containers && r.containers.length) {
+    html += `<optgroup label="Local containers">`;
+    for (const c of r.containers) {
+      html += `<option value="docker:${esc(c.name)}">${c.up ? "●" : "○"} ${esc(c.name)}</option>`;
+    }
+    html += `</optgroup>`;
+  }
+  sel.innerHTML = html || `<option value="prod">nothing to read</option>`;
+  if (keep) sel.value = keep;
+  if (!sel.value) sel.selectedIndex = 0;
+  return r;
+}
+
+function rowHtml(row, i) {
+  const lv = row.level || "";
+  const svc = row.service || row.source || "";
+  return `<div class="row ${esc(lv)}" data-i="${i}">`
+    + `<span class="t">${esc(stamp(row.ts))}</span>`
+    + `<span class="l">${esc(lv || "·")}</span>`
+    + `<span class="s" title="${esc(svc)}">${esc(svc)}</span>`
+    + `<span class="m">${esc(row.message)}</span>`
+    + `</div>`;
+}
+
+let ROWS = [];
+
+async function load() {
+  const mine = ++seq;
+  toUrl();
+  try {
+    const r = await fetch("/api/logs?" + params()).then((x) => x.json());
+    if (mine !== seq) return;
+    ROWS = r.rows || [];
+    const box = $("rows");
+    if (!ROWS.length) {
+      box.innerHTML = emptyHtml(r);
+    } else {
+      box.innerHTML = ROWS.map(rowHtml).join("");
+    }
+    const c = r.counts || {};
+    const bits = ["error", "warn", "info", "debug", "trace", "other"]
+      .filter((k) => c[k]).map((k) => `${c[k]} ${k}`);
+    $("tally").innerHTML = `<b>${r.returned}</b> of ${r.matched} matched`
+      + (r.truncated ? " (capped)" : "")
+      + (bits.length ? ` · ${esc(bits.join(", "))}` : "")
+      + ` · ${r.scanned} scanned in ${r.took_ms}ms`;
+  } catch (e) {
+    if (mine !== seq) return;
+    $("rows").innerHTML = `<div class="empty"><h3>The console could not read the logs</h3><p>${esc(e)}</p></div>`;
+  }
+}
+
+function emptyHtml(r) {
+  const src = (r.source || "").startsWith("docker:");
+  if (src) {
+    return `<div class="empty"><h3>Nothing in this container's log</h3>`
+      + `<p>Nothing matched, or the container has written nothing yet.</p></div>`;
+  }
+  return `<div class="empty"><h3>The production inbox is empty</h3>`
+    + `<p>Prod logs are pulled down on demand — nothing here talks to the server on its own.</p>`
+    + `<p>Run <code>prod-logs</code> on the Production tab (needs <code>infra/monitoring/.env</code>),`
+    + ` then come back.</p></div>`;
+}
+
+// Click a row for the whole document — the fields the table leaves out.
+$("rows").addEventListener("click", (e) => {
+  const row = e.target.closest(".row");
+  if (!row) return;
+  const next = row.nextElementSibling;
+  if (next && next.classList.contains("raw")) { next.remove(); return; }
+  const data = ROWS[Number(row.dataset.i)];
+  if (!data) return;
+  const body = data.raw
+    ? JSON.stringify(data.raw, null, 2)
+    : data.message + "\n\n(this line was not JSON — shown exactly as written)";
+  const pre = document.createElement("pre");
+  pre.className = "raw";
+  pre.textContent = body;
+  row.after(pre);
+});
+
+document.querySelectorAll(".lv").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll(".lv").forEach((x) => x.classList.remove("on"));
+  b.classList.add("on");
+  load();
+}));
+
+let typing = null;
+$("q").addEventListener("input", () => {
+  clearTimeout(typing);
+  typing = setTimeout(load, 260);
+});
+["src", "since", "limit"].forEach((id) => $(id).addEventListener("change", load));
+$("refresh").addEventListener("click", load);
+$("live").addEventListener("click", () => {
+  LIVE = !LIVE;
+  $("live").classList.toggle("on", LIVE);
+  clearInterval(timer);
+  if (LIVE) { timer = setInterval(load, 5000); load(); }
+});
+
+// ---- the view lives in the address bar ----------------------------------
+// Kibana's one genuinely load-bearing habit: a filtered view you can paste to
+// somebody. Without this, "the postgres errors" is six clicks to describe and
+// nothing to link to.
+function toUrl() {
+  const p = params();
+  p.delete("limit");
+  if ($("limit").value !== "300") p.set("limit", $("limit").value);
+  if (p.get("source") === "prod") p.delete("source");
+  const qs = p.toString();
+  history.replaceState(null, "", qs ? "?" + qs : location.pathname);
+}
+
+function fromUrl() {
+  const p = new URLSearchParams(location.search);
+  const src = p.get("source");
+  if (src) {
+    // The source may name a container that is gone, or a file the fetcher has
+    // not pulled yet; an option that is not there must not select silently.
+    const found = [...$("src").options].some((o) => o.value === src);
+    if (found) $("src").value = src;
+  }
+  const lv = p.get("level") || "";
+  const pill = document.querySelector(`.lv[data-lv="${CSS.escape(lv)}"]`);
+  if (pill) {
+    document.querySelectorAll(".lv").forEach((x) => x.classList.remove("on"));
+    pill.classList.add("on");
+  }
+  if (p.get("q")) $("q").value = p.get("q");
+  if (p.get("since")) $("since").value = p.get("since");
+  if (p.get("limit")) $("limit").value = p.get("limit");
+}
+
+loadSources().then(() => { fromUrl(); load(); });
+setInterval(loadSources, 30000);
+</script>
+</body>
+</html>

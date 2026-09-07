@@ -59,19 +59,21 @@ CSS = """
 
 # href, label, and the id the page knows the destination by.
 #
-# What you read comes first — home, then the two boards — and the two
+# What you read comes first — home, then the boards — and the two
 # environments you act in sit at the end, where the runner is.
 #
 # Two of these are one page each showing one half of itself: QA cases and Tasks
 # are the two boards, Local and Production are the script runner in one
 # environment or the other. Both pages used to carry their own strip of tabs
 # under this bar, which meant two rows of tabs saying the same thing at two
-# sizes. The strip is gone; this bar is the only switch. The board flips its two
+# sizes. The strip is gone; this bar is the only switch. The board flips its three
 # client-side, the runner reloads (it is a static page and a single fetch).
 ITEMS = [
     ("/", "Home", "home"),
     ("/qa", "QA cases", "qa"),
     ("/tasks", "Tasks", "tasks"),
+    ("/backlog", "Backlog", "backlog"),
+    ("/logs", "Logs", "logs"),
     ("/scripts/local", "Local", "local"),
     ("/scripts/production", "Production", "production"),
 ]

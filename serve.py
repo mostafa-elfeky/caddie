@@ -4,12 +4,14 @@
     python3 tools/console/serve.py            # http://localhost:7777
     python3 tools/console/serve.py --port 8888 --no-open
 
-Four pages, one process:
+Five pages, one process:
 
     /            home — what is up, what ran, the rules worth remembering
     /scripts     the script runner: click one, watch it stream
     /qa          the QA catalogue and its verdicts
-    /tasks       the four-column board of what is being worked on
+    /tasks       the work board, including decisions waiting for your review
+    /logs        what the servers said — production's fetched JSON and the
+                 local containers, which is what the ELK stack used to be for
 
 They used to be two servers on two ports, which meant two places to look and
 two answers to "where does this stand". Everything the tool knows now lives
@@ -44,6 +46,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import board  # noqa: E402
 import build  # noqa: E402
 import health  # noqa: E402
+import logs  # noqa: E402
 import nav  # noqa: E402
 import runner  # noqa: E402
 import store  # noqa: E402
@@ -54,6 +57,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = runner.REPO_ROOT
 HOME_FILE = os.path.join(HERE, "home.html")
 SCRIPTS_FILE = os.path.join(HERE, "scripts.html")
+LOGS_FILE = os.path.join(HERE, "logs.html")
 PAGES_DIR = runner.PAGES_DIR
 
 # 127.0.0.1 by default: this is a local tool, not something on the network.
@@ -122,11 +126,12 @@ def _tasks_csv(data: dict) -> bytes:
     """One row per task — the shape a spreadsheet or a status mail wants."""
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(["id", "kind", "status", "priority", "title", "owner", "cases",
+    writer.writerow(["id", "kind", "status", "archived", "priority", "title", "owner", "cases",
                      "screenshots", "created", "updated", "notes"])
     for task in data.get("tasks", []):
         writer.writerow([
             task.get("id", ""), task.get("kind", "task"), task.get("status", ""),
+            task.get("archived", False),
             task.get("priority", ""), task.get("title", ""), task.get("owner", ""),
             " ".join(task.get("cases", [])), len(tasks.shots_for(task.get("id", ""))),
             task.get("created", ""), task.get("updated", ""), task.get("notes", ""),
@@ -182,8 +187,10 @@ def qa_next(requested: str | None = None) -> dict:
             "last_at": seen["last_at"] if seen else "",
         })
     pending.sort(key=lambda c: (order.get(c["priority"], 9), c["id"]))
-    rank = {"doing": 0, "testing": 1, "todo": 2}
-    cards = [t for t in tasks.read()["tasks"] if t["status"] != "done"]
+    rank = {"doing": 0, "testing": 1, "todo": 2, "review": 3}
+    # Parked work is not offered to agents as their next active card.
+    cards = [t for t in tasks.read()["tasks"]
+             if t["status"] not in ("done", "backlog")]
     cards.sort(key=lambda t: (rank.get(t["status"], 9),
                               order.get(t.get("priority") or "", 9), t["id"]))
     return {
@@ -279,16 +286,19 @@ class Handler(BaseHTTPRequestHandler):
                         "/console", "/console/"):
                 return self._page(SCRIPTS_FILE, "local", "Local")
 
-            if path in ("/qa", "/qa/", "/tasks", "/tasks/"):
+            if path in ("/logs", "/logs/"):
+                return self._page(LOGS_FILE, "logs")
+
+            if path in ("/qa", "/qa/", "/tasks", "/tasks/", "/backlog", "/backlog/"):
                 catalogue = build.read()
                 run = _current_run((query.get("run") or [None])[0])
                 runs = store.list_runs() or [{
                     "id": run["id"], "title": run["title"],
                     "created": run["created"], "verdicts": 0,
                 }]
-                html = board.page(catalogue, run, runs, verify.run(),
-                                  "tasks" if path.startswith("/tasks") else "qa",
-                                  REPO_ROOT)
+                active = ("backlog" if path.startswith("/backlog") else
+                          "tasks" if path.startswith("/tasks") else "qa")
+                html = board.page(catalogue, run, runs, verify.run(), active, REPO_ROOT)
                 return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
 
             if path.startswith("/pages/"):
@@ -322,6 +332,20 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/api/health/repo":
                 return self._json(health.repo())
+
+            # -- logs -------------------------------------------------------
+            if path == "/api/logs/sources":
+                return self._json(logs.sources())
+
+            if path == "/api/logs":
+                return self._json(logs.read(
+                    source=(query.get("source") or ["prod"])[0],
+                    limit=(query.get("limit") or [logs.DEFAULT_LIMIT])[0],
+                    level=(query.get("level") or [""])[0],
+                    q=(query.get("q") or [""])[0],
+                    since=(query.get("since") or [""])[0],
+                    order=(query.get("order") or ["desc"])[0],
+                ))
 
             # -- scripts ----------------------------------------------------
             if path == "/api/scripts/state":
@@ -509,7 +533,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"deleted": task_id})
                 # Absent keys are left alone, so the board can send one field.
                 fields = {k: body[k] for k in
-                          ("title", "status", "notes", "owner", "priority", "cases", "kind")
+                          ("title", "status", "notes", "owner", "priority", "cases", "kind",
+                           "archived")
                           if k in body}
                 try:
                     return self._json(tasks.update(rest, body.get("by", "board"), **fields))
@@ -585,7 +610,7 @@ def main():
     server = ThreadingHTTPServer((HOST, args.port), Handler)
     server.daemon_threads = True
     url = "http://localhost:%d" % args.port
-    print("console   →  %s   (/scripts · /qa · /tasks)" % url)
+    print("console   →  %s   (/scripts · /qa · /tasks · /backlog)" % url)
     print("repo      →  %s" % REPO_ROOT)
     print("run logs  →  %s" % os.path.relpath(runner.RUNS_DIR, REPO_ROOT))
     print("Ctrl-C to quit (running scripts are killed with it).")
