@@ -25,6 +25,7 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 PORT = os.environ.get("CONSOLE_PORT", os.environ.get("OPS_PORT", "7777"))
@@ -354,6 +355,94 @@ def tool_card_shot(args):
         ", %d KB smaller" % (saved // 1024) if saved > 1024 else "")
 
 
+def tool_card_note(args):
+    """Append to a card's notes rather than replacing them.
+
+    card_move takes notes too, but they replace. Closing a card honestly is
+    plan-plus-outcome, so replacing throws away the half that says what was
+    intended — and doing it as read-then-write costs the old prose twice, once
+    coming out and once going back in. The read happens here instead, where
+    nothing it returns lands in anyone's transcript.
+    """
+    card_id = args.get("card", "")
+    text = (args.get("note") or "").strip()
+    if not text:
+        return "nothing to append \u2014 pass the note to add."
+    card, err = get_json("/api/tasks/" + card_id)
+    if err:
+        return err
+    card = (card or {}).get("task", card) or {}
+    if not card.get("id"):
+        return "no card %s on this board." % card_id
+    before = (card.get("notes") or "").rstrip()
+    notes = (before + "\n\n" + text) if before else text
+    ok, body = http("/api/tasks/" + card_id,
+                    {"notes": notes, "by": args.get("by") or "agent"})
+    if not ok:
+        return body
+    return "%s \u2014 note appended (%d chars on the card now)." % (card_id, len(notes))
+
+
+# --- what the server said -----------------------------------------------------
+
+def tool_logs_search(args):
+    """A filtered window on a log source, never the log itself."""
+    source = args.get("source") or "prod"
+    params = ["source=" + urllib.parse.quote(source),
+              "limit=%d" % max(1, min(int(args.get("limit") or 40), 200))]
+    for key in ("level", "q", "since"):
+        if args.get(key):
+            params.append("%s=%s" % (key, urllib.parse.quote(str(args[key]))))
+    data, err = get_json("/api/logs?" + "&".join(params))
+    if err:
+        return err
+    rows = data.get("rows") or []
+    tally = ", ".join("%d %s" % (n, k) for k, n in
+                      sorted((data.get("counts") or {}).items()))
+    head = "%s \u2014 %d matched of %d scanned%s" % (
+        source, data.get("matched", 0), data.get("scanned", 0),
+        (" \u00b7 " + tally) if tally else "")
+    if not rows:
+        return head + "\nNothing matched. Widen the window, or check the source " \
+                      "name with an empty search."
+    out = [head, "showing %d, newest first:" % len(rows)]
+    for r in rows:
+        out.append("  %s %-5s %-22s %s" % (
+            (r.get("ts") or "")[:19], (r.get("level") or "")[:5],
+            (r.get("service") or r.get("source") or "")[:22],
+            (r.get("message") or "").replace("\n", " ")[:150]))
+    if data.get("truncated"):
+        out.append("  \u2026 %d more matched. Narrow with level or q rather than "
+                   "raising limit." % (data["matched"] - len(rows)))
+    return "\n".join(out)
+
+
+def tool_qa_verify(args):
+    """Every shipped entry point, against the cases that claim to cover it."""
+    report, err = get_json("/api/qa/verify")
+    if err:
+        return err
+    counts = report.get("counts") or {}
+    inventories = {k: v for k, v in counts.items()
+                   if k not in ("cases", "unlaned")}
+    out = ["%d case(s) against %s" % (
+        counts.get("cases", 0),
+        ", ".join("%d %s" % (n, k.lower()) for k, n in sorted(inventories.items()))
+        or "no project inventory (nothing under verify.checks)")]
+    problems = report.get("problems") or []
+    if not problems:
+        out.append("No gaps: every entry point has a case row.")
+        return "\n".join(out)
+    out.append("%d problem(s) \u2014 something shipped that no case covers:" % len(problems))
+    for line in problems[:25]:
+        out.append("  " + line)
+    if len(problems) > 25:
+        out.append("  \u2026 and %d more." % (len(problems) - 25))
+    out.append("A gap is a card, not a case to invent on the spot: file it, then "
+               "author the case in the lane it belongs to.")
+    return "\n".join(out)
+
+
 # --- what QA has proved -------------------------------------------------------
 
 def tool_qa_state(args):
@@ -579,6 +668,27 @@ TOOLS = [
         "fn": tool_card_shot,
     },
     {
+        "name": "card_note",
+        "description":
+            "Add to what a card says, without losing what it said. card_move "
+            "also takes notes, but those replace: a card closed honestly carries "
+            "the plan it was filed with AND what actually happened, so append "
+            "the outcome rather than overwriting the intent. Use it whenever you "
+            "learn something the next session would need — a trap paid for, why "
+            "an approach was abandoned, what proves the fix.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "card": {"type": "string", "description": "Card id, e.g. T-0142."},
+                "note": {"type": "string",
+                         "description": "What to add. It is appended after a "
+                                        "blank line, not merged into the prose."},
+            },
+            "required": ["card", "note"],
+        },
+        "fn": tool_card_note,
+    },
+    {
         "name": "qa_state",
         "description":
             "What QA has proved: the cases in this project, which ones this run "
@@ -614,6 +724,45 @@ TOOLS = [
             "required": ["case", "status"],
         },
         "fn": tool_qa_record,
+    },
+    {
+        "name": "logs_search",
+        "description":
+            "What the server actually said, filtered. Use this instead of "
+            "reading a log file: a log read whole is the most expensive mistake "
+            "available to you, and it buries the four lines that matter. Ask "
+            "with a level or a search term first and widen only if nothing "
+            "matches. Sources are 'prod' (every shipped-in file merged), "
+            "'docker:<container>' for a running one, or 'file:<path>' for a "
+            "single file — call it with no source to see what exists.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "source": {"type": "string",
+                           "description": "'prod', 'docker:<container>' or "
+                                          "'file:<relative path>'. Default prod."},
+                "level": {"type": "string", "enum": ["error", "warn", "info", "debug", "trace"],
+                          "description": "This level and worse."},
+                "q": {"type": "string", "description": "Substring of the message."},
+                "since": {"type": "string",
+                          "description": "A window, e.g. 15m, 2h, 3d. Default everything."},
+                "limit": {"type": "integer",
+                          "description": "Rows returned, 1-200. Default 40. Narrow "
+                                         "with level or q before raising this."},
+            },
+        },
+        "fn": tool_logs_search,
+    },
+    {
+        "name": "qa_verify",
+        "description":
+            "Hold every shipped entry point against the cases that claim to "
+            "cover it, and name what has none. Run it BEFORE calling a piece of "
+            "work done, not after: a route with no case row is untested however "
+            "green the suite looked. A gap it reports is a card to file, not a "
+            "case to invent on the spot.",
+        "inputSchema": {"type": "object", "properties": {}},
+        "fn": tool_qa_verify,
     },
 ]
 

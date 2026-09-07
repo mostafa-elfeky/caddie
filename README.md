@@ -433,7 +433,7 @@ its verdicts to a stopped server.
 While the console is running on :7777, Claude can drive it directly instead of
 waiting to be told what happened — no copying, no screenshots.
 
-**As tools.** [`mcp_server.py`](mcp_server.py) exposes ten, registered in
+**As tools.** [`mcp_server.py`](mcp_server.py) exposes thirteen, registered in
 `.mcp.json` at the repo root, so a new Claude Code session finds them in its
 tool list without being told the console exists:
 
@@ -448,12 +448,23 @@ tool list without being told the console exists:
 | `card_move` | Move the card as the work moves — doing, testing, done |
 | `card_shot` | Attach the before/after that proves a visible change |
 | `qa_state` | What QA has proved; with a case id, that case's whole history |
+| `card_note` | Append to a card without losing what it already said |
 | `qa_record` | A verdict against a case, in an environment, after executing it |
+| `qa_verify` | Every shipped entry point against the cases covering it |
+| `logs_search` | A filtered window on a log source, never the log itself |
 
-Ten is where it stops. Every tool costs context in every session that loads the
-server, so a wider surface would make agents worse rather than better — and the
+Thirteen is close to where it stops, and the line is drawn by frequency times
+the cost of getting it wrong, not by coverage. Every tool costs context in
+every session that loads the server — all ~30 console actions would be roughly
+4,850 tokens charged to sessions that never touch the board, against ~2,150 for
+these — so a wider surface would make agents worse rather than better. The
 descriptions carry the workflow, not just the arguments, because a tool an
 agent can reach but does not know when to use is a tool it uses wrongly.
+
+Some things are left off deliberately. The CSV exports are for a spreadsheet,
+`/api/scripts/stream` is for the live page, and `archive`, `restore`, `rm` and
+`unshot` stay shell-only: a destructive board action should cost a considered
+command rather than sit one token away in an agent's autocomplete.
 
 **As curl:**
 
