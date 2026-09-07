@@ -9516,9 +9516,34 @@
           "by": "cli"
         }
       ]
+    },
+    {
+      "id": "T-0274",
+      "kind": "task",
+      "sprint": "S-01",
+      "title": "One line above the scripts rail: find, and fold all",
+      "status": "done",
+      "notes": "A search box filters the sidebar by script, section or page name and opens every surviving section while it has text in it; the button beside it collapses all sections, or expands them all once they are closed. Escape in the box clears it without closing the sheet.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-07T15:39:44Z",
+      "updated": "2026-09-07T15:39:44Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T15:39:44Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-07T15:39:44Z",
+          "by": "cli"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-07T15:37:31Z",
+  "updated": "2026-09-07T15:39:44Z",
   "sprints": [
     {
       "id": "S-01",

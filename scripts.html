@@ -53,6 +53,32 @@
   }
 
 
+  /* One line above the rail: find a script by name, or fold the whole menu
+     away. Thirty scripts in six sections is faster to type at than to hunt
+     through, and the fold is the way back to the six-line view. */
+  .sidehead {
+    display: flex; align-items: center; gap: 6px; flex: none;
+    padding: 8px; border-bottom: 1px solid var(--line);
+  }
+  .sidehead input[type=search] {
+    flex: 1; min-width: 0; background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px;
+    font: 12px/1.2 var(--mono); outline: 0;
+  }
+  .sidehead input[type=search]:focus { border-color: #3f4658; }
+  .sidehead input[type=search]::placeholder { color: var(--faint); }
+  .sidehead .fold {
+    flex: none; width: 28px; height: 28px; display: grid; place-items: center;
+    border: 1px solid var(--line); background: var(--panel-2); color: var(--muted);
+    border-radius: 7px; cursor: pointer; padding: 0;
+  }
+  .sidehead .fold:hover { color: var(--text); border-color: #3f4658; }
+  .sidehead .fold:disabled { opacity: .35; cursor: default; }
+  .sidehead .fold:disabled:hover { color: var(--muted); border-color: var(--line); }
+  .sidehead .fold svg { width: 13px; height: 13px; }
+  /* Nothing matched: say so where the rows would have been. */
+  .list .none { padding: 14px 10px; color: var(--faint); font-size: 12px; }
+
   .list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 8px 16px; }
   /* A section head is a toggle, not a label: six closed sections read as a menu,
      where thirty open scripts read as a wall. */
@@ -217,6 +243,10 @@
 <div class="shell cshell">
 
 <aside>
+  <div class="sidehead">
+    <input type="search" id="find" placeholder="find a script…" autocomplete="off" spellcheck="false">
+    <button class="fold" id="fold" type="button" title="Collapse all"></button>
+  </div>
   <div class="list" id="list"></div>
 </aside>
 
@@ -275,6 +305,12 @@ function setOpen(key, on) {
   opened[key] = on;
   try { localStorage.setItem('console.sections', JSON.stringify(opened)); } catch (e) {}
 }
+// While the filter box has something in it every surviving section is open:
+// what you asked for should be on screen, not one click behind a chevron. The
+// remembered state is untouched, so clearing the box restores the menu you had.
+let query = '';
+const isOpen = (key) => query ? true : !!opened[key];
+const hit = (text) => text.toLowerCase().includes(query);
 
 const scriptById = (id) => state.scripts.find(t => t.id === id);
 const isLive = (t) => t.run && t.run.status === 'running';
@@ -344,8 +380,9 @@ function markLive(envs) {
 // lands mid-render and reset the sidebar's scroll position.
 let listSig = null;
 function renderList(force) {
-  const shown = state.scripts.filter(t => t.env === env);
-  const sig = JSON.stringify([env, selected, opened, shown.map(t =>
+  const shown = state.scripts.filter(t => t.env === env)
+    .filter(t => !query || hit(t.name) || hit(t.group));
+  const sig = JSON.stringify([env, selected, opened, query, shown.map(t =>
     [t.id, t.name, t.group, t.port_open, t.run && t.run.status])]);
   if (!force && sig === listSig) return;
   listSig = sig;
@@ -359,15 +396,22 @@ function renderList(force) {
     host.appendChild(section(name, shown.filter(t => t.group === name)));
   }
   host.appendChild(pageSection());
+  if (!host.childNodes.length) {
+    const none = host.appendChild(document.createElement('div'));
+    none.className = 'none';
+    none.textContent = 'Nothing here matches “' + query + '”.';
+  }
+  renderFold();
 }
 
 // Pages sit under every environment: they belong to the repo, not to one column
 // of scripts, and opening one should never depend on which tab is showing.
 function pageSection() {
   const frag = document.createDocumentFragment();
-  if (!pages.length) return frag;
-  const rows = head(frag, 'pages', 'Pages', pages.length, false);
-  for (const page of pages) {
+  const list = pages.filter(p => !query || hit(p.title) || hit(p.file) || hit('pages'));
+  if (!list.length) return frag;
+  const rows = head(frag, 'pages', 'Pages', list.length, false);
+  for (const page of list) {
     const a = document.createElement('a');
     a.className = 'page';
     a.href = page.url;
@@ -388,7 +432,7 @@ function pageSection() {
 // is a class flip rather than a rebuild.
 function head(frag, key, label, count, live) {
   const h = document.createElement('button');
-  h.className = 'sec' + (opened[key] ? ' open' : '');
+  h.className = 'sec' + (isOpen(key) ? ' open' : '');
   h.appendChild(document.createElement('span')).className = 'chev';
   h.appendChild(document.createElement('span')).textContent = label;
   if (live) h.appendChild(document.createElement('i'));
@@ -399,7 +443,7 @@ function head(frag, key, label, count, live) {
   frag.appendChild(h);
 
   const rows = document.createElement('div');
-  rows.hidden = !opened[key];
+  rows.hidden = !isOpen(key);
   frag.appendChild(rows);
   return rows;
 }
@@ -704,6 +748,49 @@ $('btn-copy').onmousedown = () => { const t = scriptById(selected); if (t) prime
 $('sheet-copy').onclick = () => { if (copyNow($('sheet-text').value)) { toast('Copied'); closeSheet(); } };
 $('sheet-close').onclick = closeSheet;
 $('sheet').onclick = (e) => { if (e.target === $('sheet')) closeSheet(); };
+// ---------- the rail's own line ----------
+
+// Every section the rail can show for the environment on screen, in the order
+// it draws them — the set the fold button acts on.
+function sectionKeys() {
+  const keys = [...new Set(state.scripts.filter(t => t.env === env).map(t => t.group))]
+    .map(g => env + '/' + g);
+  if (pages.length) keys.push('pages');
+  return keys;
+}
+
+const FOLD_IN  = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4-3 4 3M4 10l4 3 4-3"/></svg>';
+const FOLD_OUT = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3l4 3 4-3M4 13l4-3 4 3"/></svg>';
+
+// One button, two jobs: while anything is open it closes everything, and once
+// everything is closed it opens everything. The icon says which one you get.
+function renderFold() {
+  const b = $('fold');
+  const anyOpen = sectionKeys().some(k => opened[k]);
+  b.innerHTML = anyOpen ? FOLD_IN : FOLD_OUT;
+  b.title = anyOpen ? 'Collapse all' : 'Expand all';
+  b.disabled = !!query;
+}
+
+$('fold').onclick = () => {
+  const keys = sectionKeys();
+  const on = !keys.some(k => opened[k]);
+  keys.forEach(k => setOpen(k, on));
+  renderList(true);
+};
+
+$('find').addEventListener('input', (e) => {
+  query = e.target.value.trim().toLowerCase();
+  renderList(true);
+});
+$('find').addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !$('find').value) return;
+  e.stopPropagation();          // Escape here empties the box, it does not close the sheet
+  $('find').value = '';
+  query = '';
+  renderList(true);
+});
+
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
 
 refresh();
