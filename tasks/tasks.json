@@ -9541,9 +9541,109 @@
           "by": "cli"
         }
       ]
+    },
+    {
+      "id": "T-0275",
+      "kind": "task",
+      "sprint": "S-01",
+      "title": "Cockpit: read the project from config.json, not from where the tool sits",
+      "status": "todo",
+      "notes": "The engine derives every root from its own file location (parents[2] in cases.py, ../.. in runner.py, logs.py, health.py), which is what makes it a Rafeeqy-only tool. Invert it: a selected project path in, .console/config.json read for name, prod base URL, health checks, log sources and route-coverage globs. This card is the seam everything else depends on.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [],
+      "created": "2026-09-07T15:57:03Z",
+      "updated": "2026-09-07T15:57:03Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T15:57:03Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0276",
+      "kind": "task",
+      "sprint": "S-01",
+      "title": "Cockpit: move the project's data into .console/, in the new layout",
+      "status": "todo",
+      "notes": "scripts/scripts.json + scripts/bin/ | board/backlog.json + board/sprints/S-01-*.json + board/shots/<id>/ | qa/lanes/, qa/runs/, qa/reports/ | var/ for everything generated (cases.json, cases.csv, the root-level .ops-runs/, lock files), gitignored. The rest of .console/ is committed. Needs a migration that moves tools/console's data without losing 274 cards or the QA history.",
+      "owner": "",
+      "priority": "P1",
+      "cases": [],
+      "created": "2026-09-07T15:57:03Z",
+      "updated": "2026-09-07T15:57:03Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T15:57:03Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0277",
+      "kind": "task",
+      "sprint": "S-01",
+      "title": "Cockpit: split the board by sprint so finished rounds stop changing",
+      "status": "todo",
+      "notes": "tasks.json is one file holding every card; every write rewrites all of it and two agents on one repo collide. One file per sprint plus backlog.json means a closed round's file never changes again. tasks.py's read/write and the lock have to follow.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-07T15:57:03Z",
+      "updated": "2026-09-07T15:57:03Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T15:57:03Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0278",
+      "kind": "task",
+      "sprint": "S-01",
+      "title": "Cockpit: lift the Rafeeqy knowledge out of the engine into config",
+      "status": "todo",
+      "notes": "verify.py reads apps/storefront/src/App.tsx, apps/backoffice/src/App.tsx and services/rafeeqy-service/; health.py hardcodes askrafeeky.com and a four-row CHECKS list; logs.py points at infra/monitoring/logs-inbox; home.html carries Rafeeqy prose; Dockerfile sets COMPOSE_PROJECT_NAME=trynbuy. All of it becomes config.json data. import_kiwi.py is a spent one-off and can go.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-07T15:57:03Z",
+      "updated": "2026-09-07T15:57:03Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T15:57:03Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0279",
+      "kind": "task",
+      "sprint": "S-01",
+      "title": "Cockpit: downscale screenshots on task shot",
+      "status": "todo",
+      "notes": "board/shots/ is committed on purpose — evidence outside git is not evidence — but tasks/shots/ is already 32 MB of untouched 1728px PNGs. Resize and recompress on attach.",
+      "owner": "",
+      "priority": "P3",
+      "cases": [],
+      "created": "2026-09-07T15:57:03Z",
+      "updated": "2026-09-07T15:57:03Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T15:57:03Z",
+          "by": "cli"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-07T15:39:44Z",
+  "updated": "2026-09-07T15:57:03Z",
   "sprints": [
     {
       "id": "S-01",
