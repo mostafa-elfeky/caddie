@@ -7,7 +7,7 @@ embedded as JSON and the page filters and records against them.
 Two different questions are on this page and they are kept visually apart. The
 *run* answers "what did this round prove". The *history* answers "has this case
 ever been executed, when, by whom, and did it pass then" — across every run in
-`tools/console/qa/runs/`. A board that only knows the current run will call a
+`.console/qa/runs/`. A board that only knows the current run will call a
 case that has passed in every round for a year "not run", which is how a green
 release gets built on nothing.
 """
@@ -970,7 +970,7 @@ document.getElementById("newrun").addEventListener("click", async () => {
    The tasks board.
 
    Same page, same files-in-the-repository idea as the QA half: every change
-   here is a POST that rewrites tools/console/tasks/tasks.json before the card moves, so
+   here is a POST that rewrites the project's board files before the card moves, so
    what the board shows and what the repository holds cannot drift apart.
    ========================================================================== */
 

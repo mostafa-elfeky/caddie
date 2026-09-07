@@ -5,10 +5,14 @@
 # that answers "what is running, what failed, what is open" is the thing that
 # is not running. In the Compose project it restarts with Docker.
 #
-# The source is NOT copied in — the repo is bind-mounted at /repo. The console
-# reads its registry, cases and cards off disk on every request, so editing
+# The source is NOT copied in — the project is bind-mounted at /repo, and the
+# console reads that project's .console/ off disk on every request. Editing
 # tools/console/*.py and restarting the container is the whole edit loop, and
 # there is no image to rebuild when a script is added.
+#
+# COCKPIT_PROJECT names the project inside the container. It is the one thing
+# that has to change to point this image at a different repository — mount it
+# at a different path and set this to match.
 #
 # What it can do in here: the boards, the logs (the host's own containers,
 # through the mounted socket), health, git, and every script that is really
@@ -37,6 +41,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # a second postgres fighting for 5432. The host runs the same file from
 # .../trynbuy, so this is the name to keep answering to.
 ENV COMPOSE_PROJECT_NAME=trynbuy \
+    COCKPIT_PROJECT=/repo \
     CONSOLE_HOST=0.0.0.0 \
     CONSOLE_PORT=7777 \
     CONSOLE_IN_CONTAINER=1 \

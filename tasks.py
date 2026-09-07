@@ -1,7 +1,7 @@
 """Where the work items live, beside the cases that judge them.
 
 The QA half of this board answers "what has been proved". This half answers
-"what is being worked on" — one JSON file, `tools/console/tasks/tasks.json`, in the
+"what is being worked on" — JSON files under the project's `.console/board/`, in the
 repository, for the same reason verdicts are: a task is a claim about this
 codebase at this commit, and it should travel in the same diff as the change
 that closes it. No database, no login, stdlib only.

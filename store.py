@@ -1,6 +1,6 @@
 """Where run results live, and what every run together says about a case.
 
-One JSON file per run, under `tools/console/qa/runs/`, in the repository. That is
+One JSON file per run, under the project's `.console/qa/runs/`. That is
 the whole storage layer, and it is deliberate: a verdict is evidence about a
 commit, so it belongs beside the commit and travels in the same diff as the case
 it judges. Nothing here needs a database or a login.

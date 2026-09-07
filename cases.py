@@ -1,6 +1,6 @@
 """Read the repository's QA cases.
 
-The markdown under `tools/console/qa/*/scenarios/` is the definition of every
+The markdown under `.console/qa/lanes/*/scenarios/` is the definition of every
 case, and this module is the only thing that parses it. Nothing here caches:
 the board re-reads on every request, so editing a case file and refreshing the
 page is the whole edit loop.

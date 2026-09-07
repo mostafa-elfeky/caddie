@@ -167,11 +167,22 @@ QA_DOCS = QA_DIR / "docs"
 # Everything generated. Safe to delete, never committed, and the one directory
 # a project's .gitignore has to know about.
 VAR_DIR = DATA / "var"
-CASES_JSON = _pick(VAR_DIR / "cases.json", QA_DIR / "cases.json")
-CASES_CSV = _pick(VAR_DIR / "cases.csv", QA_DIR / "cases.csv")
+# Generated paths take no fallback once the project has a .console/: there is
+# nothing to lose by writing them in the new place, because everything here is
+# rebuilt from something else. A project with no .console/ at all keeps writing
+# where it always did, so an unmigrated checkout is untouched.
+_GENERATED_HERE = DATA.exists()
+
+
+def _generated(name: str, legacy: Path) -> Path:
+    return (VAR_DIR / name) if _GENERATED_HERE else legacy
+
+
+CASES_JSON = _generated("cases.json", QA_DIR / "cases.json")
+CASES_CSV = _generated("cases.csv", QA_DIR / "cases.csv")
 # Script output. Was `.ops-runs/` at the project root, which put a tool's
 # scratch directory in the same listing as the project's own source.
-RUN_LOGS = _pick(VAR_DIR / "runs", ROOT / ".ops-runs")
+RUN_LOGS = _generated("runs", ROOT / ".ops-runs")
 
 
 def relative(path) -> str:

@@ -21,13 +21,28 @@
 #   tools/console/console task rm <T-0001>
 #   tools/console/console task sprint ["Sprint 4"]   # list rounds, or open the next
 #
-# Everything the tool owns lives under tools/console/: scripts/ (the registry and
-# the shell scripts), qa/ (case markdown, catalogue, run files) and tasks/ (cards
-# and their screenshots).
+# Everything about the project lives in that project's own .console/: config.json,
+# scripts/ (the registry and the scripts it names), qa/ (case markdown and run
+# files), board/ (cards and their screenshots) and var/ (generated, not committed).
+#
+# Which project: $COCKPIT_PROJECT, or the nearest .console/ above the working
+# directory. Pass --project <path> to any subcommand to say it explicitly.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
+
+# --project <path> anywhere in the arguments picks the project, and is removed
+# before the subcommand sees it. Everything downstream reads the environment.
+ARGS=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --project) export COCKPIT_PROJECT="$(cd "$2" && pwd)"; shift 2 ;;
+    --project=*) export COCKPIT_PROJECT="$(cd "${1#*=}" && pwd)"; shift ;;
+    *) ARGS+=("$1"); shift ;;
+  esac
+done
+set -- "${ARGS[@]+"${ARGS[@]}"}"
 PY="${PYTHON:-python3}"
 BASE="${CONSOLE_URL:-http://localhost:7777}"
 
@@ -64,7 +79,8 @@ for s in runner.load_scripts():
     "$PY" -c "
 import sys; sys.path.insert(0, '$HERE')
 import build
-print(build.build()['count'], 'cases compiled to tools/console/qa/cases.json and cases.csv')" ;;
+import project
+print(build.build()['count'], 'cases compiled to', project.relative(project.CASES_JSON), 'and cases.csv')" ;;
 
   verify)
     "$PY" -c "

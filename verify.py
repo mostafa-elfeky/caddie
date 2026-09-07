@@ -7,32 +7,17 @@ does every shipped entry point have one. Ported from the Kiwi installation's
 
 from __future__ import annotations
 
-import re
+import importlib.util
 
-from cases import FLOWS, REPO, load, duplicates
+import project
+from cases import load, duplicates
 
-TRACE = FLOWS / "coverage-traceability.md"
-
-WEB_DYNAMIC_ROUTES = {
-    r"product\/(\d+)": "/product/:id",
-    r"rentals\/(\d+)": "/rentals/:id",
-    r"registry\/([a-zA-Z0-9]+)": "/registry/:slug",
-    r"u\/(\d+)": "/u/:id",
-    r"plans\/(\d+)": "/plans/:id",
-    r"book\/(\d+)": "/book/:id?type=TRY|RENT",
-    r"category\/(.+)": "/category/:id",
-    r"guides\/([a-z0-9-]+)": "/guides/:slug",
-    r"merchant\/stores\/([A-Za-z0-9_-]+)(\/design)?": "/merchant/stores/:code",
-}
-WEB_PREFIX_ROUTES = {"/compare/": "/compare/:slug", "/category/": "/category/:id"}
-WEB_STATIC_OVERRIDES = {"/plans/invite/accept": "/plans/invite/accept?token"}
-MOBILE_ROUTE_SOURCES = (
-    ("apps", "mobile", "lib", "core", "router", "app_router.dart"),
-    # Mounted from app_router but declared apart, so the inventory misses every
-    # Store Hub screen unless this file is read too.
-    ("apps", "mobile", "lib", "features", "store", "routing", "store_routes.dart"),
-)
-
+# The table a project keeps its coverage argument in. Under `.console/qa/docs/`
+# since the migration; the old place is still read so an unmigrated project
+# verifies the same.
+TRACE = next((p for p in (project.QA_DOCS / "coverage-traceability.md",
+                          project.QA_DIR / "coverage-traceability.md")
+              if p.exists()), project.QA_DOCS / "coverage-traceability.md")
 
 def _covered(trace: str, token: str) -> bool:
     escaped = token.replace("|", "\\|")
@@ -43,46 +28,29 @@ def _covered(trace: str, token: str) -> bool:
     )
 
 
-def _web_routes() -> set[str]:
-    source = (REPO / "apps" / "storefront" / "src" / "App.tsx").read_text()
-    routes = {"/"}
-    for route in re.findall(r'(?:===|!==)\s*["\'](/[^"\']*)["\']', source):
-        if not route.startswith(("/api", "//")):
-            routes.add(WEB_STATIC_OVERRIDES.get(route, route))
-    for prefix in re.findall(r'\.startsWith\(["\'](/[^"\']+)["\']\)', source):
-        if prefix.startswith(("/api", "//")):
-            continue
-        if prefix not in WEB_PREFIX_ROUTES:
-            raise RuntimeError(f"Unrecognized Storefront route prefix in App.tsx: {prefix}")
-        routes.add(WEB_PREFIX_ROUTES[prefix])
-    patterns = set(re.findall(r'\.match\(/\^\\/(.+?)\$/\)', source))
-    unknown = sorted(patterns - WEB_DYNAMIC_ROUTES.keys())
-    if unknown:
-        raise RuntimeError("Unrecognized Storefront dynamic route(s): " + ", ".join(unknown))
-    routes.update(WEB_DYNAMIC_ROUTES[p] for p in patterns)
-    return routes
 
+def _project_checks() -> dict:
+    """Inventories the project supplies, as {label: {token, ...}}.
 
-def _mobile_routes() -> set[str]:
-    routes: set[str] = set()
-    for parts in MOBILE_ROUTE_SOURCES:
-        source = REPO.joinpath(*parts).read_text()
-        # `Uri(path: '/${host}${path}')` is a value being built, not a route.
-        routes.update(r for r in re.findall(r"path:\s*'([^']+)'", source) if "$" not in r)
-    return routes
-
-
-def _backoffice_pages() -> set[str]:
-    source = (REPO / "apps" / "backoffice" / "src" / "App.tsx").read_text()
-    m = re.search(r"type ActivePage = (.*);", source)
-    if not m:
-        raise RuntimeError("Could not find Backoffice ActivePage inventory")
-    return set(re.findall(r'"([^"]+)"', m.group(1)))
-
-
-def _controllers() -> set[str]:
-    root = REPO / "services" / "rafeeqy-service" / "src" / "main"
-    return {p.stem for p in root.rglob("*Controller.java")}
+    Which files declare a route, and how a route reads once declared, is
+    project shaped in a way no configuration flattens — a React switch, a Dart
+    router and a Spring controller are three different parsing problems. So the
+    tool does not guess: a project drops a module in `.console/checks/`
+    exposing `inventories()`, names it in config, and everything it returns is
+    held to the same traceability rule. A project that names none still gets
+    the checks that need no project knowledge.
+    """
+    found: dict = {}
+    for name in (project.CONFIG.get("verify") or {}).get("checks") or []:
+        path = project.DATA / "checks" / (name + ".py")
+        if not path.exists():
+            raise RuntimeError("config names check %r, but %s does not exist"
+                               % (name, project.relative(path)))
+        spec = importlib.util.spec_from_file_location("cockpit_check_" + name, path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        found.update(module.inventories(project.ROOT))
+    return found
 
 
 def run() -> dict:
@@ -102,21 +70,18 @@ def run() -> dict:
             fail(f"{case.id} is not executable — missing {', '.join(case.missing)}")
     report["counts"]["unlaned"] = sum(1 for c in catalogue if not c.lane)
 
+    inventories = _project_checks()
+    if not inventories:
+        # Nothing to trace is not a pass and not a failure: it is a project
+        # that has not asked for route coverage.
+        report["counts"]["traced inventories"] = 0
+        return report
+
     trace = TRACE.read_text(encoding="utf-8")
-    for label, tokens in (
-        ("Storefront route", _web_routes()),
-        ("Mobile route", _mobile_routes()),
-        ("Spring controller", _controllers()),
-    ):
+    for label, tokens in sorted(inventories.items()):
         report["counts"][label] = len(tokens)
         for token in sorted(tokens):
             if not _covered(trace, token):
                 fail(f"{label} missing a CASE row: {token}")
-
-    pages = _backoffice_pages()
-    report["counts"]["Backoffice page"] = len(pages)
-    for page in sorted(pages):
-        if not _covered(trace, page) or not _covered(trace, f"/{page}"):
-            fail(f"Backoffice page missing a CASE row: {page}")
 
     return report

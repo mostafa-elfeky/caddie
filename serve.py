@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Rafeeqy console — scripts, QA cases and tasks on one port.
+"""Cockpit — one project's scripts, QA cases and tasks on one port.
 
     python3 tools/console/serve.py            # http://localhost:7777
     python3 tools/console/serve.py --port 8888 --no-open
@@ -14,10 +14,12 @@ Five pages, one process:
                  local containers, which is what the ELK stack used to be for
 
 They used to be two servers on two ports, which meant two places to look and
-two answers to "where does this stand". Everything the tool knows now lives
-under tools/console/: `scripts/` (the registry and the shell scripts it points
-at), `qa/` (the case markdown, the compiled catalogue, the run files) and
-`tasks/` (the cards and their screenshots).
+two answers to "where does this stand". Everything the tool knows about a
+project lives in that project's own `.console/`: `config.json` (what the tool
+cannot guess), `scripts/` (the registry and the scripts it points at), `qa/`
+(the case markdown and the run files), `board/` (the cards and their
+screenshots) and `var/` (everything generated). Which project that is comes
+from $COCKPIT_PROJECT, or from walking up for a `.console/` — see project.py.
 
 Start it from a terminal so it inherits that shell's PATH — pnpm, flutter,
 gcloud and docker all have to be findable by the scripts it runs.
@@ -48,6 +50,7 @@ import build  # noqa: E402
 import health  # noqa: E402
 import logs  # noqa: E402
 import nav  # noqa: E402
+import project
 import runner  # noqa: E402
 import store  # noqa: E402
 import tasks  # noqa: E402
@@ -634,9 +637,12 @@ def main():
     server = ThreadingHTTPServer((HOST, args.port), Handler)
     server.daemon_threads = True
     url = "http://localhost:%d" % args.port
-    print("console   →  %s   (/scripts · /qa · /tasks · /backlog)" % url)
+    print("console   →  %s   (/scripts · /qa · /tasks · /logs)" % url)
+    print("project   →  %s%s" % (project.NAME,
+                                 "" if project.CONFIG_FILE.exists() else "  (no config.json)"))
     print("repo      →  %s" % REPO_ROOT)
-    print("run logs  →  %s" % os.path.relpath(runner.RUNS_DIR, REPO_ROOT))
+    print("data      →  %s" % project.relative(project.DATA))
+    print("run logs  →  %s" % project.relative(runner.RUNS_DIR))
     print("Ctrl-C to quit (running scripts are killed with it).")
     if not args.no_open:
         threading.Timer(0.4, lambda: webbrowser.open(url)).start()

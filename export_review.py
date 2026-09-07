@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import project
 import board  # noqa: E402
 import build  # noqa: E402
 import store  # noqa: E402
@@ -208,7 +209,7 @@ def build_page() -> str:
 <style>{board.CSS}{EXTRA_CSS}</style>
 
 <header class="top"><div class="wrap">
-  <p class="eyebrow">rafeeqy &middot; tools/console/qa</p>
+  <p class="eyebrow">{project.NAME} &middot; .console/qa</p>
   <h1>QA Case Catalogue</h1>
   <p class="lede">Every executable case in the repository &mdash; all {catalogue["count"]},
   old and new &mdash; with what it last said, when, and in whose run. A case existing means
@@ -263,7 +264,7 @@ def build_page() -> str:
 <p class="empty" id="empty">Nothing matches that combination.</p>
 <footer><p>Read-only. Verdicts are recorded on the board itself &mdash;
 <code>tools/console/console</code>, then <code>localhost:7777/qa</code> &mdash; and land in
-<code>tools/console/qa/runs/</code> in the repository. The history above is every one of those
+<code>.console/qa/runs/</code> in the repository. The history above is every one of those
 run files read together, including the sixteen imported from the Kiwi install this tool
 replaced.</p></footer></main>
 
