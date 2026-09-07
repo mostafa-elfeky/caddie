@@ -1,29 +1,69 @@
 # The console
 
-One local page for the three things this repo asks every day: **run a script**,
-**say what QA proved**, **say what is being worked on**. Personal tool, one
-machine, localhost only.
+One local page for the three things a repository asks every day: **run a
+script**, **say what QA proved**, **say what is being worked on**. Personal
+tool, one machine, localhost only.
 
 ```bash
-tools/console/console            # http://localhost:7777
+tools/console/console                      # http://localhost:7777
+tools/console/console --project ../other   # ... pointed somewhere else
 ```
 
 Stdlib Python only — the system `python3` is enough, no venv, no dependencies,
-no container, no login. `pnpm console` from the repo root does the same thing.
+no login. `pnpm console` from the repo root does the same thing.
 
-It was two tools until 2026-09-01: an ops console on :7777 and a QA board on
-:7788, each with its own port, its own page and its own answer to "where does
-this stand". They are one server now, and everything the tool owns lives in
-this folder:
+## It is a tool you point at a project
 
-| Folder | What is in it |
+The code here knows nothing about Rafeeqy. Everything about a project lives in
+that project's own `.console/`, and which project that is comes from
+`$COCKPIT_PROJECT`, or `--project`, or — like git finding its root — the
+nearest `.console/` above the working directory.
+
+| In `<project>/.console/` | What is in it |
 |---|---|
-| `scripts/` | `scripts.json` — the registry the Scripts tab runs — and the shell scripts it points at |
-| `qa/` | the case markdown, the compiled catalogue, and one JSON file per run of verdicts |
-| `tasks/` | `tasks.json`, the six columns of cards, and their screenshots under `shots/<id>/` |
+| `config.json` | what the tool cannot guess: the project's name, its production URL and the read-only checks worth making against it, where the log inbox is, which extra checks it supplies |
+| `scripts/` | `scripts.json` — the registry the Scripts tab runs — and `bin/`, the scripts it points at |
+| `board/` | `meta.json`, `backlog.json`, one file per sprint under `sprints/`, and screenshots under `shots/<id>/` |
+| `qa/` | `lanes/` (the case markdown), `runs/` (one JSON file per run of verdicts), `docs/` (the notes around them) |
+| `checks/` | optional python modules the project supplies for `verify` — see below |
+| `home.html` | optional: the project's own notes, injected into the front page |
+| `var/` | everything generated — the compiled catalogue, script run logs, lock files. **The only part that is gitignored** |
 
-Run logs stay outside it, in `.ops-runs/` at the repo root, because they are
-transient and gitignored. `.ops-runs/latest/output.log` is always the newest.
+Everything else in `.console/` is committed on purpose: a board, a verdict and a
+registry are that project's record and have to travel with the repository.
+`var/runs/latest/output.log` is always the newest script output.
+
+**Adding a project** is one directory: create `.console/config.json` with a
+name, and the five pages work. `python3 tools/console/migrate.py --apply` is
+what moved this project's data out of the tool, and is idempotent.
+
+### What a project describes about itself
+
+```jsonc
+{
+  "name": "Rafeeqy",
+  "prod": {
+    "base_url": "https://askrafeeky.com",
+    "checks": [ { "label": "API", "path": "/api/config/settings",
+                  "kind": "json", "needle": "rentalMode", "why": "config settings" } ]
+  },
+  "logs":   { "inbox": "infra/monitoring/logs-inbox", "containers": true },
+  "verify": { "checks": ["routes"] }
+}
+```
+
+A `kind: "json"` check is failed by an HTML answer — a broken API route that
+falls through to the SPA answers 200 `text/html` and would pass a
+status-code-only check. A project that configures no production gets a panel
+that says so, rather than a green tick earned by probing nothing.
+
+`verify.checks` names modules in `.console/checks/`, each exposing
+`inventories(repo) -> {label: {token, ...}}`. Every token they return has to
+appear in a CASE row of the traceability table. Which files declare a route,
+and how a route reads once declared, is project shaped in a way no
+configuration flattens — a React switch, a Dart router and a Spring controller
+tree are three different parsing problems — so the tool does not guess. This
+project's is [`.console/checks/routes.py`](../../.console/checks/routes.py).
 
 ## The five pages
 
@@ -97,7 +137,7 @@ run belongs to the environment its script was declared in.
   another terminal.
 - Long-running scripts (dev servers) get a **stop** button that kills the whole
   process group, not just the shell.
-- Every run is written to `.ops-runs/<timestamp>_<script>/output.log` alongside
+- Every run is written to `.console/var/runs/<timestamp>_<script>/output.log` alongside
   a `meta.json` with the command, exit code and duration.
 
 Scripts run with the PATH of the shell that launched the server, topped up with
@@ -123,7 +163,7 @@ it (`NotAllowedError`). If the write is refused anyway, the report opens in a
 textarea with everything already selected — ⌘C, Esc.
 
 If you'd rather have Claude run the thing itself, the footer shows the log path
-— "read `.ops-runs/latest/output.log` and fix it" works just as well.
+— "read `.console/var/runs/latest/output.log` and fix it" works just as well.
 
 ### Adding a script
 
@@ -393,7 +433,7 @@ its verdicts to a stopped server.
 While the console is running on :7777, Claude can drive it directly instead of
 waiting to be told what happened — no copying, no screenshots.
 
-**As tools.** [`mcp_server.py`](mcp_server.py) exposes four, registered in
+**As tools.** [`mcp_server.py`](mcp_server.py) exposes ten, registered in
 `.mcp.json` at the repo root, so a new Claude Code session finds them in its
 tool list without being told the console exists:
 
@@ -403,8 +443,17 @@ tool list without being told the console exists:
 | `ops_run` | Start a script, wait for it, return the full report. Services return straight away |
 | `ops_report` | The paste-ready report for a run; defaults to the newest |
 | `ops_stop` | Kill a run's process group |
+| `board_state` | What is being worked on. Read before starting anything |
+| `card_add` | File the work **before** doing it |
+| `card_move` | Move the card as the work moves — doing, testing, done |
+| `card_shot` | Attach the before/after that proves a visible change |
+| `qa_state` | What QA has proved; with a case id, that case's whole history |
+| `qa_record` | A verdict against a case, in an environment, after executing it |
 
-The QA and task halves need no wrapper — they are small JSON on the same port.
+Ten is where it stops. Every tool costs context in every session that loads the
+server, so a wider surface would make agents worse rather than better — and the
+descriptions carry the workflow, not just the arguments, because a tool an
+agent can reach but does not know when to use is a tool it uses wrongly.
 
 **As curl:**
 
@@ -412,7 +461,7 @@ The QA and task halves need no wrapper — they are small JSON on the same port.
 curl -s localhost:7777/api/state                       # everything: scripts, ports, QA, cards,
                                                        #   the last prod reading, git
 curl -s localhost:7777/api/scripts/state               # scripts and live port checks only
-curl -s localhost:7777/api/health/prod                 # is askrafeeky.com up (cached 120s)
+curl -s localhost:7777/api/health/prod                 # is the configured prod up (cached 120s)
 curl -s "localhost:7777/api/health/prod?force=1"       # ... check it now
 curl -s localhost:7777/api/health/repo                 # branch, uncommitted count, last commit
 curl -s "localhost:7777/api/scripts/report?run=<id>"   # the paste-ready report
@@ -473,5 +522,6 @@ the browser tools against `localhost:5173`, the simulator tools for iOS,
 - No container. The QA board used to have one; the merged server runs scripts on
   ptys it owns, which a container cannot do, so it runs on the host like the
   rest of this tool. `docker-compose.yml` no longer has a `qa-board` service.
-- `docs/test-flows/` is now `tools/console/qa/`, and `docs/tasks/` is
-  `tools/console/tasks/`.
+- `docs/test-flows/` became `tools/console/qa/` and `docs/tasks/` became
+  `tools/console/tasks/`; both moved again in 2026-09 to `.console/qa/` and
+  `.console/board/` when the console became a tool you point at a project.
