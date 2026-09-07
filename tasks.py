@@ -19,6 +19,7 @@ definition — it is the pile you pull the next round from, not part of one.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -191,6 +192,25 @@ def _read_unlocked() -> dict:
     if not isinstance(data, dict) or not isinstance(data.get("tasks"), list):
         return {"tasks": []}
     return data
+
+
+def version() -> str:
+    """A cheap fingerprint of the board on disk, for polling.
+
+    The board is 744 KB of JSON; asking for all of it every few seconds to find
+    out whether anything moved is the most expensive way to learn "no". Stat is
+    free by comparison, and the split into one file per sprint means a closed
+    round's file does not even change its mtime, so this is stable exactly when
+    the board is.
+    """
+    marks = []
+    for path in sorted(BOARD_DIR.rglob("*.json")):
+        try:
+            st = path.stat()
+        except OSError:
+            continue
+        marks.append("%s:%s:%s" % (path.name, st.st_mtime_ns, st.st_size))
+    return hashlib.sha1("|".join(marks).encode()).hexdigest()[:16] if marks else "empty"
 
 
 def read() -> dict:

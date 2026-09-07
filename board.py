@@ -1374,11 +1374,17 @@ async function attachShots(id, files) {
 function renderColumnSwitches() {
   const counts = {};
   COLS.forEach(([key]) => { counts[key] = 0; });
+  // The same scope the columns themselves use. Without it Done counted every
+  // card ever finished, so the menu said 259 next to a column showing 4 — and
+  // the number you are shown beside a column has to be that column's.
+  const sprint = activeSprint();
   TASKS.forEach(t => {
     if (tstate.archive === "active" && t.archived) return;
     if (tstate.archive === "archived" && !t.archived) return;
     const key = t.status || "todo";
-    if (key in counts) counts[key]++;
+    if (!(key in counts)) return;
+    if (sprint !== "all" && key !== "backlog" && (t.sprint || "") !== sprint) return;
+    counts[key]++;
   });
   const shown = COLS.length - hidden.size;
   document.getElementById("colsw-label").innerHTML = "Columns" + (hidden.size
@@ -1512,7 +1518,52 @@ async function reloadTasks() {
   TASKS = file.tasks || [];
   SPRINTS = file.sprints || [];
   CURRENT_SPRINT = file.sprint || "";
+  BOARD_VERSION = await boardVersion();
   renderTasks();
+}
+
+/* ---- keeping up with everyone else -------------------------------------- */
+/* The board is not only edited here: an agent moves a card over MCP, the CLI
+   writes one from a terminal, and the page had no idea until someone pressed
+   reload. It cannot poll the board itself to find out — that is 744 KB to
+   learn "nothing happened". So it polls a fingerprint of the files instead,
+   31 bytes, and fetches the board only when that changes. */
+const BOARD_POLL_MS = 4000;
+let BOARD_VERSION = null;
+let boardTimer = null;
+
+async function boardVersion() {
+  try {
+    const res = await fetch("/api/tasks/version", { cache: "no-store" });
+    return res.ok ? (await res.json()).version : null;
+  } catch (e) { return null; }        // the console going down is not an error here
+}
+
+function boardBusy() {
+  // Never pull the ground out from under someone mid-edit: a detail dialog
+  // open, or a half-typed card in the composer, means the reload waits for the
+  // next tick rather than discarding what they were doing.
+  const detail = document.getElementById("detail");
+  if (detail && detail.open) return true;
+  const title = document.querySelector("#compose input.title");
+  return !!(title && title.value.trim());
+}
+
+async function pollBoard() {
+  if (TAB !== "tasks" || document.hidden || boardBusy()) return;
+  const seen = await boardVersion();
+  if (seen && BOARD_VERSION && seen !== BOARD_VERSION) await reloadTasks();
+  else if (seen && !BOARD_VERSION) BOARD_VERSION = seen;
+}
+
+function startBoardPoll() {
+  if (boardTimer) return;
+  boardTimer = setInterval(pollBoard, BOARD_POLL_MS);
+  // A tab that was hidden for an hour should be right the moment it is looked
+  // at again, not four seconds later.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) pollBoard();
+  });
 }
 
 
@@ -1890,6 +1941,8 @@ async function boot() {
     document.getElementById("ftoggle").setAttribute("aria-expanded", "true");
     document.getElementById("fpanel").hidden = false;
   }
+  BOARD_VERSION = await boardVersion();
+  startBoardPoll();
 }
 
 

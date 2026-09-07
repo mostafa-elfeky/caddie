@@ -446,6 +446,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(run)
 
             # -- tasks ------------------------------------------------------
+            if path == "/api/tasks/version":
+                # Deliberately tiny: the page asks this every few seconds and
+                # only fetches the board itself when the answer changes.
+                return self._json({"version": tasks.version()})
+
             if path == "/api/tasks":
                 return self._json(tasks.payload())
 
