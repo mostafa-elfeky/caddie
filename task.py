@@ -60,6 +60,7 @@ def main(argv: list[str]) -> int:
     edit.add_argument("--note", "--notes", dest="notes")
     edit.add_argument("--case", dest="cases", action="append",
                       help="replaces the whole list; repeatable")
+    edit.add_argument("--sprint", help="the round it belongs to; empty for none")
     edit.add_argument("--kind", choices=tasks.KINDS)
     edit.add_argument("--bug", dest="kind", action="store_const", const="bug")
     edit.add_argument("--by", default="cli")
@@ -87,6 +88,10 @@ def main(argv: list[str]) -> int:
     sprint.add_argument("name", nargs="?",
                         help="open a sprint with this name and carry the "
                              "unfinished work into it; omit to list")
+    sprint.add_argument("--adopt", action="store_true",
+                        help="claim the cards that belong to no sprint at all, "
+                             "finished ones included, and stay out of the way "
+                             "of the current round")
     sprint.add_argument("--by", default="cli")
 
     args = parser.parse_args(argv)
@@ -105,7 +110,7 @@ def main(argv: list[str]) -> int:
         elif args.cmd == "edit":
             task = tasks.update(args.id, args.by, title=args.title, priority=args.priority,
                                 owner=args.owner, notes=args.notes, cases=args.cases,
-                                kind=args.kind)
+                                kind=args.kind, sprint=args.sprint)
         elif args.cmd == "archive":
             task = tasks.update(args.id, args.by, archived=True)
         elif args.cmd == "restore":
@@ -149,7 +154,7 @@ def _sprint(args) -> int:
             print("  %-6s %-28s %3d open / %3d" % (
                 "—", "no sprint (backlog and before)", loose["open"], loose["total"]))
         return 0
-    made = tasks.create_sprint(args.name, args.by)
+    made = tasks.create_sprint(args.name, args.by, args.adopt)
     print("%s  %s  carried %d card(s) over" % (made["id"], made["name"], len(made["moved"])))
     return 0
 

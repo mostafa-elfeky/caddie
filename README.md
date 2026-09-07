@@ -317,8 +317,15 @@ From a shell:
 ```bash
 tools/console/console task sprint                # the rounds, with what each is carrying
 tools/console/console task sprint "Sprint 4"     # open it, and carry the unfinished work over
+tools/console/console task sprint "Before sprints" --adopt   # once: give the old work a round
 tools/console/console task add "..." --sprint S-03
+tools/console/console task edit T-0001 --sprint S-03         # or "" for none
 ```
+
+`--adopt` is the other gesture, and it is used once. It claims every card that
+belongs to no sprint at all — finished ones included, the backlog excepted —
+and does not become the current round, because a sprint holding only finished
+work is not the one you are in.
 
 "In testing" is its own column rather than a footnote on "in progress" because
 of this repository's own rule: a change is not done because it compiles, it is

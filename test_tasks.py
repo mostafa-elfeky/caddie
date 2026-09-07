@@ -63,6 +63,21 @@ class TasksTest(unittest.TestCase):
         self.assertEqual("", by_id[shipped["id"]].get("sprint", ""))
         self.assertEqual(second["id"], tasks.sprints()["current"])
 
+    def test_adopting_claims_the_work_finished_before_sprints_existed(self) -> None:
+        old_done = tasks.create("shipped long ago", "done")
+        parked = tasks.create("someday", "backlog")
+        current = tasks.create_sprint("Sprint 1")
+        in_flight = tasks.create("in flight", "doing")
+
+        history = tasks.create_sprint("Before sprints", adopt=True)
+        self.assertEqual([old_done["id"]], history["moved"])
+        by_id = {t["id"]: t for t in tasks.read()["tasks"]}
+        self.assertEqual(history["id"], by_id[old_done["id"]]["sprint"])
+        self.assertEqual("", by_id[parked["id"]]["sprint"])
+        # It claims history without becoming the round you are in.
+        self.assertEqual(current["id"], tasks.sprints()["current"])
+        self.assertEqual(current["id"], by_id[in_flight["id"]]["sprint"])
+
     def test_the_backlog_is_the_one_column_that_changes_a_cards_sprint(self) -> None:
         tasks.create_sprint("Sprint 1")
         task = tasks.create("promote me")

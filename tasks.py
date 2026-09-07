@@ -247,12 +247,17 @@ def sprints() -> dict:
             "unassigned": loose}
 
 
-def create_sprint(name: str, by: str = "") -> dict:
+def create_sprint(name: str, by: str = "", adopt: bool = False) -> dict:
     """Open the next round and pull the unfinished work into it.
 
     Everything that is not done and not parked in the backlog comes along —
     that is the whole point of the gesture, and doing it card by card is how a
     board stops being trusted. Done cards keep the sprint they were closed in.
+
+    `adopt` is the other gesture, used once: give the work that was finished
+    before there were sprints a round to belong to. It claims every card with
+    no sprint at all, the backlog excepted, and does not become the current
+    round — a sprint holding only finished work is not the one you are in.
     """
     name = (name or "").strip()
     if not name:
@@ -266,17 +271,23 @@ def create_sprint(name: str, by: str = "") -> dict:
                   "created": _now(), "by": by or ""}
         existing.append(sprint)
         data["sprints"] = existing
-        data["sprint"] = sprint["id"]
+        if not adopt:
+            data["sprint"] = sprint["id"]
         moved = []
         for task in data["tasks"]:
-            if task.get("archived"):
-                continue
             status = task.get("status", "todo")
-            if status in ("done", "backlog"):
+            if status == "backlog":
                 continue
-            if task.get("sprint") != sprint["id"]:
-                task["sprint"] = sprint["id"]
-                moved.append(task.get("id", ""))
+            if adopt:
+                if task.get("sprint"):
+                    continue
+            else:
+                if task.get("archived") or status == "done":
+                    continue
+                if task.get("sprint") == sprint["id"]:
+                    continue
+            task["sprint"] = sprint["id"]
+            moved.append(task.get("id", ""))
         _write_unlocked(data)
         return dict(sprint, moved=moved)
 

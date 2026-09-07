@@ -507,7 +507,8 @@ class Handler(BaseHTTPRequestHandler):
             # -- tasks ------------------------------------------------------
             if path == "/api/sprints":
                 try:
-                    made = tasks.create_sprint(body.get("name", ""), body.get("by", "board"))
+                    made = tasks.create_sprint(body.get("name", ""), body.get("by", "board"),
+                                               bool(body.get("adopt")))
                 except ValueError as exc:
                     return self._error(400, str(exc))
                 return self._json(made)

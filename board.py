@@ -394,7 +394,9 @@ a.caseref.s-BLOCKED{border-color:var(--blocked);color:var(--blocked)}
   font-family:"IBM Plex Mono",monospace;font-size:11.5px;letter-spacing:.05em;
   text-transform:uppercase;color:var(--ink-2);border-radius:2px}
 .colmenu label:hover{background:var(--ground)}
-.colmenu input{width:13px;height:13px;padding:0;accent-color:var(--accent)}
+/* The tick, sized. Scoped to the checkbox because this menu also holds a text
+   field now, and a 13px-square text field is how the last one looked. */
+.colmenu input[type=checkbox]{width:13px;height:13px;padding:0;accent-color:var(--accent)}
 .colmenu label span{margin-inline-start:auto;color:var(--muted);letter-spacing:0;
   text-transform:none;font-variant-numeric:tabular-nums}
 .colmenu label.locked{opacity:.5;cursor:not-allowed}
@@ -409,11 +411,14 @@ a.caseref.s-BLOCKED{border-color:var(--blocked);color:var(--blocked)}
   text-transform:uppercase;letter-spacing:.06em}
 .colmenu .pick span{margin-inline-start:auto;color:var(--muted);
   font-variant-numeric:tabular-nums}
+.colmenu .pick span i{font-style:normal;color:var(--line-2);font-size:10px;
+  text-transform:uppercase;letter-spacing:.06em}
 .colmenu .newsprint{display:flex;gap:6px;margin-top:7px;padding-top:7px;
   border-top:1px solid var(--line)}
 .colmenu .newsprint input{flex:1;min-width:0;background:var(--ground);
   border:1px solid var(--line);border-radius:4px;color:var(--ink);
-  font:inherit;padding:5px 7px}
+  font-family:"IBM Plex Mono",monospace;font-size:11.5px;letter-spacing:.03em;
+  line-height:1.5;padding:6px 8px}
 .colmenu .newsprint input:focus{outline:none;border-color:var(--accent)}
 .colmenu .newsprint button{margin:0;width:auto;flex:none}
 .colmenu .hint{margin:7px 0 0;font-size:11px;line-height:1.45;color:var(--muted);
@@ -1403,26 +1408,35 @@ function renderSprintSwitch() {
   const menu = document.getElementById("sprintmenu");
   if (!label || !menu) return;
   const here = activeSprint();
-  const open = {};
-  SPRINTS.forEach(sp => { open[sp.id] = 0; });
-  let loose = 0;
+  const open = {}, held = {};
+  SPRINTS.forEach(sp => { open[sp.id] = 0; held[sp.id] = 0; });
+  let loose = 0, looseHeld = 0, allOpen = 0;
   TASKS.forEach(t => {
-    if (t.archived || t.status === "done" || t.status === "backlog") return;
-    if (t.sprint && t.sprint in open) open[t.sprint]++;
-    else loose++;
+    if (t.status === "backlog") return;
+    const running = !t.archived && t.status !== "done";
+    const key = t.sprint && t.sprint in open ? t.sprint : "";
+    if (key) { held[key]++; if (running) open[key]++; }
+    else { looseHeld++; if (running) loose++; }
+    if (running) allOpen++;
   });
   label.innerHTML = (here === "all" ? "All sprints" : esc(sprintName(here))) +
     '<span class="chev"></span>';
+  // A round with nothing open is not empty, it is finished — so it says how
+  // much it closed rather than a zero that reads like it holds nothing.
+  const tally = (running, total) => running
+    ? String(running)
+    : (total ? total + ' <i>done</i>' : "0");
   const row = (id, title, count, note) =>
     '<button type="button" class="pick' + (here === id ? " on" : "") +
       '" data-sprint="' + esc(id) + '">' + esc(title) +
       (note ? ' <em>' + esc(note) + "</em>" : "") +
       '<span>' + count + "</span></button>";
   const rows = SPRINTS.slice().reverse().map(sp =>
-    row(sp.id, sp.name, open[sp.id] || 0, sp.id === CURRENT_SPRINT ? "current" : ""));
-  if (loose) rows.push(row("", "No sprint", loose, ""));
+    row(sp.id, sp.name, tally(open[sp.id] || 0, held[sp.id] || 0),
+        sp.id === CURRENT_SPRINT ? "current" : ""));
+  if (looseHeld) rows.push(row("", "No sprint", tally(loose, looseHeld), ""));
   menu.innerHTML =
-    row("all", "All sprints", SPRINTS.length ? "\u2014" : loose, "") +
+    row("all", "All sprints", tally(allOpen, allOpen), "") +
     (rows.length ? '<hr>' + rows.join("") : "") +
     '<form class="newsprint" id="newsprint">' +
       '<input id="sprintname" placeholder="Next sprint\u2019s name" maxlength="40" ' +
