@@ -29,6 +29,12 @@ COPY --from=docker:27-cli /usr/local/libexec/docker/cli-plugins/ /usr/local/libe
 RUN apt-get update && apt-get install -y --no-install-recommends \
         git curl ca-certificates openssh-client rsync \
     && rm -rf /var/lib/apt/lists/* \
+    # Pillow is the one optional import in the tool: with it, a screenshot
+    # attached through the browser is flattened and capped the same way the CLI
+    # does it, and without it the file is simply stored as it arrived. The
+    # console is stdlib-only by design, so this is the image's dependency
+    # rather than the code's.
+    && pip install --no-cache-dir 'pillow>=11,<12' \
     # The bind-mounted repo is owned by the Mac's user, not this container's, and
     # git refuses to read a tree it thinks somebody else owns. health.repo()
     # shells out to git on every poll, so without this the home page shows no

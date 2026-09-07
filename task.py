@@ -164,7 +164,9 @@ def _attach(task_id: str, filename: str) -> None:
     if not path.is_file():
         raise ValueError(f"no such file: {filename}")
     added = tasks.add_shot(task_id, path.name, path.read_bytes())
-    print(f"{task_id}  + {added['name']}  ({added['bytes'] // 1024} KB)")
+    saved = added.get("was", added["bytes"]) - added["bytes"]
+    note = f", {saved // 1024} KB smaller" if saved > 1024 else ""
+    print(f"{task_id}  + {added['name']}  ({added['bytes'] // 1024} KB{note})")
 
 
 if __name__ == "__main__":

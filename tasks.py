@@ -562,6 +562,57 @@ def shot_path(task_id: str, name: str) -> Path | None:
     return path
 
 
+# Evidence is committed, and committed images are what make a repository heavy:
+# 128 screenshots on this board are 31 MB. A phone screenshot arrives at
+# 1170x2532 with an alpha channel it never uses, and shrinks by 40% without
+# losing a readable pixel.
+#
+# Two rules keep this from damaging evidence. The long edge is capped at a size
+# that still shows text crisply, never at a "small" one. And the result is only
+# kept if it is actually smaller — resampling a sharp desktop screenshot down to
+# 1600px measured *larger* than the original, because a resized screenshot is a
+# blurrier image that PNG compresses worse. An image that would not benefit is
+# stored exactly as it arrived.
+SHOT_MAX_EDGE = 2000
+
+
+def compact(raw: bytes, suffix: str) -> bytes:
+    """`raw`, smaller, or `raw` unchanged if it cannot be improved."""
+    if suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
+        return raw
+    try:
+        from PIL import Image                       # optional, not a dependency
+    except ImportError:
+        return raw
+    try:
+        import io
+        image = Image.open(io.BytesIO(raw))
+        image.load()
+        fmt = image.format or "PNG"
+        if image.mode in ("RGBA", "LA", "P"):
+            # A screenshot's alpha is an artefact of how it was captured, not
+            # information. Flattening onto white is what a viewer already sees.
+            image = image.convert("RGBA")
+            flat = Image.new("RGB", image.size, (255, 255, 255))
+            flat.paste(image, mask=image.split()[-1])
+            image = flat
+        width, height = image.size
+        if max(width, height) > SHOT_MAX_EDGE:
+            scale = SHOT_MAX_EDGE / max(width, height)
+            image = image.resize((round(width * scale), round(height * scale)),
+                                 Image.LANCZOS)
+        out = io.BytesIO()
+        if fmt in ("JPEG", "WEBP"):
+            image.save(out, fmt, quality=88, optimize=True)
+        else:
+            image.save(out, "PNG", optimize=True)
+        smaller = out.getvalue()
+    except Exception:
+        # A file this cannot read is still evidence. Store it.
+        return raw
+    return smaller if len(smaller) < len(raw) else raw
+
+
 def add_shot(task_id: str, name: str, raw: bytes) -> dict:
     """One screenshot, stored beside the task it is evidence for."""
     if not any(t.get("id") == task_id for t in read()["tasks"]):
@@ -579,9 +630,10 @@ def add_shot(task_id: str, name: str, raw: bytes) -> dict:
     while path.exists():
         path = folder / f"{stem}-{n}{suffix}"
         n += 1
-    path.write_bytes(raw)
+    stored = compact(raw, path.suffix)
+    path.write_bytes(stored)
     update(task_id, by="", **{})   # bump `updated` so the card resurfaces
-    return {"name": path.name, "bytes": len(raw),
+    return {"name": path.name, "bytes": len(stored), "was": len(raw),
             "url": f"/api/tasks/{task_id}/shots/{path.name}"}
 
 
