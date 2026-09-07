@@ -465,6 +465,14 @@ dialog#detail::backdrop,dialog#add::backdrop{background:rgba(8,12,11,.55)}
 .dhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:15px 20px 13px;
   border-bottom:1px solid var(--line);background:var(--surface-2)}
 .dhead .x{margin-left:auto}
+.dcommits{display:flex;flex-direction:column;gap:5px}
+.dcommits a,.dcommits span.c{display:flex;gap:8px;align-items:baseline;text-decoration:none;
+  color:var(--text);padding:4px 6px;margin:0 -6px;border-radius:5px;font-size:12px;line-height:1.35}
+.dcommits a:hover{background:var(--ground)}
+.dcommits code{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--accent);flex:none}
+.dcommits .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dcommits .loose code{color:var(--muted)}
+.dcommits .why{font-size:11px;color:var(--muted);line-height:1.45;margin:2px 0 0}
 .dbody{padding:18px 20px 20px;overflow-y:auto;display:grid;
   grid-template-columns:minmax(0,1fr) 260px;gap:22px}
 .dbody.one{grid-template-columns:minmax(0,1fr)}
@@ -1303,6 +1311,8 @@ function detailHtml(t) {
         '<div class="dfield"><label>Linked cases</label><div class="drow">' +
           ((t.cases || []).map(caseRef).join(" ") || '<span class="shots-n">None yet</span>') +
         "</div></div>" +
+        '<div class="dfield"><label>The code</label>' +
+          '<div id="d-commits" class="dcommits"><span class="shots-n">Reading git\u2026</span></div></div>' +
         '<div class="dfield"><label>Every column change</label><ul class="dmoves">' + moves +
         "</ul></div>" +
         '<div class="dfield"><label>Created</label><span class="shots-n">' +
@@ -1330,6 +1340,41 @@ function openDetail(id) {
   dlg.innerHTML = detailHtml(t);
   if (!dlg.open) dlg.showModal();
   dlg.querySelector("#d-title").focus();
+  fillCommits(id);
+}
+
+/* The commits behind a card. Not a field on the card: a sha copied onto a card
+   is a second source of truth that can disagree with git, and it cannot be
+   clicked. The commit message carries the link instead — a `Task: T-0285`
+   trailer — and this reads it back out. Loaded after the dialog paints,
+   because it costs a git subprocess and the card should open instantly. */
+async function fillCommits(id) {
+  const slot = () => document.getElementById("d-commits");
+  let data;
+  try {
+    data = await (await fetch("/api/tasks/" + encodeURIComponent(id) + "/commits")).json();
+  } catch (e) { data = null; }
+  const box = slot();
+  if (!box || OPEN_ID !== id) return;      // the card closed while git was thinking
+  const rows = (data && data.commits) || [];
+  if (!rows.length) {
+    box.innerHTML = '<span class="shots-n">No commit claims this card.</span>' +
+      '<p class="why">End the commit message with <code>' + esc(data ? data.trailer : "Task:") +
+      " " + esc(id) + "</code> and it will show up here, linked.</p>";
+    return;
+  }
+  const base = (data && data.base) || "";
+  box.innerHTML = rows.map(c => {
+    const inner = "<code>" + esc(c.short) + "</code>" +
+      '<span class="sub">' + esc(c.subject) + "</span>";
+    return base
+      ? '<a class="' + (c.claimed ? "" : "loose") + '" href="' + esc(base) + "/commit/" +
+        esc(c.sha) + '" target="_blank" rel="noopener" title="' +
+        esc(c.subject + " \u2014 " + c.author) + '">' + inner + "</a>"
+      : '<span class="c ' + (c.claimed ? "" : "loose") + '">' + inner + "</span>";
+  }).join("") + (rows.some(c => !c.claimed)
+    ? '<p class="why">Dimmed ones only mention ' + esc(id) +
+      " somewhere in the message \u2014 they may not be its work.</p>" : "");
 }
 
 function closeDetail() {

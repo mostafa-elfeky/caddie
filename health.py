@@ -192,3 +192,71 @@ def repo():
 
 if __name__ == "__main__":                                    # a quick look
     print(json.dumps({"repo": repo(), "prod": prod()}, indent=2))
+
+
+# --- the code behind a card ------------------------------------------------------
+# A card says what was decided and shows what it looked like; the one thing it
+# could never do was show the change itself. Rather than have agents paste
+# commit ids into notes — text that cannot be clicked and goes stale the moment
+# a branch is rebased — the convention is a trailer on the commit message,
+#
+#     Task: T-0284
+#
+# and this reads git for it. Git is the source of truth either way; a copy of a
+# sha on a card is a second one that can disagree.
+
+TRAILER = "Task:"
+_remote_cache: dict = {}
+
+
+def remote_web_url() -> str:
+    """The project's remote as a browsable base, or "" when there is none.
+
+    A project served by Cockpit need not have a GitHub remote at all, and one
+    with no remote should still list its commits — just without links.
+    """
+    if "url" in _remote_cache:
+        return _remote_cache["url"]
+    raw = _git("remote", "get-url", "origin")
+    url = ""
+    if raw.startswith("git@") and ":" in raw:
+        host, _, path = raw[4:].partition(":")
+        url = "https://%s/%s" % (host, path)
+    elif raw.startswith(("https://", "http://")):
+        url = raw
+    if url.endswith(".git"):
+        url = url[: -len(".git")]
+    _remote_cache["url"] = url
+    return url
+
+
+def commits_for(card_id: str, limit: int = 30) -> dict:
+    """Commits that claim this card, and commits that merely name it.
+
+    The trailer is the claim. A loose mention is reported separately and never
+    silently merged in, because a message can name a card without being its
+    work — this repo already has commits that discuss a card id in passing.
+    """
+    if not card_id or not card_id.replace("-", "").isalnum():
+        return {"commits": [], "base": "", "trailer": TRAILER}
+    fmt = "%H\x1f%h\x1f%s\x1f%an\x1f%cI"
+
+    def log(*grep):
+        raw = _git("log", "--no-merges", "-%d" % limit, "--format=" + fmt, *grep)
+        rows = []
+        for line in raw.split("\n"):
+            if not line.strip():
+                continue
+            parts = line.split("\x1f")
+            if len(parts) == 5:
+                rows.append(dict(zip(("sha", "short", "subject", "author", "at"), parts)))
+        return rows
+
+    claimed = log("--grep=^%s.*%s" % (TRAILER, card_id), "--extended-regexp")
+    seen = {c["sha"] for c in claimed}
+    mentions = [c for c in log("--grep=%s" % card_id) if c["sha"] not in seen]
+    for c in claimed:
+        c["claimed"] = True
+    for c in mentions:
+        c["claimed"] = False
+    return {"commits": claimed + mentions, "base": remote_web_url(), "trailer": TRAILER}

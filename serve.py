@@ -467,6 +467,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error(404, "no such screenshot")
                 return self._send(200, shot.read_bytes(), tasks.IMAGE_TYPES[shot.suffix.lower()])
 
+            if path.startswith("/api/tasks/") and path.endswith("/commits"):
+                card = path[len("/api/tasks/"): -len("/commits")]
+                return self._json(health.commits_for(card))
+
             if path.startswith("/api/tasks/"):
                 task_id = path[len("/api/tasks/"):]
                 task = next((t for t in tasks.payload()["tasks"]

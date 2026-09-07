@@ -333,6 +333,11 @@ def tool_card_move(args):
     if column == "done" and not card["shots"]:
         tail = ("  (no screenshot on this card \u2014 if the change is visible, "
                 "attach the before and after with card_shot.)")
+    if column == "done":
+        seen_c, _ = get_json("/api/tasks/%s/commits" % card_id)
+        if not any(c.get("claimed") for c in (seen_c or {}).get("commits", [])):
+            tail += ("  (no commit claims this card \u2014 end the commit message "
+                     "with a 'Task: %s' line so the card links to the diff.)" % card_id)
     return "%s \u2192 %s.%s" % (card["id"], column, tail)
 
 
