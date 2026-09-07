@@ -245,6 +245,9 @@ class Handler(BaseHTTPRequestHandler):
         with open(path, "r", encoding="utf-8") as fh:
             body = fh.read()
         body = body.replace("<!--NAV-->", nav.bar(active, REPO_ROOT, env))
+        # The tab strip has to tell two projects apart, so the title is the
+        # project's name rather than the one this page was authored with.
+        body = body.replace("Rafeeqy console \u2014", "%s console \u2014" % project.NAME)
         head = "<style>%s</style>" % nav.CSS
         # Which environment the address asked for, so the page does not have to
         # parse its own URL and cannot disagree with the lit half of the switch.
@@ -624,7 +627,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Rafeeqy console")
+    parser = argparse.ArgumentParser(description="Cockpit — the project console")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--no-open", action="store_true", help="don't open a browser")
     args = parser.parse_args()

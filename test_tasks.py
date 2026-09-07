@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import multiprocessing
 import sys
 import tempfile
@@ -19,13 +20,16 @@ class TasksTest(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
         root = Path(self.temp.name)
-        self.originals = tasks.STORE, tasks.SHOTS, tasks.LOCK
+        # BOARD_DIR is the one path the store derives every file from; the
+        # temporary board has to be complete, or a test writes into the real one.
+        self.originals = tasks.BOARD_DIR, tasks.STORE, tasks.SHOTS, tasks.LOCK
+        tasks.BOARD_DIR = root
         tasks.STORE = root / "tasks.json"
         tasks.SHOTS = root / "shots"
         tasks.LOCK = root / "tasks.lock"
 
     def tearDown(self) -> None:
-        tasks.STORE, tasks.SHOTS, tasks.LOCK = self.originals
+        tasks.BOARD_DIR, tasks.STORE, tasks.SHOTS, tasks.LOCK = self.originals
         self.temp.cleanup()
 
     def test_archive_is_recoverable_and_requires_done(self) -> None:
@@ -124,6 +128,51 @@ class TasksTest(unittest.TestCase):
         self.assertEqual("todo", saved["status"])
         self.assertEqual("mostafa", saved["moves"][-1]["by"])
 
+
+
+    def test_the_board_is_split_by_sprint_and_a_closed_round_stops_changing(self) -> None:
+        # One round with work in it, then a second opened on top: the first
+        # round's file is now history and must never be rewritten again.
+        old = tasks.create("shipped last round")
+        tasks.update(old["id"], status="done")
+        tasks.create_sprint("Sprint 1")
+        tasks.create_sprint("Sprint 2")
+
+        board = Path(self.temp.name)
+        first = next(p for p in (board / "sprints").iterdir() if p.name.startswith("S-01"))
+        self.assertTrue((board / "meta.json").exists())
+        self.assertTrue((board / "backlog.json").exists())
+
+        before = first.read_bytes(), first.stat().st_mtime_ns
+
+        # Work that has nothing to do with the closed round.
+        fresh = tasks.create("this round's work")
+        tasks.update(fresh["id"], status="doing")
+        tasks.create("parked", status="backlog")
+
+        self.assertEqual(before, (first.read_bytes(), first.stat().st_mtime_ns),
+                         "a closed sprint's file was rewritten by unrelated work")
+
+        # And the whole board still reads back as one list.
+        ids = {t["id"] for t in tasks.read()["tasks"]}
+        self.assertIn(old["id"], ids)
+        self.assertIn(fresh["id"], ids)
+
+    def test_a_split_board_is_read_from_the_single_file_until_it_is_written(self) -> None:
+        # The migration path: a project whose board is still one file reads it,
+        # and the first write spreads it out without losing anything.
+        legacy = Path(self.temp.name) / "tasks.json"
+        legacy.write_text(json.dumps({"tasks": [
+            {"id": "T-0001", "title": "old", "status": "todo", "kind": "task"},
+            {"id": "T-0002", "title": "parked", "status": "backlog", "kind": "task"},
+        ]}), encoding="utf-8")
+        self.assertEqual(2, len(tasks.read()["tasks"]))
+
+        tasks.create("new one")
+        self.assertEqual(3, len(tasks.read()["tasks"]))
+        self.assertTrue((Path(self.temp.name) / "meta.json").exists())
+        backlog = json.loads((Path(self.temp.name) / "backlog.json").read_text())
+        self.assertEqual(["T-0002"], [t["id"] for t in backlog["tasks"]])
 
 if __name__ == "__main__":
     unittest.main()

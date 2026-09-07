@@ -17,6 +17,7 @@ from __future__ import annotations
 import html
 import json
 
+import project
 import nav
 
 CSS = """
@@ -1918,7 +1919,7 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Rafeeqy console &mdash; QA and tasks</title>
+<title>{html.escape(project.NAME)} console &mdash; QA and tasks</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">

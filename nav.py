@@ -237,6 +237,11 @@ def normalise(value: str) -> str:
     return DEFAULT_ENV
 
 
+import html
+
+import project
+
+
 def bar(active: str, repo: str = "", env: str = DEFAULT_ENV) -> str:
     """The bar as one block of HTML, with `active` and `env` highlighted.
 
@@ -274,12 +279,13 @@ def bar(active: str, repo: str = "", env: str = DEFAULT_ENV) -> str:
                    'travels with you to Home, Logs and Scripts."')
     return (
         '<header class="cnav%s"><div class="cnav-in">'
-        '<a class="brand" href="/"><b>Rafeeqy</b><span>console</span></a>'
+        '<a class="brand" href="/"><b>%s</b><span>console</span></a>'
         '<nav class="tabs" aria-label="Console sections">%s</nav>'
         '<span class="tick" id="tick"></span>'
         '<div class="envsw%s" id="envsw"%s>%s</div>'
         "</div></header>%s" % (
             " prod" if env == "Production" else "",
+            html.escape(project.NAME),
             links, swclass, swtitle, switch, SCRIPT)
     )
 

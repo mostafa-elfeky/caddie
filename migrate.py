@@ -49,6 +49,12 @@ def move(src: Path, dst: Path, apply: bool) -> None:
     print("  %-46s → %s" % (project.relative(src), project.relative(dst)))
     if not apply:
         return
+    if dst.exists():
+        # `git mv a b` puts a *inside* b when b is a directory, which on a
+        # second run buries qa/runs at qa/runs/runs. A destination that already
+        # exists means this move was already made.
+        raise SystemExit("refusing to move onto an existing %s — already migrated?"
+                         % project.relative(dst))
     dst.parent.mkdir(parents=True, exist_ok=True)
     if tracked(src):
         subprocess.run(("git", "mv", str(src), str(dst)), cwd=ROOT, check=True)
@@ -153,6 +159,35 @@ def write_config(apply: bool) -> None:
                     encoding="utf-8")
 
 
+def split_board(apply: bool) -> None:
+    """One tasks.json becomes meta.json + backlog.json + one file per round.
+
+    The read path already prefers the split files and falls back to the single
+    one, so this is a read followed by a write — the store does the splitting,
+    and this only has to decide when and to retire what it came from.
+    """
+    import tasks
+    if not tasks.STORE.exists() or (tasks.BOARD_DIR / "meta.json").exists():
+        return
+    board = tasks.read()
+    print("  split  %d card(s), %d sprint(s) out of %s"
+          % (len(board["tasks"]), len(board.get("sprints") or []),
+             project.relative(tasks.STORE)))
+    if not apply:
+        return
+    tasks.write(board)
+    after = tasks.read()
+    if len(after["tasks"]) != len(board["tasks"]):
+        raise RuntimeError("split lost cards: %d in, %d out"
+                           % (len(board["tasks"]), len(after["tasks"])))
+    print("  retire %s — the split files are the board now"
+          % project.relative(tasks.STORE))
+    if tracked(tasks.STORE):
+        subprocess.run(("git", "rm", "-q", str(tasks.STORE)), cwd=ROOT, check=True)
+    else:
+        tasks.STORE.unlink()
+
+
 def main() -> int:
     apply = "--apply" in sys.argv
     print("project  %s" % ROOT)
@@ -168,6 +203,7 @@ def main() -> int:
             move(src, dst, apply)
 
     print()
+    split_board(apply)
     rewrite_registry(apply)
     write_gitignore(apply)
     write_config(apply)
