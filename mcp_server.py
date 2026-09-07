@@ -6,8 +6,12 @@ exists so Claude *knows* it is reachable without being told, and so the answers
 come back small. `/api/scripts/state` is a few hundred lines of JSON; `ops_state`
 renders the same thing as a dozen lines of text.
 
-The QA and task halves of the console are plain JSON on the same port and need
-no wrapper: `/api/qa/state`, `/api/qa/next`, `/api/tasks`.
+The board and QA halves have wrappers too, for a different reason: not to
+shrink an answer but to carry the workflow. A tool an agent can reach but does
+not know *when* to use is a tool it uses wrongly, so `card_add` says the card
+comes before the work and `qa_record` says a verdict follows an execution.
+Everything is still plain JSON on the same port: `/api/qa/state`,
+`/api/qa/next`, `/api/tasks`.
 
 Registered in .mcp.json at the repo root. Stdlib only, like serve.py: this runs
 under whatever python3 Claude Code has, with no venv.
