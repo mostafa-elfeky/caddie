@@ -15,6 +15,7 @@ under whatever python3 Claude Code has, with no venv.
 The console is the source of truth. If it is not running, every tool says so
 and says how to start it, instead of failing with a connection error.
 """
+import base64
 import json
 import os
 import sys
@@ -223,6 +224,186 @@ def tool_stop(args):
     return "Stopped %s (the whole process group, not just the shell)." % run_id
 
 
+# --- the board ----------------------------------------------------------------
+#
+# The scripts half of this server has been here from the start; the board and
+# the QA record were reachable only over HTTP or the CLI, which meant an agent
+# could run this project's build but could not say what it was working on. That
+# is backwards: the board is the part that keeps two sessions from starting the
+# same change.
+
+_COLS = ("backlog", "todo", "doing", "testing", "review", "done")
+
+
+def _card_line(task):
+    cases = " ".join(task.get("cases") or [])
+    shots = len(task.get("shots") or [])
+    bits = ["%-8s" % task["id"], "%-8s" % task.get("status", ""),
+            "%-3s" % (task.get("priority") or "--"),
+            "%-4s" % task.get("kind", "task")[:4],
+            task.get("title", "")[:64]]
+    if task.get("owner"):
+        bits.append("@" + task["owner"])
+    if cases:
+        # A card can name forty cases; the board is a list of what is in
+        # flight, not the card's own contents.
+        ids = (task.get("cases") or [])
+        bits.append(" ".join(ids[:3]) + (" +%d" % (len(ids) - 3) if len(ids) > 3 else ""))
+    if shots:
+        bits.append("%d shot%s" % (shots, "" if shots == 1 else "s"))
+    return "  " + " ".join(bits)
+
+
+def tool_board(args):
+    data, err = get_json("/api/tasks")
+    if err:
+        return err
+    tasks = data["tasks"]
+    if args.get("column"):
+        tasks = [t for t in tasks if t.get("status") == args["column"]]
+    if args.get("sprint"):
+        tasks = [t for t in tasks if (t.get("sprint") or "") == args["sprint"]]
+    if not args.get("include_done"):
+        tasks = [t for t in tasks if t.get("status") != "done" and not t.get("archived")]
+    if args.get("search"):
+        needle = args["search"].lower()
+        tasks = [t for t in tasks
+                 if needle in (t.get("title", "") + t.get("notes", "")).lower()
+                 or needle in t.get("id", "").lower()]
+
+    current = data.get("sprint") or ""
+    sprints = {s["id"]: s.get("name", s["id"]) for s in data.get("sprints") or []}
+    out = ["sprint %s%s" % (sprints.get(current, current or "none"),
+                            " \u00b7 %d round(s)" % len(sprints) if sprints else "")]
+    if not tasks:
+        out.append("  nothing matches \u2014 the board holds %d card(s) in total"
+                   % len(data["tasks"]))
+        return "\n".join(out)
+    for column in _COLS:
+        mine = [t for t in tasks if t.get("status") == column]
+        if not mine:
+            continue
+        out.append("%s (%d)" % (column, len(mine)))
+        out.extend(_card_line(t) for t in mine)
+    return "\n".join(out)
+
+
+def tool_card_add(args):
+    payload = {k: v for k, v in {
+        "title": args.get("title", ""),
+        "status": args.get("column") or "todo",
+        "notes": args.get("notes", ""),
+        "priority": args.get("priority", ""),
+        "kind": args.get("kind") or "task",
+        "cases": args.get("cases"),
+        "owner": args.get("owner", ""),
+        "by": args.get("by") or "agent",
+    }.items() if v not in (None, "")}
+    ok, body = http("/api/tasks", payload)
+    if not ok:
+        return body
+    card = json.loads(body)
+    return ("%s created in %s \u2014 move it to doing when you start, and to "
+            "testing when it needs proving." % (card["id"], card.get("status")))
+
+
+def tool_card_move(args):
+    card_id = args.get("card", "")
+    column = args.get("column", "")
+    if column not in _COLS:
+        return "column must be one of: %s" % ", ".join(_COLS)
+    payload = {"status": column, "by": args.get("by") or "agent"}
+    if args.get("notes"):
+        payload["notes"] = args["notes"]
+    ok, body = http("/api/tasks/" + card_id, payload)
+    if not ok:
+        return body
+    card = json.loads(body)
+    tail = ""
+    if column == "done":
+        # The update response is the card as stored; its screenshots are read
+        # from the directory, so ask for the card as the board sees it.
+        seen, _ = get_json("/api/tasks/" + card_id)
+        card["shots"] = (seen or {}).get("shots") or []
+    if column == "done" and not card["shots"]:
+        tail = ("  (no screenshot on this card \u2014 if the change is visible, "
+                "attach the before and after with card_shot.)")
+    return "%s \u2192 %s.%s" % (card["id"], column, tail)
+
+
+def tool_card_shot(args):
+    card_id = args.get("card", "")
+    path = args.get("file", "")
+    try:
+        with open(os.path.expanduser(path), "rb") as fh:
+            blob = base64.b64encode(fh.read()).decode("ascii")
+    except OSError as exc:
+        return "cannot read %s: %s" % (path, exc)
+    ok, body = http("/api/tasks/%s/shots" % card_id,
+                    {"name": os.path.basename(path), "data": blob})
+    if not ok:
+        return body
+    shot = json.loads(body).get("added") or {}
+    saved = shot.get("was", shot.get("bytes", 0)) - shot.get("bytes", 0)
+    return "%s + %s (%d KB%s)" % (
+        card_id, shot.get("name", ""), shot.get("bytes", 0) // 1024,
+        ", %d KB smaller" % (saved // 1024) if saved > 1024 else "")
+
+
+# --- what QA has proved -------------------------------------------------------
+
+def tool_qa_state(args):
+    if args.get("case"):
+        data, err = get_json("/api/qa/history/" + args["case"])
+        if err:
+            return err
+        if not data or not data.get("entries"):
+            return "%s has never been executed in any run." % args["case"]
+        out = ["%s \u2014 %d execution(s)" % (args["case"], len(data["entries"]))]
+        for e in data["entries"][-12:]:
+            out.append("  %-8s %s  %-26s %s" % (e["status"], e["at"][:10],
+                                                e["environment"], e["note"][:60]))
+        return "\n".join(out)
+
+    nxt, err = get_json("/api/qa/next")
+    if err:
+        return err
+    state, err = get_json("/api/qa/state")
+    if err:
+        return err
+    out = ["run %s \u2014 %d case(s), %d executed in this run, %d never executed "
+           "in any run" % (state["run"], state["cases"], state["executed_cases"],
+                           state["never_executed"])]
+    if not state["verified"]:
+        out.append("  %d traceability problem(s) \u2014 a shipped entry point has "
+                   "no case" % len(state["problems"]))
+    pending = (nxt.get("pending") or [])[:15]
+    if pending:
+        out.append("not judged in this run:")
+        for c in pending:
+            out.append("  %-22s %-3s %s" % (c["id"], c.get("priority", ""),
+                                            c.get("title", "")[:60]))
+    return "\n".join(out)
+
+
+def tool_qa_record(args):
+    status = (args.get("status") or "").upper()
+    if status not in ("PASS", "FAIL", "BLOCKED"):
+        return "status must be PASS, FAIL or BLOCKED"
+    run = args.get("run") or "current"
+    environment = args.get("environment") or "Unspecified"
+    ok, body = http("/api/qa/runs/%s/result" % run, {
+        "case": args.get("case", ""),
+        "environment": environment,
+        "status": status,
+        "note": args.get("note", ""),
+        "by": args.get("by") or "agent",
+    })
+    if not ok:
+        return body
+    return "%s recorded %s in %s (%s)." % (args.get("case"), status, run, environment)
+
+
 TOOLS = [
     {
         "name": "ops_state",
@@ -300,7 +481,138 @@ TOOLS = [
         },
         "fn": tool_stop,
     },
+    {
+        "name": "board_state",
+        "description":
+            "What is being worked on, from this project's board. Read it before "
+            "starting anything: work already in progress is on here, and two "
+            "agents starting the same change is what the board exists to "
+            "prevent. Open cards only, unless include_done is set.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "column": {"type": "string",
+                           "enum": ["backlog", "todo", "doing", "testing",
+                                    "review", "done"],
+                           "description": "Only this column."},
+                "sprint": {"type": "string", "description": "Only this round's cards."},
+                "search": {"type": "string", "description": "Match id, title or notes."},
+                "include_done": {"type": "boolean",
+                                 "description": "Include finished and archived cards."},
+            },
+        },
+        "fn": tool_board,
+    },
+    {
+        "name": "card_add",
+        "description":
+            "Put a piece of work on the board BEFORE doing it, not after. Every "
+            "change gets a card: yours, a subagent's, a fix noticed on the way "
+            "past. Work that was never on the board leaves no trace of having "
+            "been decided, so the next session cannot tell what is in flight "
+            "from what was abandoned. A bug is a claim that something shipped is "
+            "wrong and can be reproduced; a task is work that was decided.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "What the work is, in one line."},
+                "notes": {"type": "string",
+                          "description": "The detail: what is wrong, how to reproduce "
+                                         "it, what done will look like."},
+                "kind": {"type": "string", "enum": ["task", "bug"]},
+                "priority": {"type": "string", "enum": ["P0", "P1", "P2", "P3"]},
+                "column": {"type": "string",
+                           "enum": ["backlog", "todo", "doing", "testing", "review", "done"],
+                           "description": "Where it starts. Default todo; backlog is "
+                                          "for work nobody should pick up yet."},
+                "cases": {"type": "array", "items": {"type": "string"},
+                          "description": "QA case ids this card will be closed against."},
+                "owner": {"type": "string", "description": "Who is doing it."},
+            },
+            "required": ["title"],
+        },
+        "fn": tool_card_add,
+    },
+    {
+        "name": "card_move",
+        "description":
+            "Move a card as the work moves: doing when you start, testing when it "
+            "needs proving, done when it is proved. Not all at the end — a board "
+            "updated only on completion cannot answer what is in flight.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "card": {"type": "string", "description": "Card id, e.g. T-0142."},
+                "column": {"type": "string",
+                           "enum": ["backlog", "todo", "doing", "testing", "review", "done"],
+                           "description": "Where it goes."},
+                "notes": {"type": "string",
+                          "description": "Replace the card's notes — what was found, "
+                                         "what was done, what proves it."},
+            },
+            "required": ["card", "column"],
+        },
+        "fn": tool_card_move,
+    },
+    {
+        "name": "card_shot",
+        "description":
+            "Attach a screenshot to a card. A change anything can see is proved by "
+            "a picture, not by a claim: take the BEFORE while the defect is still "
+            "reproducing — once it is fixed that evidence is unrecoverable — and "
+            "the AFTER from the same route, same language, same viewport. Not "
+            "every card has a visible surface; say so on the card rather than "
+            "attaching a screenshot of a terminal to look thorough.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "card": {"type": "string", "description": "Card id."},
+                "file": {"type": "string",
+                         "description": "Path to a png/jpg/webp on this machine."},
+            },
+            "required": ["card", "file"],
+        },
+        "fn": tool_card_shot,
+    },
+    {
+        "name": "qa_state",
+        "description":
+            "What QA has proved: the cases in this project, which ones this run "
+            "has judged, and which have never been executed in any run. With a "
+            "case id, that case's whole execution history instead. A case "
+            "existing means authored, never passed.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "case": {"type": "string", "description": "One case id, for its history."},
+            },
+        },
+        "fn": tool_qa_state,
+    },
+    {
+        "name": "qa_record",
+        "description":
+            "Record a verdict against a case, in an environment — only after "
+            "actually executing it. A verdict is a claim about a commit, so the "
+            "note should say what you did and what you saw. BLOCKED is for a case "
+            "that could not be executed, which is not the same as FAIL.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "case": {"type": "string", "description": "Case id from qa_state."},
+                "status": {"type": "string", "enum": ["PASS", "FAIL", "BLOCKED"]},
+                "environment": {"type": "string",
+                                "description": "Which environment it was executed in."},
+                "note": {"type": "string", "description": "What you did and what you saw."},
+                "run": {"type": "string",
+                        "description": "Run id. Defaults to the current run."},
+            },
+            "required": ["case", "status"],
+        },
+        "fn": tool_qa_record,
+    },
 ]
+
 
 
 # --- JSON-RPC over stdio ------------------------------------------------------
