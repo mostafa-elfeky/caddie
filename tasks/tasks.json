@@ -8407,7 +8407,7 @@
       "priority": "P1",
       "cases": [],
       "created": "2026-09-05T11:18:46Z",
-      "updated": "2026-09-07T12:56:22Z",
+      "updated": "2026-09-07T13:02:31Z",
       "moves": [
         {
           "to": "todo",
@@ -8659,17 +8659,22 @@
       "id": "T-0253",
       "kind": "task",
       "title": "Retire ELK + Kiwi containers, keep prod backoffice",
-      "status": "todo",
+      "status": "testing",
       "notes": "Delete rafeeqy-elasticsearch/logstash/kibana and trynbuy-kiwi web+db, their compose files and volumes",
       "owner": "",
       "priority": "P1",
       "cases": [],
       "created": "2026-09-07T12:42:48Z",
-      "updated": "2026-09-07T12:42:48Z",
+      "updated": "2026-09-07T13:05:36Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-07T12:42:48Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-07T13:05:36Z",
           "by": "cli"
         }
       ]
@@ -8678,17 +8683,22 @@
       "id": "T-0254",
       "kind": "task",
       "title": "Run the console as a Docker container",
-      "status": "todo",
+      "status": "testing",
       "notes": "Always-up console; host-only scripts are the constraint",
       "owner": "",
       "priority": "P1",
       "cases": [],
       "created": "2026-09-07T12:42:48Z",
-      "updated": "2026-09-07T12:42:48Z",
+      "updated": "2026-09-07T13:05:36Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-07T12:42:48Z",
+          "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-07T13:05:36Z",
           "by": "cli"
         }
       ]
@@ -8697,21 +8707,26 @@
       "id": "T-0255",
       "kind": "task",
       "title": "Global Local/Prod environment switch in the nav",
-      "status": "todo",
+      "status": "testing",
       "notes": "Top-right switcher like a language picker; every page scopes to the chosen environment",
       "owner": "",
       "priority": "P1",
       "cases": [],
       "created": "2026-09-07T12:57:14Z",
-      "updated": "2026-09-07T12:57:14Z",
+      "updated": "2026-09-07T13:05:36Z",
       "moves": [
         {
           "to": "todo",
           "at": "2026-09-07T12:57:14Z",
           "by": "cli"
+        },
+        {
+          "to": "testing",
+          "at": "2026-09-07T13:05:36Z",
+          "by": "cli"
         }
       ]
     }
   ],
-  "updated": "2026-09-07T12:57:14Z"
+  "updated": "2026-09-07T13:05:36Z"
 }

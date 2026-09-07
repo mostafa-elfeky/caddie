@@ -156,6 +156,14 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
+// Which world this page is reading. Production means the JSON the fetcher has
+// already pulled off the VM into infra/monitoring/logs-inbox; Local means the
+// containers running on this Mac right now. They are genuinely different log
+// estates, and showing both at once was the thing that made the old stack
+// confusing — a Kibana index with prod and local in it answers "did it fail?"
+// with "which one?".
+const ENV = window.CONSOLE_ENV || "Local";
+const IS_PROD = ENV === "Production";
 let LIVE = false, timer = null;
 // Every load takes a ticket. A reply whose ticket is no longer the newest is
 // dropped rather than rendered: change the source and the level quickly and the
@@ -177,7 +185,7 @@ function stamp(ts) {
 
 function params() {
   const p = new URLSearchParams();
-  p.set("source", $("src").value || "prod");
+  p.set("source", $("src").value || (IS_PROD ? "prod" : ""));
   const lv = document.querySelector(".lv.on");
   if (lv && lv.dataset.lv) p.set("level", lv.dataset.lv);
   if ($("q").value.trim()) p.set("q", $("q").value.trim());
@@ -191,23 +199,35 @@ async function loadSources() {
   const sel = $("src");
   const keep = sel.value;
   let html = "";
-  if (r.files && r.files.length) {
-    html += `<option value="prod">Production — all ${r.files.length} file(s)</option>`;
-    html += `<optgroup label="Production files">`;
-    for (const f of r.files) {
-      html += `<option value="file:${esc(f.name)}">${esc(f.name)} · ${Math.round(f.bytes / 1024)}KB</option>`;
+  if (IS_PROD) {
+    if (r.files && r.files.length) {
+      html += `<option value="prod">Everything — all ${r.files.length} file(s)</option>`;
+      for (const f of r.files) {
+        html += `<option value="file:${esc(f.name)}">${esc(f.name)} · ${Math.round(f.bytes / 1024)}KB</option>`;
+      }
     }
-    html += `</optgroup>`;
-  }
-  if (r.containers && r.containers.length) {
-    html += `<optgroup label="Local containers">`;
-    for (const c of r.containers) {
-      html += `<option value="docker:${esc(c.name)}">${c.up ? "●" : "○"} ${esc(c.name)}</option>`;
+  } else {
+    // Running containers first: the stopped ones still have a log worth
+    // reading, which is usually why they are stopped, but they are not what
+    // you came for.
+    // The console is a container like any other and its log is worth reading
+    // when it misbehaves — but it is never what you opened this page to see,
+    // so it goes last and something you are actually running is the default.
+    const mine = (c) => /console/.test(c.name);
+    const up = (r.containers || []).filter((c) => c.up)
+      .sort((a, b) => (mine(a) ? 1 : 0) - (mine(b) ? 1 : 0));
+    const down = (r.containers || []).filter((c) => !c.up);
+    for (const c of up) html += `<option value="docker:${esc(c.name)}">● ${esc(c.name)}</option>`;
+    if (down.length) {
+      html += `<optgroup label="Stopped">`;
+      for (const c of down) html += `<option value="docker:${esc(c.name)}">○ ${esc(c.name)}</option>`;
+      html += `</optgroup>`;
     }
-    html += `</optgroup>`;
   }
-  sel.innerHTML = html || `<option value="prod">nothing to read</option>`;
-  if (keep) sel.value = keep;
+  sel.innerHTML = html || `<option value="">nothing to read</option>`;
+  // Keep the selection only if this environment still offers it — switching
+  // from Production must not leave a prod file selected under a Local heading.
+  if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
   if (!sel.value) sel.selectedIndex = 0;
   return r;
 }
@@ -252,14 +272,18 @@ async function load() {
 }
 
 function emptyHtml(r) {
-  const src = (r.source || "").startsWith("docker:");
-  if (src) {
+  if ((r.source || "").startsWith("docker:")) {
     return `<div class="empty"><h3>Nothing in this container's log</h3>`
       + `<p>Nothing matched, or the container has written nothing yet.</p></div>`;
   }
-  return `<div class="empty"><h3>The production inbox is empty</h3>`
-    + `<p>Prod logs are pulled down on demand — nothing here talks to the server on its own.</p>`
-    + `<p>Run <code>prod-logs</code> on the Production tab (needs <code>infra/monitoring/.env</code>),`
+  if (!IS_PROD) {
+    return `<div class="empty"><h3>No containers to read</h3>`
+      + `<p>Nothing is running on this Mac, or the console cannot reach the Docker socket.</p></div>`;
+  }
+  return `<div class="empty"><h3>Nothing pulled down from production yet</h3>`
+    + `<p>Prod logs are fetched on demand — the console reads what is already on this disk`
+    + ` and never reaches for the server itself.</p>`
+    + `<p>Run <code>prod-logs</code> on the Scripts page (needs <code>infra/monitoring/.env</code>),`
     + ` then come back.</p></div>`;
 }
 
@@ -309,6 +333,7 @@ function toUrl() {
   p.delete("limit");
   if ($("limit").value !== "300") p.set("limit", $("limit").value);
   if (p.get("source") === "prod") p.delete("source");
+  p.set("env", ENV.toLowerCase());
   const qs = p.toString();
   history.replaceState(null, "", qs ? "?" + qs : location.pathname);
 }

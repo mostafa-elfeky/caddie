@@ -238,14 +238,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def _page(self, path, active, env=None):
         """A static page, with the one navigation bar dropped into its marker."""
+        env = nav.normalise(env)
         with open(path, "r", encoding="utf-8") as fh:
             body = fh.read()
-        body = body.replace("<!--NAV-->", nav.bar(active, REPO_ROOT))
+        body = body.replace("<!--NAV-->", nav.bar(active, REPO_ROOT, env))
         head = "<style>%s</style>" % nav.CSS
-        if env:
-            # Which environment the address asked for, so the page does not have
-            # to parse its own URL and cannot disagree with the highlighted tab.
-            head += "<script>window.CONSOLE_ENV=%s;</script>" % json.dumps(env)
+        # Which environment the address asked for, so the page does not have to
+        # parse its own URL and cannot disagree with the lit half of the switch.
+        # Every page gets it, not just the runner: the switch is global now.
+        head += "<script>window.CONSOLE_ENV=%s;</script>" % json.dumps(env)
         body = body.replace("</head>", head + "</head>", 1)
         return self._send(200, body, "text/html; charset=utf-8")
 
@@ -275,19 +276,27 @@ class Handler(BaseHTTPRequestHandler):
         path = url.path
 
         try:
-            if path == "/":
-                return self._page(HOME_FILE, "home")
+            # The environment every page is being read against. It arrives in
+            # the query string because the switch puts it on every link; it is
+            # not a path segment any more, since it is no longer a place.
+            env = nav.normalise((query.get("env") or [""])[0])
 
-            # /scripts and /console are what the runner answered to before the
-            # environments moved into the bar; both mean the local one.
+            if path == "/":
+                return self._page(HOME_FILE, "home", env)
+
+            # /scripts/local and /scripts/production were the two runner tabs
+            # before the environments moved into the switch, and /console was
+            # the runner before that. All three still resolve; the two that
+            # name an environment still choose it.
             if path in ("/scripts/production", "/scripts/production/"):
-                return self._page(SCRIPTS_FILE, "production", "Production")
+                return self._page(SCRIPTS_FILE, "scripts", "Production")
             if path in ("/scripts", "/scripts/", "/scripts/local", "/scripts/local/",
                         "/console", "/console/"):
-                return self._page(SCRIPTS_FILE, "local", "Local")
+                chosen = "Local" if path.endswith(("local", "local/")) else env
+                return self._page(SCRIPTS_FILE, "scripts", chosen)
 
             if path in ("/logs", "/logs/"):
-                return self._page(LOGS_FILE, "logs")
+                return self._page(LOGS_FILE, "logs", env)
 
             if path in ("/qa", "/qa/", "/tasks", "/tasks/", "/backlog", "/backlog/"):
                 catalogue = build.read()
@@ -298,7 +307,8 @@ class Handler(BaseHTTPRequestHandler):
                 }]
                 active = ("backlog" if path.startswith("/backlog") else
                           "tasks" if path.startswith("/tasks") else "qa")
-                html = board.page(catalogue, run, runs, verify.run(), active, REPO_ROOT)
+                html = board.page(catalogue, run, runs, verify.run(), active,
+                                  REPO_ROOT, env)
                 return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
 
             if path.startswith("/pages/"):

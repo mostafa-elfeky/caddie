@@ -49,11 +49,45 @@ CSS = """
 .cnav .tick{font:11.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:#6b7387}
 .cnav .repo{margin-left:auto;font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;
   color:#6b7387;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* The environment switch — a segmented control on the right, where a site puts
+   its language picker, and read the same way: not a place in the tool but which
+   world the tool is showing. Local and Production are not two pages any more,
+   they are one page seen twice. */
+.cnav .envsw{display:flex;gap:2px;margin-left:auto;padding:3px;
+  background:#0e1014;border:1px solid #2c3242;border-radius:11px}
+.cnav .envsw a{display:flex;align-items:center;gap:7px;
+  padding:7px 14px;border-radius:8px;font-size:13px;font-weight:500;
+  color:#9aa2b6;text-decoration:none;white-space:nowrap;
+  transition:background .12s ease,color .12s ease}
+.cnav .envsw a:hover{background:#1b1f28;color:#e6e8ee;text-decoration:none}
+.cnav .envsw a.on{color:#fff;font-weight:600}
+/* Production is the one you can break, so it does not get the same colour as
+   everything else that is merely selected. */
+.cnav .envsw a.on[data-env=Local]{background:#8b5cf6;
+  box-shadow:0 1px 8px -2px rgba(139,92,246,.7)}
+.cnav .envsw a.on[data-env=Production]{background:#b45309;
+  box-shadow:0 1px 8px -2px rgba(180,83,9,.8)}
+.cnav .envsw a i{width:7px;height:7px;border-radius:50%;flex:none;
+  background:currentColor;opacity:.55}
+.cnav .envsw a.on i{opacity:1}
+/* Something is still running over there. The dot is already in the switch, so
+   the signal is that it moves — a dev server left up in the environment you
+   are not looking at still says so, which is the whole reason the old tabs
+   carried one. */
+.cnav .envsw a.live i{background:#a78bfa;opacity:1;
+  animation:cnav-pulse 1.1s ease-in-out infinite}
+.cnav .envsw a.on.live i{background:#fff}
+/* The repo path stops being the thing pushed to the right once the switch is
+   there; it sits after it, and gives way first when the window is narrow. */
+.cnav .repo{margin-left:0}
+@media (max-width:1080px){ .cnav .repo{display:none} }
 @media (max-width:720px){
   .cnav .cnav-in{gap:12px;padding:0 12px}
   .cnav .brand span{display:none}
   .cnav .tabs a{padding:8px 11px;font-size:13px}
   .cnav .repo{display:none}
+  .cnav .envsw a{padding:7px 10px;font-size:12px}
+  .cnav .envsw a span{display:none}
 }
 """
 
@@ -74,23 +108,91 @@ ITEMS = [
     ("/tasks", "Tasks", "tasks"),
     ("/backlog", "Backlog", "backlog"),
     ("/logs", "Logs", "logs"),
-    ("/scripts/local", "Local", "local"),
-    ("/scripts/production", "Production", "production"),
+    ("/scripts", "Scripts", "scripts"),
 ]
 
+# The two environments the whole console can be pointed at. They used to be two
+# tabs in the row above — which said they were two places, when they are the
+# same six places seen against a different world. Every page reads this now:
+# Scripts lists that environment's scripts, Logs reads that environment's logs.
+ENVS = ["Local", "Production"]
+DEFAULT_ENV = "Local"
 
-def bar(active: str, repo: str = "") -> str:
-    """The bar as one block of HTML, with `active` highlighted."""
+
+def normalise(value: str) -> str:
+    """Whatever arrived in ?env= as one of ENVS, defaulting to Local."""
+    want = (value or "").strip().lower()
+    for env in ENVS:
+        if env.lower() == want:
+            return env
+    return DEFAULT_ENV
+
+
+def bar(active: str, repo: str = "", env: str = DEFAULT_ENV) -> str:
+    """The bar as one block of HTML, with `active` and `env` highlighted.
+
+    Every link carries the environment. That is what makes the switch global
+    rather than per-page: you cannot click from Logs to Scripts and quietly
+    land in the other world, and a link you paste to somebody opens on the
+    environment you were looking at when you copied it.
+    """
+    env = normalise(env)
+    suffix = "?env=" + env.lower()
     links = "".join(
-        '<a href="%s" data-nav="%s"%s>%s</a>' % (
-            href, key, ' class="on"' if key == active else "", label)
+        '<a href="%s%s" data-nav="%s"%s>%s</a>' % (
+            href, suffix, key, ' class="on"' if key == active else "", label)
         for href, label, key in ITEMS
+    )
+    # Each half points at this same page in the other environment; the page it
+    # links to is filled in client-side, because the bar does not know the path.
+    switch = "".join(
+        '<a href="?env=%s" data-env="%s"%s><i></i><span>%s</span></a>' % (
+            name.lower(), name, ' class="on"' if name == env else "", name)
+        for name in ENVS
     )
     return (
         '<header class="cnav"><div class="cnav-in">'
         '<a class="brand" href="/"><i></i><span>Rafeeqy console</span></a>'
         '<div class="tabs">%s</div>'
         '<span class="tick" id="tick"></span>'
+        '<div class="envsw" id="envsw">%s</div>'
         '<span class="repo" id="repo">%s</span>'
-        "</div></header>" % (links, repo)
+        "</div></header>%s" % (links, switch, repo, SCRIPT)
     )
+
+
+# Remembering the choice, and keeping the switch pointing at the page you are
+# on. Inline and tiny because every page injects the bar and none of them
+# should have to know the switch exists.
+SCRIPT = """
+<script>
+(function () {
+  var KEY = 'console.env';
+  var url = new URL(location.href);
+  var here = url.searchParams.get('env');
+  if (here) {
+    try { localStorage.setItem(KEY, here.toLowerCase()); } catch (e) {}
+  } else {
+    // Landed with no environment in the address — go to the remembered one,
+    // once. Production is a deliberate choice and should survive a bookmark
+    // to "/" that was made while looking at it.
+    var saved = null;
+    try { saved = localStorage.getItem(KEY); } catch (e) {}
+    if (saved && saved !== 'local') {
+      url.searchParams.set('env', saved);
+      location.replace(url.toString());
+      return;
+    }
+  }
+  // The switch is rendered before the page's path is known to it: point each
+  // half at THIS page, keeping every other query parameter the page is using.
+  var sw = document.getElementById('envsw');
+  if (!sw) return;
+  sw.querySelectorAll('a[data-env]').forEach(function (a) {
+    var to = new URL(location.href);
+    to.searchParams.set('env', a.dataset.env.toLowerCase());
+    a.href = to.toString();
+  });
+})();
+</script>
+"""

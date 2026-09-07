@@ -112,12 +112,16 @@ header.top{border-bottom:1px solid var(--line);background:var(--surface)}
 .meter i.BLOCKED{background:var(--blocked)}
 .meter i.none{background:var(--line-2)}
 .meter i.todo{background:var(--line-2)}
+.meter i.backlog{background:var(--muted)}
 .meter i.doing{background:var(--functional)}
 .meter i.testing{background:var(--ux)}
+.meter i.review{background:var(--blocked)}
 .meter i.done{background:var(--pass)}
 .figs .f-bug b{color:var(--fail)}
 .figs .f-doing b{color:var(--functional)}
 .figs .f-testing b{color:var(--ux)}
+.figs .f-review b{color:var(--blocked)}
+.figs .f-backlog b{color:var(--muted)}
 .figs .f-done b{color:var(--pass)}
 .figs{display:flex;flex-wrap:wrap;gap:5px;margin:11px 0 0;padding:0;list-style:none}
 .figs button{display:flex;align-items:baseline;gap:6px;padding:4px 9px;text-transform:none;
@@ -284,10 +288,10 @@ footer{margin-top:52px;padding-top:18px;border-top:1px solid var(--line);font-si
 [hidden]{display:none!important}
 
 /* -- the task board --------------------------------------------------------
-   Four columns because a change here is not finished when it compiles: this
+   Work is not finished when it compiles: this
    repository's rule is that it is verified in the running app, so "in testing"
    is a place work sits, not a footnote on "in progress". */
-.kan{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:26px;
+.kan{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-top:26px;
   align-items:start}
 @media (max-width:1080px){.kan{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:640px){.kan{grid-template-columns:1fr}}
@@ -298,6 +302,7 @@ footer{margin-top:52px;padding-top:18px;border-top:1px solid var(--line);font-si
   border-radius:2px 2px 0 0}
 .col[data-col="doing"]>header{border-top-color:var(--functional)}
 .col[data-col="testing"]>header{border-top-color:var(--ux)}
+.col[data-col="review"]>header{border-top-color:var(--blocked)}
 .col[data-col="done"]>header{border-top-color:var(--pass)}
 .col>header h2{margin:0;font-family:"IBM Plex Mono",monospace;font-size:10.5px;font-weight:600;
   letter-spacing:.12em;text-transform:uppercase;color:var(--ink)}
@@ -349,6 +354,17 @@ a.caseref.s-BLOCKED{border-color:var(--blocked);color:var(--blocked)}
 #compose .go{font-family:"IBM Plex Mono",monospace;text-transform:uppercase;font-size:11.5px}
 #compose .go:hover{border-color:var(--accent);color:var(--accent)}
 .tasknote{margin:12px 0 0;font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--muted)}
+.backlog-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;
+  margin:26px 0 14px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.backlog-head h2{margin:0;font:600 19px/1.2 Archivo,sans-serif;color:var(--text)}
+.backlog-head p{max-width:760px;margin:5px 0 0;color:var(--muted);font-size:13px;line-height:1.5}
+.backlog-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:1080px){.backlog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.backlog-grid{grid-template-columns:1fr}.backlog-head{align-items:flex-start}}
+#taskbar input[type="search"]{min-width:260px;flex:1 1 320px;text-transform:none}
+#taskbar select{max-width:180px;text-transform:none}
+.task.archived{opacity:.68;border-style:dashed}
+.task .settle{border-color:var(--pass);color:var(--pass)}
 
 /* -- kind ------------------------------------------------------------------
    A bug is a claim that something shipped is wrong; a task is work that was
@@ -733,7 +749,9 @@ function pendingCases() {
 
 function openCards() {
   const rank = {doing: 0, testing: 1, todo: 2};
-  return TASKS.filter(t => t.status !== "done")
+  const parked = TAB === "backlog";
+  return TASKS.filter(t => parked ? t.status === "backlog" :
+      t.status !== "done" && t.status !== "backlog")
     .sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9)
                  || (PRIO_ORDER[a.priority] ?? 9) - (PRIO_ORDER[b.priority] ?? 9)
                  || a.id.localeCompare(b.id));
@@ -768,7 +786,7 @@ function openNext() {
       : "";
   } else {
     const open = openCards();
-    title.textContent = "Cards nobody has closed";
+    title.textContent = TAB === "backlog" ? "Cards parked in backlog" : "Cards nobody has closed";
     body.innerHTML = open.length
       ? nextRows(open.map(t =>
           '<a class="nid" href="#" data-task="' + esc(t.id) + '">' + esc(t.id) + "</a>" +
@@ -793,7 +811,12 @@ document.addEventListener("click", ev => {
   if (!row) return;
   ev.preventDefault();
   document.getElementById("next").close();
-  if (row.dataset.task) { tabTo("tasks"); openDetail(row.dataset.task); return; }
+  if (row.dataset.task) {
+    const task = TASKS.find(t => t.id === row.dataset.task);
+    tabTo(task && task.status === "backlog" ? "backlog" : "tasks");
+    openDetail(row.dataset.task);
+    return;
+  }
   tabTo("qa");
   const el = document.getElementById(row.dataset.case);
   if (el) { el.scrollIntoView({block: "center"}); el.classList.add("hit");
@@ -890,29 +913,35 @@ let TASKS = [];
 // Both boards write their figures into the same #stats strip, so whichever is
 // showing owns it — a background reload must not paint over the other one.
 let TAB = "qa";
-const COL_TITLE = {todo: "To do", doing: "In progress",
-                   testing: "In testing", done: "Done"};
+const COL_TITLE = {backlog: "Backlog", todo: "To do", doing: "In progress",
+                   testing: "In testing", review: "Needs your review", done: "Done"};
 const COLS = [["todo", "To do"], ["doing", "In progress"],
-              ["testing", "In testing"], ["done", "Done"]];
+              ["testing", "In testing"], ["review", "Needs your review"], ["done", "Done"]];
+const ALL_COLS = [["backlog", "Backlog"]].concat(COLS);
 
 function tabTo(name) {
   const qa = name === "qa";
+  const backlog = name === "backlog";
+  const tasks = !qa && !backlog;
+  if (!qa && (backlog || tstate.col === "backlog")) tstate.col = "all";
   TAB = name;
   document.getElementById("view-qa").hidden = !qa;
-  document.getElementById("view-tasks").hidden = qa;
+  document.getElementById("view-tasks").hidden = !tasks;
+  document.getElementById("view-backlog").hidden = !backlog;
   // The filter bar filters cases, so it leaves with them.
   document.getElementById("qabar").hidden = !qa;
+  document.getElementById("taskbar").hidden = qa;
   // The bar names the board, so the header is its create action and its figures.
   document.getElementById("verify-qa").hidden = !qa;
   document.getElementById("verify-tasks").hidden = qa;
   if (qa) { stats(); renderChips(); } else taskStats();
-  document.querySelectorAll('.cnav a[data-nav="qa"], .cnav a[data-nav="tasks"]').forEach(a => {
+  document.querySelectorAll('.cnav a[data-nav="qa"], .cnav a[data-nav="tasks"], .cnav a[data-nav="backlog"]').forEach(a => {
     a.classList.toggle("on", a.dataset.nav === name);
   });
   // The two boards are two addresses, so the URL follows the tab and a reload
   // (or a link pasted to someone) comes back to the same one.
   const deep = location.hash && location.hash !== "#tasks" ? location.hash : "";
-  history.replaceState(null, "", (qa ? "/qa" : "/tasks") + deep);
+  history.replaceState(null, "", (qa ? "/qa" : backlog ? "/backlog" : "/tasks") + deep);
   try { localStorage.setItem("qa-board-tab", name); } catch (e) {}
 }
 
@@ -938,12 +967,21 @@ function kindPill(kind) {
    answer the two questions worth asking of a board: where is the work, and
    what is on it. Same rule as the QA side — every figure is also a filter. */
 
-const tstate = { col: "all", kind: "all", tprio: "all", has: "all" };
+const tstate = {
+  col: "all", kind: "all", tprio: "all", has: "all",
+  owner: "all", search: "", archive: "active"
+};
 try { Object.assign(tstate, JSON.parse(localStorage.getItem("qa-board-tasks") || "{}")); } catch (e) {}
 
 function failingCase(t) {
   const h = HISTORY || {};
   return (t.cases || []).some(id => h[id] && h[id].last_status === "FAIL");
+}
+
+function passedCases(t) {
+  const ids = t.cases || [];
+  const h = HISTORY || {};
+  return ids.length > 0 && ids.every(id => h[id] && h[id].last_status === "PASS");
 }
 
 // A claim that holds needs no sentence; one that breaks does. The line is empty
@@ -959,10 +997,10 @@ function taskClaim() {
   // sits in a state the board cannot justify: nothing waits in testing with no
   // case to settle it, and nothing is done while its case still fails.
   const hist = HISTORY || {};
-  const stuck = TASKS.filter(t => t.status === "testing" && !(t.cases || []).length);
+  const stuck = TASKS.filter(t => !t.archived && t.status === "testing" && !(t.cases || []).length);
   // Only a bug contradicts itself here. A task that was "run the audit" is done
   // when the case has a verdict, and a FAIL is that task's outcome, not its debt.
-  const contra = TASKS.filter(t => t.status === "done" && t.kind === "bug" &&
+  const contra = TASKS.filter(t => !t.archived && t.status === "done" && t.kind === "bug" &&
     (t.cases || []).some(id => hist[id] && hist[id].last_status === "FAIL"));
   if (stuck.length || contra.length) {
     const bits = stuck.map(t => esc(t.id) + " is in testing and names no case")
@@ -974,9 +1012,12 @@ function taskClaim() {
 }
 
 function taskStats() {
-  const by = { todo: 0, doing: 0, testing: 0, done: 0 };
+  const backlogView = TAB === "backlog";
+  const active = TASKS.filter(t => !t.archived &&
+    (backlogView ? t.status === "backlog" : t.status !== "backlog"));
+  const by = { backlog: 0, todo: 0, doing: 0, testing: 0, review: 0, done: 0 };
   let bugs = 0, p0 = 0, shots = 0, backed = 0, unlinked = 0, last = "";
-  TASKS.forEach(t => {
+  active.forEach(t => {
     by[t.status] = (by[t.status] || 0) + 1;
     if (t.kind === "bug") bugs++;
     if (t.priority === "P0") p0++;
@@ -985,27 +1026,34 @@ function taskStats() {
     if (t.kind === "bug" && !(t.cases || []).length) unlinked++;
     if (t.updated > last) last = t.updated;
   });
-  const open = TASKS.length - by.done;
+  const open = active.length - by.done;
+  const archived = TASKS.filter(t => t.archived &&
+    (backlogView ? t.status === "backlog" : t.status !== "backlog")).length;
+  const whereTitle = backlogView ? "What is parked" : "Where the work is";
+  const whereMeter = backlogView ? meter([["backlog", by.backlog]]) :
+    meter(COLS.map(([key]) => [key, by[key]]));
+  const whereFigures = backlogView
+    ? fig("col", "backlog", "backlog", by.backlog, "backlog")
+    : fig("col", "todo", "to do", by.todo) +
+      fig("col", "doing", "in progress", by.doing, "doing") +
+      fig("col", "testing", "in testing", by.testing, "testing") +
+      fig("col", "review", "needs your review", by.review, "review") +
+      fig("col", "done", "done", by.done, "done");
 
   document.getElementById("stats").innerHTML =
-    '<section class="panel"><h2 class="ptitle">Where the work is' +
-      "<span>all " + TASKS.length + " card" + (TASKS.length === 1 ? "" : "s") + "</span></h2>" +
-      meter([["todo", by.todo], ["doing", by.doing], ["testing", by.testing], ["done", by.done]]) +
-      '<ul class="figs">' +
-        fig("col", "todo", "to do", by.todo) +
-        fig("col", "doing", "in progress", by.doing, "doing") +
-        fig("col", "testing", "in testing", by.testing, "testing") +
-        fig("col", "done", "done", by.done, "done") +
-      "</ul>" +
+    '<section class="panel"><h2 class="ptitle">' + whereTitle +
+      "<span>" + active.length + " active card" + (active.length === 1 ? "" : "s") + "</span></h2>" +
+      whereMeter + '<ul class="figs">' + whereFigures + "</ul>" +
       '<p class="pnote">' + open + " open" +
-        (last ? " &middot; last moved " + ago(last) : "") + "</p>" +
+        (last ? " &middot; last moved " + ago(last) : "") +
+        (archived ? " &middot; " + archived + " archived" : "") + "</p>" +
     "</section>" +
     '<section class="panel"><h2 class="ptitle">What is on it' +
       "<span>a bug is a defect found; a task is work decided</span></h2>" +
-      meter([["FAIL", bugs], ["PASS", TASKS.length - bugs]]) +
+      meter([["FAIL", bugs], ["PASS", active.length - bugs]]) +
       '<ul class="figs">' +
         fig("kind", "bug", "bug" + (bugs === 1 ? "" : "s"), bugs, "bug") +
-        fig("kind", "task", "task" + (TASKS.length - bugs === 1 ? "" : "s"), TASKS.length - bugs) +
+        fig("kind", "task", "task" + (active.length - bugs === 1 ? "" : "s"), active.length - bugs) +
         fig("tprio", "P0", "P0", p0, "FAIL") +
         fig("has", "shots", "with a screenshot", shots) +
         fig("has", "failing", "on a failing case", backed) +
@@ -1020,35 +1068,49 @@ function taskStats() {
   document.querySelectorAll("#stats button[data-f]").forEach(b => {
     b.setAttribute("aria-pressed", tstate[b.dataset.f] === b.dataset.v ? "true" : "false");
   });
-  headnote(taskClaim());
+  headnote(backlogView ? {bad: false, note: ""} : taskClaim());
 }
 
-function taskVisible(t) {
-  if (tstate.col !== "all" && t.status !== tstate.col) return false;
+function taskVisible(t, ignoreColumn) {
+  if (tstate.archive === "active" && t.archived) return false;
+  if (tstate.archive === "archived" && !t.archived) return false;
+  if (!ignoreColumn && tstate.col !== "all" && t.status !== tstate.col) return false;
   if (tstate.kind !== "all" && (t.kind || "task") !== tstate.kind) return false;
   if (tstate.tprio !== "all" && t.priority !== tstate.tprio) return false;
   if (tstate.has === "shots" && !(t.shots || []).length) return false;
   if (tstate.has === "failing" && !failingCase(t)) return false;
+  if (tstate.owner !== "all" && (t.owner || "") !== tstate.owner) return false;
+  const q = (tstate.search || "").trim().toLocaleLowerCase();
+  if (q && ![t.id, t.title, t.notes, t.owner].concat(t.cases || [])
+      .join(" ").toLocaleLowerCase().includes(q)) return false;
   return true;
+}
+
+function taskSort(a, b) {
+  const rank = {P0: 0, P1: 1, P2: 2, P3: 3, "": 4};
+  const byPriority = (rank[a.priority || ""] ?? 4) - (rank[b.priority || ""] ?? 4);
+  return byPriority || String(a.id).localeCompare(String(b.id), undefined, {numeric: true});
 }
 
 function taskCard(t) {
   const cases = (t.cases || []).map(caseRef).join(" ");
-  const idx = COLS.findIndex(c => c[0] === t.status);
+  const idx = ALL_COLS.findIndex(c => c[0] === t.status);
   const moved = (t.moves || []).length ? (t.moves || [])[t.moves.length - 1] : null;
   const shots = (t.shots || []).length;
   const notes = (t.notes || "").length > 190 ? t.notes.slice(0, 190).trim() + "…" : (t.notes || "");
-  return '<article class="task" draggable="true" data-id="' + esc(t.id) + '" id="' + esc(t.id) +
+  return '<article class="task' + (t.archived ? " archived" : "") +
+    '" draggable="' + (t.archived ? "false" : "true") + '" data-id="' + esc(t.id) +
+    '" id="' + esc(t.id) +
     '" data-kind="' + esc(t.kind || "task") + '">' +
     '<div class="tmeta">' +
       '<span class="tid">' + esc(t.id) + "</span>" +
       kindPill(t.kind) +
       (t.priority ? '<span class="prio p-' + esc(t.priority) + '">' + esc(t.priority) + "</span>" : "") +
       (t.owner ? '<span class="owner">' + esc(t.owner) + "</span>" : "") +
-      '<span class="move grow">' +
+      (t.archived ? '<span class="grow"></span>' : '<span class="move grow">' +
         '<button data-move="-1" title="Move left"' + (idx <= 0 ? " disabled" : "") + ">&larr;</button>" +
-        '<button data-move="1" title="Move right"' + (idx >= COLS.length - 1 ? " disabled" : "") + ">&rarr;</button>" +
-      "</span>" +
+        '<button data-move="1" title="Move right"' + (idx >= ALL_COLS.length - 1 ? " disabled" : "") + ">&rarr;</button>" +
+      "</span>") +
     "</div>" +
     '<h3 title="Open the full card">' + esc(t.title) + "</h3>" +
     (notes ? '<p class="tnotes">' + esc(notes) + "</p>" : "") +
@@ -1057,6 +1119,9 @@ function taskCard(t) {
       '<span class="grow" title="' + esc(stamp(t.updated)) + '">' +
       (moved && moved.at === t.updated ? "moved " : "updated ") + ago(t.updated) +
       (moved && moved.by ? " by " + esc(moved.by) : "") + "</span>" +
+      (passedCases(t) && t.status !== "done" && !t.archived
+        ? '<span class="move"><button class="settle" data-settle="1">Cases pass &middot; Done</button></span>'
+        : "") +
       '<span class="move"><button data-open="1">Open</button></span>' +
     "</div></article>";
 }
@@ -1077,14 +1142,14 @@ function detailHtml(t) {
   const kinds = [["task", "Task"], ["bug", "Bug"]];
   const shots = (t.shots || []).map(sh => shotFigure(t.id, sh)).join("");
   const moves = (t.moves || []).slice().reverse().map(m =>
-    "<li><b>" + esc(COLS.filter(c => c[0] === m.to).map(c => c[1])[0] || m.to) + "</b>" +
+    "<li><b>" + esc(COL_TITLE[m.to] || m.to) + "</b>" +
     "<span>" + esc(stamp(m.at)) + "</span>" +
     (m.by ? "<span>by " + esc(m.by) + "</span>" : "") + "</li>").join("");
   return '<form class="dwrap" id="dform">' +
     '<div class="dhead">' +
       '<span class="tid">' + esc(t.id) + "</span>" + kindPill(t.kind) +
       (t.priority ? '<span class="prio p-' + esc(t.priority) + '">' + esc(t.priority) + "</span>" : "") +
-      '<span class="pill">' + esc(COLS.filter(c => c[0] === t.status).map(c => c[1])[0]) + "</span>" +
+      '<span class="pill">' + esc(COL_TITLE[t.status] || t.status) + "</span>" +
       '<button class="x" type="button" data-close="1">Close</button>' +
     "</div>" +
     '<div class="dbody">' +
@@ -1103,7 +1168,7 @@ function detailHtml(t) {
       "</div>" +
       '<div class="dside">' +
         '<div class="dfield"><label for="d-status">Column</label><select id="d-status" name="status">' +
-          COLS.map(c => '<option value="' + c[0] + '"' + (c[0] === t.status ? " selected" : "") +
+          ALL_COLS.map(c => '<option value="' + c[0] + '"' + (c[0] === t.status ? " selected" : "") +
             ">" + c[1] + "</option>").join("") + "</select></div>" +
         '<div class="dfield"><label for="d-kind">Kind</label><select id="d-kind" name="kind">' +
           kinds.map(k => '<option value="' + k[0] + '"' +
@@ -1130,7 +1195,12 @@ function detailHtml(t) {
     '<div class="dfoot">' +
       '<button class="go" type="submit">Save</button>' +
       '<span class="dsaved" id="d-saved"></span>' +
-      '<span class="right"><button class="go danger" type="button" data-del="1">Delete task</button>' +
+      '<span class="right">' +
+      (t.archived
+        ? '<button class="go" type="button" data-archive="false">Restore</button>'
+        : (t.status === "done"
+          ? '<button class="go" type="button" data-archive="true">Archive</button>' : "")) +
+      '<button class="go danger" type="button" data-del="1">Delete task</button>' +
       '<button class="go" type="button" data-close="1">Close</button></span>' +
     "</div></form>";
 }
@@ -1179,13 +1249,29 @@ async function attachShots(id, files) {
   if (OPEN_ID === id) openDetail(id);
 }
 
+function renderBacklog() {
+  const all = TASKS.filter(t => t.status === "backlog" &&
+    (tstate.archive === "all" || (tstate.archive === "archived" ? t.archived : !t.archived)));
+  const mine = all.filter(t => taskVisible(t, true)).sort(taskSort);
+  document.getElementById("backlog").innerHTML = mine.length
+    ? mine.map(taskCard).join("")
+    : '<p class="hint">' + (all.length ? "Nothing here matches that." : "The backlog is empty.") + "</p>";
+  document.getElementById("backlognote").textContent = all.length
+    ? mine.length + (mine.length === all.length ? "" : "/" + all.length) +
+      " parked card" + (all.length === 1 ? "" : "s") +
+      ". Move a card right or change its status to promote it to To do."
+    : "New agent suggestions and low priority ideas can be parked here.";
+}
+
 function renderTasks() {
   const kan = document.getElementById("kan");
   const filtered = tstate.col !== "all" || tstate.kind !== "all" ||
-                   tstate.tprio !== "all" || tstate.has !== "all";
+                   tstate.tprio !== "all" || tstate.has !== "all" ||
+                   tstate.owner !== "all" || tstate.search || tstate.archive !== "active";
   kan.innerHTML = COLS.map(([key, title]) => {
-    const all = TASKS.filter(t => (t.status || "todo") === key);
-    const mine = all.filter(taskVisible);
+    const all = TASKS.filter(t => (t.status || "todo") === key &&
+      (tstate.archive === "all" || (tstate.archive === "archived" ? t.archived : !t.archived)));
+    const mine = all.filter(taskVisible).sort(taskSort);
     // The column keeps its real count; the filter says how much of it is showing.
     const badge = filtered && mine.length !== all.length
       ? mine.length + "/" + all.length : String(all.length);
@@ -1195,17 +1281,30 @@ function renderTasks() {
         "</p>";
     return '<section class="col" data-col="' + key + '"><header><h2>' + title +
       '</h2><span class="n">' + badge + "</span></header>" +
+      (key === "review" ? '<p class="hint">Your decision or approval is needed. Technical review stays in the work columns.</p>' : '') +
       '<div class="drop">' + cards + "</div></section>";
   }).join("");
-  if (TAB === "tasks") taskStats();
+  const owner = document.getElementById("task-owner");
+  const owners = Array.from(new Set(TASKS.map(t => t.owner).filter(Boolean))).sort();
+  owner.innerHTML = '<option value="all">All owners</option>' + owners.map(name =>
+    '<option value="' + esc(name) + '"' + (name === tstate.owner ? " selected" : "") + '>' +
+      esc(name) + '</option>').join("");
+  if (!owners.includes(tstate.owner)) { tstate.owner = "all"; owner.value = "all"; }
+  document.getElementById("task-search").value = tstate.search || "";
+  document.querySelectorAll("#taskbar button[data-f]").forEach(b => {
+    b.setAttribute("aria-pressed", tstate[b.dataset.f] === b.dataset.v ? "true" : "false");
+  });
+  renderBacklog();
+  if (TAB === "tasks" || TAB === "backlog") taskStats();
   try { localStorage.setItem("qa-board-tasks", JSON.stringify(tstate)); } catch (e) {}
-  const done = TASKS.filter(t => t.status === "done").length;
-  const bugs = TASKS.filter(t => t.kind === "bug").length;
-  document.getElementById("tasknote").textContent = TASKS.length
-    ? TASKS.length + " card" + (TASKS.length === 1 ? "" : "s") + " — " + bugs + " bug" +
-      (bugs === 1 ? "" : "s") + ", " + (TASKS.length - bugs) + " task" +
-      (TASKS.length - bugs === 1 ? "" : "s") + "; " + (TASKS.length - done) + " open, " + done +
-      " done. Click a card to open it. Drag it, or use the arrows, to move it."
+  const active = TASKS.filter(t => !t.archived && t.status !== "backlog");
+  const done = active.filter(t => t.status === "done").length;
+  const bugs = active.filter(t => t.kind === "bug").length;
+  document.getElementById("tasknote").textContent = active.length
+    ? active.length + " active card" + (active.length === 1 ? "" : "s") + " — " + bugs + " bug" +
+      (bugs === 1 ? "" : "s") + ", " + (active.length - bugs) + " task" +
+      (active.length - bugs === 1 ? "" : "s") + "; " + (active.length - done) + " open, " + done +
+      " done. Priority orders each column. Click a card to open it; drag or use arrows to move it."
     : "No cards yet. The first field below is the whole ceremony.";
 }
 
@@ -1292,8 +1391,15 @@ document.addEventListener("click", ev => {
   if (move) {
     const card = move.closest(".task");
     const task = TASKS.find(t => t.id === card.dataset.id);
-    const idx = COLS.findIndex(c => c[0] === task.status) + Number(move.dataset.move);
-    if (COLS[idx]) moveTask(task.id, COLS[idx][0]);
+    const idx = ALL_COLS.findIndex(c => c[0] === task.status) + Number(move.dataset.move);
+    if (ALL_COLS[idx]) moveTask(task.id, ALL_COLS[idx][0]);
+    return;
+  }
+
+  const settle = ev.target.closest(".task [data-settle]");
+  if (settle) {
+    const task = TASKS.find(t => t.id === settle.closest(".task").dataset.id);
+    if (task) moveTask(task.id, "done");
     return;
   }
 
@@ -1347,6 +1453,16 @@ document.getElementById("detail").addEventListener("close", () => {
 
 document.addEventListener("change", ev => {
   if (ev.target.id === "d-file" && OPEN_ID) attachShots(OPEN_ID, ev.target.files);
+  if (ev.target.id === "task-owner") {
+    tstate.owner = ev.target.value;
+    renderTasks();
+  }
+});
+
+document.addEventListener("input", ev => {
+  if (ev.target.id !== "task-search") return;
+  tstate.search = ev.target.value;
+  renderTasks();
 });
 
 // Paste a screenshot straight in — the fastest path from a capture to evidence.
@@ -1436,6 +1552,17 @@ document.addEventListener("submit", async ev => {
 });
 
 document.addEventListener("click", async ev => {
+  const archive = ev.target.closest("#detail [data-archive]");
+  if (archive && OPEN_ID) {
+    const id = OPEN_ID;
+    const archived = archive.dataset.archive === "true";
+    try {
+      await taskApi("/api/tasks/" + encodeURIComponent(id), {archived: archived, by: "board"});
+      closeDetail();
+      await reloadTasks();
+    } catch (e) { alert("Could not " + (archived ? "archive " : "restore ") + id + ": " + e.message); }
+    return;
+  }
   const del = ev.target.closest("#detail [data-del]");
   if (!del || !OPEN_ID) return;
   const task = TASKS.find(t => t.id === OPEN_ID);
@@ -1473,12 +1600,12 @@ async function boot() {
   }
   render();
   renderTasks();
-  // A link straight to #tasks opens the task board; otherwise the last tab wins.
+  // The server-selected address wins; otherwise the last board view wins.
   let want = INITIAL_TAB || (location.hash === "#tasks" ? "tasks" : null);
   if (!want) { try { want = localStorage.getItem("qa-board-tab"); } catch (e) {} }
   // A deep link to a case (#QA-WEB-015) always wins — it is a case, so show cases.
   if (location.hash && location.hash !== "#tasks") want = "qa";
-  tabTo(want === "tasks" ? "tasks" : "qa");
+  tabTo(["qa", "tasks", "backlog"].includes(want) ? want : "qa");
   let open = "0";
   try { open = localStorage.getItem("qa-board-filters-open") || "0"; } catch (e) {}
   // The chips already say what is filtering, so the panel only reopens if the
@@ -1509,7 +1636,7 @@ def js_bool(value: bool) -> str:
 
 
 def page(catalogue: dict, run: dict, runs: list, report: dict,
-         initial_tab: str = "", repo: str = "") -> str:
+         initial_tab: str = "", repo: str = "", env: str = "Local") -> str:
     """The whole board, as one document."""
     surfaces: list[str] = []
     for case in catalogue["cases"]:
@@ -1546,7 +1673,7 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
         for s in surfaces
     )
     export = f'/api/qa/runs/{html.escape(run["id"])}/export.csv'
-    nav_bar = nav.bar(initial_tab or "qa", repo)
+    nav_bar = nav.bar(initial_tab or "qa", repo, env)
 
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -1608,6 +1735,27 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
   </div>
 </div></nav>
 
+<nav class="bar" id="taskbar" hidden><div class="wrap">
+  <div class="row lead">
+    <input id="task-search" type="search" placeholder="Search id, title, notes or case"
+           autocomplete="off" aria-label="Search tasks">
+    <select id="task-owner" aria-label="Filter tasks by owner">
+      <option value="all">All owners</option>
+    </select>
+    <div class="grp" aria-label="Task priority">
+      <button data-f="tprio" data-v="P0">P0</button>
+      <button data-f="tprio" data-v="P1">P1</button>
+      <button data-f="tprio" data-v="P2">P2</button>
+      <button data-f="tprio" data-v="P3">P3</button>
+    </div>
+    <div class="grp" aria-label="Task archive">
+      <button data-f="archive" data-v="active" aria-pressed="true">Active</button>
+      <button data-f="archive" data-v="archived">Archived</button>
+      <button data-f="archive" data-v="all">All</button>
+    </div>
+  </div>
+</div></nav>
+
 <main class="wrap">
 <section id="view-qa">
 <div id="board"><p class="loading">Reading the catalogue…</p></div>
@@ -1618,6 +1766,16 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
   <div class="kan" id="kan"></div>
 
   <p class="tasknote" id="tasknote"></p>
+</section>
+
+<section id="view-backlog" hidden>
+  <div class="backlog-head">
+    <div><h2>Backlog</h2>
+      <p>Ideas and low priority work parked until you promote them. Agents do not receive these cards as their next work.</p>
+    </div>
+  </div>
+  <div class="backlog-grid" id="backlog"></div>
+  <p class="tasknote" id="backlognote"></p>
 </section>
 
 <dialog id="add" aria-label="Add a task"><form class="dwrap" id="compose">
@@ -1632,9 +1790,11 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
         <option value="bug">Bug</option>
       </select>
       <select id="t-status" title="Which column it starts in">
+        <option value="backlog">Backlog</option>
         <option value="todo">To do</option>
         <option value="doing">In progress</option>
         <option value="testing">In testing</option>
+        <option value="review">Needs your review</option>
         <option value="done">Done</option>
       </select>
       <select id="t-prio" title="Priority">

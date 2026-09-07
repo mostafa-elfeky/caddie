@@ -288,25 +288,34 @@ function adoptHash() {
   // environment; follow it rather than showing the wrong list.
   if (script.env !== env) {
     env = script.env;
-    history.replaceState(null, '', '/scripts/' + env.toLowerCase() + location.hash);
-    document.querySelectorAll('.cnav a[data-nav="local"], .cnav a[data-nav="production"]')
-      .forEach(a => a.classList.toggle('on', a.dataset.nav === env.toLowerCase()));
+    // The environment is the switch on the right now, not a tab: move it, and
+    // put the choice in the address so a reload and the rest of the console
+    // land in the same world.
+    const to = new URL(location.href);
+    to.searchParams.set('env', env.toLowerCase());
+    history.replaceState(null, '', to.pathname + to.search + location.hash);
+    try { localStorage.setItem('console.env', env.toLowerCase()); } catch (e) {}
+    document.querySelectorAll('.cnav .envsw a[data-env]').forEach(a => {
+      a.classList.toggle('on', a.dataset.env === env);
+      const u = new URL(location.href);
+      u.searchParams.set('env', a.dataset.env.toLowerCase());
+      a.href = u.toString();
+    });
   }
   select(script.id);
 }
 
 // ---------- sidebar ----------
 
-// The bar is the environment switcher now, so what it cannot know on its own —
-// that something is still running in there — is hung on it from here.
+// The switch cannot know on its own that something is still running in the
+// environment you are not looking at, so that is hung on it from here: its dot
+// starts moving. A dev server left up in the other world is exactly the thing
+// you will otherwise rediscover by finding its port taken.
 function markLive(envs) {
   for (const name of envs) {
-    const tab = document.querySelector('.cnav a[data-nav="' + name.toLowerCase() + '"]');
-    if (!tab) continue;
-    const live = state.scripts.some(t => t.env === name && isLive(t));
-    const dot = tab.querySelector('i');
-    if (live && !dot) tab.appendChild(document.createElement('i'));
-    if (!live && dot) dot.remove();
+    const half = document.querySelector('.cnav .envsw a[data-env="' + name + '"]');
+    if (!half) continue;
+    half.classList.toggle('live', state.scripts.some(t => t.env === name && isLive(t)));
   }
 }
 
@@ -464,11 +473,18 @@ function renderHeader() {
   $('h-cmd').title = resolvedCmd(script);
   renderOptions(script);
   $('btn-run').textContent = live ? 'Running…' : 'Run';
-  $('btn-run').disabled = live;
+  // A script the console cannot run where it is running — the Mac ones, when
+  // the console is the container. Run goes dead and the reason takes the place
+  // of the note, rather than the button spawning something that fails as
+  // "command not found" a long way down the log.
+  $('btn-run').disabled = live || !!script.blocked;
+  if (script.blocked) $('btn-run').textContent = 'On the Mac';
   $('btn-stop').disabled = !live;
   $('btn-copy').disabled = false;   // says why it can't copy rather than going dead
 
   const bits = [];
+  if (script.blocked) bits.push('Runs on the Mac, not in the console container — '
+    + script.blocked + '. Copy takes the command.');
   if (script.note) bits.push(script.note);
   const env = chosenEnv(script);
   for (const k of Object.keys(env).sort()) bits.push(k + '=' + env[k]);
