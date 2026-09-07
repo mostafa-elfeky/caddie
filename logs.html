@@ -39,8 +39,8 @@
 
   /* ---------- the toolbar ---------- */
   .bar {
-    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-    padding-block: 10px; background: var(--panel);
+    display: flex; align-items: center; gap: 9px 10px; flex-wrap: wrap;
+    padding-block: 13px; background: var(--panel);
     border-bottom: 1px solid var(--line); flex: none;
   }
   .bar label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .09em;
@@ -50,7 +50,11 @@
     border-radius: 7px; padding: 6px 9px; font: 12.5px/1.2 inherit; outline: 0;
   }
   select:focus, input[type=search]:focus { border-color: #3f4658; }
-  input[type=search] { min-width: 240px; font-family: var(--mono); }
+  /* The one control that should give way: everything else in this bar is a
+     fixed-width choice, so the search field is what keeps the buttons off a
+     second row. */
+  input[type=search] { flex: 1 1 200px; min-width: 150px; max-width: 420px;
+                       font-family: var(--mono); }
   select { max-width: 320px; }
   .btn {
     border: 1px solid var(--line); background: var(--panel-2); color: var(--muted);
@@ -59,7 +63,14 @@
   .btn:hover { color: var(--text); border-color: #3a4152; }
   .btn.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
   .spacer { margin-left: auto; }
-  .tally { font: 11.5px/1 var(--mono); color: var(--faint); white-space: nowrap; }
+  /* What the filter caught, on its own quiet line under the controls. It sat in
+     the toolbar until it was long enough to push Refresh onto a second row. */
+  .tally {
+    margin: 0; padding-block: 7px 8px; flex: none;
+    border-bottom: 1px solid var(--line);
+    font: 11.5px/1.5 var(--mono); color: var(--faint);
+  }
+  .tally:empty { display: none; }
   .tally b { color: var(--muted); font-weight: 600; }
 
   /* Level pills double as the filter: clicking one is the filter most people
@@ -78,10 +89,18 @@
   .lv[data-lv=""].on    { background: var(--accent); border-color: var(--accent); color: #fff; }
 
   /* ---------- the rows ---------- */
-  .rows { flex: 1; min-height: 0; overflow: auto; }
+  .rows { flex: 1; min-height: 0; overflow: auto; padding-block: 6px 28px;
+          scrollbar-width: thin; scrollbar-color: #333a49 transparent; }
+  .rows::-webkit-scrollbar { width: 11px; height: 11px; }
+  .rows::-webkit-scrollbar-track { background: transparent; }
+  .rows::-webkit-scrollbar-thumb {
+    background: #333a49; border-radius: 999px;
+    border: 3px solid var(--bg); background-clip: padding-box;
+  }
+  .rows::-webkit-scrollbar-thumb:hover { background: #454e63; background-clip: padding-box; }
   .row {
     display: grid; grid-template-columns: 176px 62px 132px 1fr;
-    gap: 12px; padding-block: 3px; align-items: baseline;
+    gap: 12px; padding-block: 5px; align-items: baseline;
     border-bottom: 1px solid rgba(38,43,54,.5); cursor: pointer;
     font: 12.5px/1.5 var(--mono);
   }
@@ -148,10 +167,11 @@
     </select>
 
     <span class="spacer"></span>
-    <span class="tally" id="tally"></span>
     <button class="btn" id="live" title="refresh every 5 seconds">● Live</button>
     <button class="btn" id="refresh">Refresh</button>
   </div>
+
+  <p class="tally" id="tally"></p>
 
   <div class="rows" id="rows"></div>
 </div>

@@ -8828,7 +8828,94 @@
           "by": "cli"
         }
       ]
+    },
+    {
+      "id": "T-0259",
+      "kind": "task",
+      "title": "Redesign the console header and make page switches smooth",
+      "status": "done",
+      "notes": "nav.py: wordmark + text tabs with an underline on the bar's bottom edge, env switch as the only segmented control, whole bar recolours warm in Production. Cross-document view transitions plus a prefetch-on-hover and arrive animation fallback.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-07T14:18:20Z",
+      "updated": "2026-09-07T14:19:31Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T14:18:20Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-07T14:19:18Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-07T14:19:31Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0260",
+      "kind": "bug",
+      "title": "Logs page has no padding and a scrollbar that fights the design",
+      "status": "done",
+      "notes": "logs.html: styled .rows scrollbar, color-scheme:dark, more row/toolbar padding, shrinkable search, tally moved to its own line.",
+      "owner": "",
+      "priority": "P2",
+      "cases": [],
+      "created": "2026-09-07T14:18:20Z",
+      "updated": "2026-09-07T14:19:31Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T14:18:20Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-07T14:19:19Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-07T14:19:31Z",
+          "by": "cli"
+        }
+      ]
+    },
+    {
+      "id": "T-0261",
+      "kind": "bug",
+      "title": "A stray rule cuts through the Columns dropdown on the board",
+      "status": "done",
+      "notes": "board.py: the generic details/summary rules written for QA case step-lists hit the new <details class=colsw>. Scoped them to .case.",
+      "owner": "",
+      "priority": "P3",
+      "cases": [],
+      "created": "2026-09-07T14:18:20Z",
+      "updated": "2026-09-07T14:19:31Z",
+      "moves": [
+        {
+          "to": "todo",
+          "at": "2026-09-07T14:18:20Z",
+          "by": "cli"
+        },
+        {
+          "to": "doing",
+          "at": "2026-09-07T14:19:19Z",
+          "by": "cli"
+        },
+        {
+          "to": "done",
+          "at": "2026-09-07T14:19:31Z",
+          "by": "cli"
+        }
+      ]
     }
   ],
-  "updated": "2026-09-07T14:01:34Z"
+  "updated": "2026-09-07T14:19:31Z"
 }

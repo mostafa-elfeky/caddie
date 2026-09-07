@@ -239,13 +239,17 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
 .ran .sub{color:var(--muted)}
 .stale{font-size:9.5px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;
   padding:2px 6px;border-radius:2px;background:var(--blocked-bg);color:var(--blocked)}
-details{margin-top:11px;border-top:1px solid var(--line);padding-top:9px}
-summary{cursor:pointer;list-style:none;font-family:"IBM Plex Mono",monospace;font-size:11px;
-  letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-summary::-webkit-details-marker{display:none}
-summary span::before{content:"+ ";color:var(--accent);font-weight:600}
-details[open] summary span::before{content:"- "}
-summary:hover{color:var(--accent)}
+/* A case's steps fold out under a rule. Scoped to the case, because it is not
+   the only <details> on the page any more — the columns dropdown in the task
+   bar is one too, and this rule was drawing a border across it and pushing it
+   9px below every other control in the bar. */
+.case details{margin-top:11px;border-top:1px solid var(--line);padding-top:9px}
+.case summary{cursor:pointer;list-style:none;font-family:"IBM Plex Mono",monospace;
+  font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.case summary::-webkit-details-marker{display:none}
+.case summary span::before{content:"+ ";color:var(--accent);font-weight:600}
+.case details[open] summary span::before{content:"- "}
+.case summary:hover{color:var(--accent)}
 .tablewrap{overflow-x:auto;margin:11px 0 0;border:1px solid var(--line);border-radius:2px}
 table{border-collapse:collapse;width:100%;font-size:13.5px;min-width:520px}
 th{text-align:left;font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.09em;
@@ -360,8 +364,12 @@ a.caseref.s-BLOCKED{border-color:var(--blocked);color:var(--blocked)}
    it is a filter like the others: it changes what the board and every figure
    over it are counting. Folded columns are named on the button so the state is
    readable without opening it. */
-.colsw{position:relative}
-.colsw>summary{list-style:none;display:inline-flex;align-items:center;gap:7px;
+/* A flex box, not a block with an inline-flex summary inside it: an inline
+   summary sits in a line box, and the font's leading made the button 42px tall
+   where every other control in this bar is 29 — so it hung below the bar and
+   the bar's own bottom rule cut across it. */
+.colsw{position:relative;display:flex;align-items:center}
+.colsw>summary{list-style:none;display:flex;align-items:center;gap:7px;
   font-family:"IBM Plex Mono",monospace;font-size:11.5px;font-weight:500;
   letter-spacing:.05em;text-transform:uppercase;color:var(--ink-2);
   background:var(--surface);border:1px solid var(--line-2);border-radius:2px;
