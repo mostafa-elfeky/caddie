@@ -9568,12 +9568,12 @@
       "sprint": "S-01",
       "title": "Cockpit: move the project's data into .console/, in the new layout",
       "status": "todo",
-      "notes": "scripts/scripts.json + scripts/bin/ | board/backlog.json + board/sprints/S-01-*.json + board/shots/<id>/ | qa/lanes/, qa/runs/, qa/reports/ | var/ for everything generated (cases.json, cases.csv, the root-level .ops-runs/, lock files), gitignored. The rest of .console/ is committed. Needs a migration that moves tools/console's data without losing 274 cards or the QA history.",
+      "notes": "scripts/scripts.json + scripts/bin/ | board/backlog.json + board/sprints/S-01-*.json + board/shots/<id>/ | qa/lanes/, qa/runs/, qa/reports/ | var/ for everything generated (cases.json, cases.csv, the root-level .ops-runs/, lock files), gitignored. The rest of .console/ is committed. Needs a migration that moves tools/console's data without losing 274 cards or the QA history.\n\nCONSTRAINT — Cockpit is meant to be open-sourced later, so its repo must start from a FRESH history: no subtree split, no filter-branch of tools/console/. The engine is clean, but the data beside it is not (tasks.json holds live prod findings, a partial card number and OPEN security bugs; qa/runs and tasks/shots hold internal screenshots), and a later reorganisation never removes that from git history.",
       "owner": "",
       "priority": "P1",
       "cases": [],
       "created": "2026-09-07T15:57:03Z",
-      "updated": "2026-09-07T15:57:03Z",
+      "updated": "2026-09-07T16:04:29Z",
       "moves": [
         {
           "to": "todo",
@@ -9643,7 +9643,7 @@
       ]
     }
   ],
-  "updated": "2026-09-07T15:57:03Z",
+  "updated": "2026-09-07T16:04:29Z",
   "sprints": [
     {
       "id": "S-01",
