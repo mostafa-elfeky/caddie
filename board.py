@@ -458,10 +458,18 @@ a.caseref.s-BLOCKED{border-color:var(--blocked);color:var(--blocked)}
    A native <dialog>: Escape, the backdrop and focus containment are the
    platform's job, and doing them by hand is how a board ends up with a modal
    a keyboard cannot leave. */
+/* The dialog must not scroll: .dbody inside it does. Both were capped at 90vh,
+   and the dialog's own 1px border put its content box 2px short of its child —
+   enough for a second, nearly full-height scrollbar to appear beside the real
+   one. The wrap measures against the dialog now, not the viewport. */
 dialog#detail,dialog#add{border:1px solid var(--line);border-radius:4px;background:var(--surface);
-  color:var(--ink);padding:0;width:min(920px,94vw);max-height:90vh;box-shadow:var(--shadow)}
+  color:var(--ink);padding:0;width:min(920px,94vw);max-height:90vh;box-shadow:var(--shadow);
+  overflow:hidden}
 dialog#detail::backdrop,dialog#add::backdrop{background:rgba(8,12,11,.55)}
-.dwrap{display:flex;flex-direction:column;max-height:90vh}
+/* 90vh minus the dialog's own 1px top and bottom border. A percentage will
+   not do: it resolves against a parent's height, and the dialog has only a
+   max-height, so .dwrap would have no cap at all and be clipped instead. */
+.dwrap{display:flex;flex-direction:column;max-height:calc(90vh - 2px)}
 .dhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:15px 20px 13px;
   border-bottom:1px solid var(--line);background:var(--surface-2)}
 .dhead .x{margin-left:auto}
@@ -484,7 +492,12 @@ dialog#detail::backdrop,dialog#add::backdrop{background:rgba(8,12,11,.55)}
   letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
 .dfield input,.dfield textarea,.dfield select{width:100%;text-transform:none;letter-spacing:0;
   font-family:"IBM Plex Sans",sans-serif;font-size:14px;padding:8px 10px}
-.dfield textarea{min-height:150px;resize:vertical;line-height:1.6}
+/* The notes field grows to fit what is in it and then stops. Sized to a long
+   card rather than to the longest — the tail of an 18,000-character note is
+   worth a scroll of its own, but every other field on the card being pushed
+   thousands of pixels down to reach it is not. */
+.dfield textarea{min-height:150px;max-height:400px;resize:vertical;line-height:1.6;
+  overflow-y:auto}
 .dside .dfield input,.dside .dfield select{font-size:13px}
 .drow{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
 .dfoot{display:flex;gap:7px;align-items:center;flex-wrap:wrap;padding:13px 20px;
@@ -1320,17 +1333,28 @@ function detailHtml(t) {
       "</div>" +
     "</div>" +
     '<div class="dfoot">' +
-      '<button class="go" type="submit">Save</button>' +
-      '<span class="dsaved" id="d-saved"></span>' +
+      // Delete sits alone on the left, away from Save: the two buttons a
+      // mis-aimed click could confuse are the ones that must not be adjacent.
+      // Closing is the head's X — one way out of the card, not two.
+      '<button class="go danger" type="button" data-del="1">Delete task</button>' +
       '<span class="right">' +
       (t.archived
         ? '<button class="go" type="button" data-archive="false">Restore</button>'
         : (t.status === "done"
           ? '<button class="go" type="button" data-archive="true">Archive</button>' : "")) +
-      '<button class="go danger" type="button" data-del="1">Delete task</button>' +
-      '<button class="go" type="button" data-close="1">Close</button></span>' +
+      '<span class="dsaved" id="d-saved"></span>' +
+      '<button class="go" type="submit">Save</button></span>' +
     "</div></form>";
 }
+
+function growNotes(el) {
+  if (!el) return;
+  // Measure from scratch: scrollHeight only shrinks back if the box is allowed
+  // to be small first, so a note that got shorter would keep the taller box.
+  el.style.height = "auto";
+  el.style.height = (el.scrollHeight + 2) + "px";
+}
+
 
 function openDetail(id) {
   const t = TASKS.find(x => x.id === id);
@@ -1340,6 +1364,7 @@ function openDetail(id) {
   dlg.innerHTML = detailHtml(t);
   if (!dlg.open) dlg.showModal();
   dlg.querySelector("#d-title").focus();
+  growNotes(dlg.querySelector("#d-notes"));
   fillCommits(id);
 }
 
@@ -1830,6 +1855,7 @@ document.addEventListener("change", ev => {
 });
 
 document.addEventListener("input", ev => {
+  if (ev.target.id === "d-notes") { growNotes(ev.target); return; }
   if (ev.target.id !== "task-search") return;
   tstate.search = ev.target.value;
   renderTasks();
