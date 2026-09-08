@@ -313,7 +313,10 @@ const isOpen = (key) => query ? true : !!opened[key];
 const hit = (text) => text.toLowerCase().includes(query);
 
 const scriptById = (id) => state.scripts.find(t => t.id === id);
-const isLive = (t) => t.run && t.run.status === 'running';
+const isLive = (t) => (t.run && t.run.status === 'running') || !!t.foreign;
+// Up, but started by something other than this console — another terminal, or
+// the console itself before it was restarted. It stops through its port.
+const isForeign = (t) => !!t.foreign && !(t.run && t.run.status === 'running');
 
 // ---------- data ----------
 
@@ -465,7 +468,7 @@ function section(title, scripts) {
     const go = document.createElement('button');
     go.className = 'go' + (live ? ' stop' : '');
     go.textContent = live ? 'stop' : 'run';
-    go.onclick = (e) => { e.stopPropagation(); live ? stopRun(script.run.id) : runScript(script.id); };
+    go.onclick = (e) => { e.stopPropagation(); live ? stopRun(script) : runScript(script.id); };
     row.appendChild(go);
     rows.appendChild(row);
   }
@@ -554,6 +557,9 @@ function renderHeader() {
   const env = chosenEnv(script);
   for (const k of Object.keys(env).sort()) bits.push(k + '=' + env[k]);
   if (script.port) bits.push(':' + script.port + (script.port_open ? ' is answering' : ' is not answering'));
+  if (isForeign(script)) bits.push('started outside this console — '
+    + (script.foreign.command || 'pid') + ' ' + script.foreign.pid
+    + '; Stop ends that process');
   $('note').hidden = !bits.length;
   $('note').textContent = bits.join('  ·  ');
 
@@ -656,11 +662,16 @@ async function runScript(scriptId) {
   await refresh();
 }
 
-async function stopRun(runId) {
-  await fetch('/api/scripts/stop', {
+async function stopRun(script) {
+  // Takes the script, not a run id: a service started outside this console has
+  // no run to name, and is stopped through the port it is holding instead.
+  const body = script.run && script.run.status === 'running'
+    ? { run: script.run.id } : { script: script.id };
+  const res = await fetch('/api/scripts/stop', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ run: runId }),
+    body: JSON.stringify(body),
   });
+  if (!res.ok) toast(await res.text());
   await refresh();
 }
 
@@ -741,7 +752,7 @@ function toast(message) {
 }
 
 $('btn-run').onclick = () => runScript(selected);
-$('btn-stop').onclick = () => { const t = scriptById(selected); if (t && t.run) stopRun(t.run.id); };
+$('btn-stop').onclick = () => { const t = scriptById(selected); if (t) stopRun(t); };
 $('btn-copy').onclick = copyReport;
 // mousedown lands before click: a last chance to have the text ready.
 $('btn-copy').onmousedown = () => { const t = scriptById(selected); if (t) primeReport(t.run); };

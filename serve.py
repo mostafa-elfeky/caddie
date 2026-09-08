@@ -500,10 +500,18 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/scripts/stop":
                 with runner.RUNS_LOCK:
                     run = runner.RUNS.get(body.get("run"))
-                if not run:
-                    return self._error(404, "no such run")
-                run.stop()
-                return self._json({"ok": True})
+                if run:
+                    run.stop()
+                    return self._json({"ok": True})
+                # A service this console did not start has no run to stop, and
+                # is stopped through the port it is actually holding instead.
+                script = runner.find_script(body.get("script") or "")
+                if script and script.get("port"):
+                    ok, note = runner.stop_listener(script["port"])
+                    if not ok:
+                        return self._error(409, note)
+                    return self._json({"ok": True, "note": note})
+                return self._error(404, "no such run")
 
             # -- QA ---------------------------------------------------------
             if path == "/api/qa/runs":

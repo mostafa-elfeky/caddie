@@ -200,6 +200,65 @@ def port_open(port, timeout=0.25):
     return False
 
 
+def listener_on(port):
+    """The process holding a port, or None — pid and the command that owns it.
+
+    A service the console started is in RUNS and stops through its Run. A
+    service anything ELSE started is invisible to RUNS and perfectly visible
+    to the port check, so the page showed it up and could not stop it: quit
+    the console, or start it as a different process the way moving off the
+    container did, and every service it managed became an orphan — green,
+    unstoppable, and offering to start a second copy on a taken port.
+
+    lsof rather than psutil: stdlib only, and this is the question lsof is for.
+    """
+    try:
+        out = subprocess.run(
+            ["lsof", "-nP", "-iTCP:%d" % int(port), "-sTCP:LISTEN", "-F", "pc"],
+            capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    pid, command = None, ""
+    for line in out.stdout.splitlines():
+        if line.startswith("p"):
+            # A second p line is a second listener; the first is the parent the
+            # others were forked from, and its group takes them all with it.
+            if pid is not None:
+                break
+            pid = int(line[1:] or 0) or None
+        elif line.startswith("c"):
+            command = line[1:]
+    return {"pid": pid, "command": command} if pid else None
+
+
+def stop_listener(port):
+    """Stop whatever is serving a port, politely and then not.
+
+    The whole process group, because a dev server is usually a shell that
+    forked node: killing the pid alone leaves the child holding the socket,
+    which looks exactly like the stop having failed.
+    """
+    found = listener_on(port)
+    if not found:
+        return False, "nothing is listening on %s" % port
+    pid = found["pid"]
+    try:
+        group = os.getpgid(pid)
+    except OSError:
+        group = None
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(group, sig) if group else os.kill(pid, sig)
+        except OSError:
+            break
+        for _ in range(20):
+            if not port_open(port):
+                return True, "stopped %s (pid %d)" % (found["command"], pid)
+            time.sleep(0.25)
+    return (not port_open(port),
+            "sent SIGKILL to %s (pid %d)" % (found["command"], pid))
+
+
 class Run:
     """One execution of one script: a process, its output, and where it landed."""
 
@@ -566,6 +625,16 @@ def state():
         if script.get("port"):
             entry["port"] = script["port"]
             entry["port_open"] = port_open(script["port"])
+            # Up, but not ours. Say whose it is rather than offering to start
+            # a second copy of something that is already answering.
+            #
+            # Services only. A one-shot command may name a port purely to get a
+            # health dot — db-info declares 5432 so the page can say whether
+            # postgres is answering, and it is Docker that is listening there.
+            # Offering to stop that would have killed com.docker.backend.
+            if (entry["service"] and entry["port_open"]
+                    and not (run and not run.done)):
+                entry["foreign"] = listener_on(script["port"])
         out.append(entry)
     recent = [r.meta() for r in all_runs[-25:]][::-1]
     return {"scripts": out, "runs": recent, "repo": REPO_ROOT,
