@@ -30,6 +30,18 @@ class ApplicationCase(WorkspaceCase):
         self.assertEqual(1, len(result))
         self.assertEqual('unknown', result[0]['category'])
 
+    def test_home_and_workspace_share_stopped_and_failed_presentations(self):
+        import console_app
+        stopped = runner.present_run({'status': 'stopped', 'exit_code': -15})
+        failed = runner.present_run({'status': 'failed', 'exit_code': 2})
+        self.assertEqual({'label': 'stopped', 'tone': 'quiet', 'is_problem': False}, stopped)
+        self.assertEqual({'label': 'failed', 'tone': 'negative', 'is_problem': True}, failed)
+        self._record_run('stopped-run', 'stopped', -15, 'stopped')
+        self._record_run('failed-run', 'failed', 2, 'failed')
+        workspace_ids = {problem['run_id'] for problem in console_app.problems()}
+        self.assertNotIn('stopped-run', workspace_ids)
+        self.assertIn('failed-run', workspace_ids)
+
     def test_benign_failed_word_does_not_claim_failed_check(self):
         import console_app
         self._record_run('benign-word', 'failed', 1, 'Connection attempt failed over but retry completed')

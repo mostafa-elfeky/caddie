@@ -47,7 +47,7 @@ QUESTIONS = [
 
 CODE_SUFFIXES = {'.py', '.java', '.kt', '.ts', '.tsx', '.js', '.jsx', '.sql', '.dart',
                  '.prisma', '.yaml', '.yml', '.html', '.css', '.scss', '.vue'}
-GENERATED_PARTS = {'.git', '.console', 'node_modules', 'dist', 'build', 'coverage', '.venv',
+GENERATED_PARTS = {'.git', '.console', 'node_modules', 'dist', 'build', 'outputs', 'coverage', '.venv',
                    '__pycache__', 'vendor'}
 AREA_FILE_BUDGET = 120
 CLEAN_FILE_BUDGET = 400
@@ -227,7 +227,11 @@ def _interface_findings(scanned):
                     findings.append(_finding('control_missing_name', 'high', name, _line(content, match.start()),
                         'This button has no visible text or accessible name.',
                         'People using a screen reader may hear only “button” and cannot know what it does.'))
-        for match in list(re.finditer(r'\bwidth\s*:\s*(\d{3,})px', visible, re.I))[:6]:
+        # A fixed element width is a declaration, not the `width` suffix inside
+        # min-width/max-width or a matchMedia query. Requiring a CSS declaration
+        # boundary keeps responsive constraints and breakpoints out.
+        for match in list(re.finditer(r'(?:^|[;{]\s*)width\s*:\s*(\d{3,})px', visible,
+                                      re.I | re.M))[:6]:
             if int(match.group(1)) >= 768:
                 findings.append(_finding('fixed_width', 'medium', name, _line(content, match.start()),
                     f'This interface fixes an element at {match.group(1)} pixels wide.',

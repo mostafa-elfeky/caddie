@@ -41,10 +41,33 @@
     /* The gap above is the bar's now (nav.py, --console-top), so every page
        starts at the same line; this page only owns the room at the end. */
     padding-block: 0 22px;
-    display: grid; gap: 16px; grid-template-columns: 1fr 1fr;
-    align-items: start;
+    display: block;
   }
-  @media (max-width: 820px) { .panels { grid-template-columns: 1fr; } }
+  .overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .overview section { min-height: 190px; }
+  .overview h2 { color: var(--text); font-size: 18px; line-height: 1.3;
+                 text-transform: none; letter-spacing: -.01em; }
+  .overview-copy { color: var(--muted); margin: 8px 0 12px; }
+  .overview-list { margin: 0; padding: 0; list-style: none; }
+  .overview-list li { border-top: 1px solid var(--line); padding: 8px 0; }
+  .overview-list li:first-child { border-top: 0; }
+  .overview-list a { display: flex; align-items: center; justify-content: space-between;
+                     gap: 12px; }
+  .action { display: inline-flex; align-items: center; min-height: 36px; padding: 7px 11px;
+            margin-top: 6px; border: 1px solid #493a70; border-radius: 7px;
+            background: #211a33; color: #c7b8ff; }
+  .action:hover { border-color: var(--accent); text-decoration: none; }
+  .summary-state { color: var(--muted); font-size: 12px; }
+  .summary-state.good { color: var(--ok); }
+  .summary-state.bad { color: var(--fail); }
+  .detail-grid { display: grid; gap: 16px; grid-template-columns: 1fr 1fr; }
+  .detail-block { min-width: 0; border-top: 1px solid var(--line); padding-top: 14px; }
+  .detail-block:nth-child(-n+2) { border-top: 0; padding-top: 0; }
+  .detail-block h2 { margin-bottom: 10px; }
+  @media (max-width: 900px) { .overview { grid-template-columns: 1fr; }
+    .overview section { min-height: 0; } }
+  @media (max-width: 700px) { .detail-grid { grid-template-columns: 1fr; }
+    .detail-block:nth-child(2) { border-top: 1px solid var(--line); padding-top: 14px; } }
   section {
     background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
     padding: 14px 16px 16px;
@@ -108,6 +131,10 @@
   td { padding: 5px 0; border-top: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
   td.n { font-family: var(--mono); font-size: 11.5px; }
   .hot { color: var(--warn); }
+  .tone-positive { color: var(--ok); }
+  .tone-negative { color: var(--fail); }
+  .tone-caution { color: var(--warn); }
+  .tone-quiet { color: var(--faint); }
 
   /* ---------- reference ---------- */
   .ref { margin: 0; padding: 0; list-style: none; }
@@ -126,6 +153,7 @@
     background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
     padding: 14px 16px;
   }
+  details.operator-detail { margin-top: 16px; }
   details.panel[open] { padding-bottom: 16px; }
   details.panel > summary {
     cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px;
@@ -150,13 +178,17 @@
 
 <main class="panels cshell">
 
-  <!-- One environment at a time. The switch in the bar says which world you are
-       looking at, so showing both halves at once made it a label rather than a
-       filter: you read the local ports while the bar said Production. -->
-  <section class="wide status">
-    <div class="env" id="env-local" hidden>
+  <!-- Builder language is created only for Local. Production receives a
+       separate operator summary, so changing the switch changes the actions as
+       well as the data. -->
+  <div class="overview" id="overview"><section><h2>Loading current state…</h2></section></div>
+
+  <details class="panel operator-detail" id="operator-detail">
+    <summary id="detail-title">Operator details</summary>
+    <div class="detail-grid">
+    <div class="detail-block env" id="env-local" hidden>
       <div class="ehead">
-        <h2>Local</h2>
+        <h2>Local port checks</h2>
         <span class="verdict" id="local-verdict"></span>
       </div>
       <div id="services"><p class="hint">checking ports…</p></div>
@@ -164,7 +196,7 @@
         <a href="/scripts?env=local">Scripts</a> page.</p>
     </div>
 
-    <div class="env" id="env-prod" hidden>
+    <div class="detail-block env" id="env-prod" hidden>
       <div class="ehead">
         <h2>Production</h2>
         <span class="verdict" id="prod-verdict"></span>
@@ -175,27 +207,28 @@
         no scrape, no AI call. Cached for two minutes.</p>
     </div>
 
-    <div class="env">
+    <div class="detail-block env">
       <div class="ehead"><h2 id="git-title">This working copy</h2></div>
       <div id="git"><p class="hint">reading git…</p></div>
       <p class="hint" id="git-note">The branch these pages are served from — not what production
         is running.</p>
     </div>
-  </section>
 
-  <section>
+  <div class="detail-block">
     <h2 id="runs-title">Recent runs</h2>
     <div id="runs"><p class="hint">…</p></div>
     <p class="hint" id="runs-note"></p>
-  </section>
+  </div>
 
-  <section>
+  <div class="detail-block">
     <h2>QA and tasks</h2>
     <div id="qa"><p class="hint">reading the board…</p></div>
     <p class="hint">The catalogue and the board live on the
       <a href="/qa">QA</a> and <a href="/tasks">Tasks</a> pages — same server, same repository,
       and the same in both environments.</p>
-  </section>
+  </div>
+    </div>
+  </details>
 
   <!-- The project's own notes, from .console/home.html — the rules its agents
        forget, who is on the team, whatever that project wants on its front
@@ -213,6 +246,7 @@ const $ = (id) => document.getElementById(id);
 const ENV = window.CONSOLE_ENV || 'Local';
 const IS_PROD = ENV === 'Production';
 const num = (n) => (n ?? 0).toLocaleString();
+const current = { scripts: [], runs: [], git: null, qa: null, cards: [], problems: [], prod: null };
 
 // Script commands are shell — quotes, angle brackets, the lot. Interpolated raw they close
 // the attribute they sit in and spill the rest of the script onto the page.
@@ -228,8 +262,67 @@ function renderServices(scripts) {
       <span class="dot ${t.port_open ? 'up' : 'down'}"></span>
       <span class="nm">${esc(t.name)}</span>
       <span class="port">:${t.port}</span>
-      <span class="state">${t.port_open ? 'up' : 'down'}</span>
+      <span class="state ${t.port_open ? '' : 'bad'}">${t.port_open ? 'running' : 'not running'}</span>
     </div>`).join('');
+}
+
+function problemsFor(scripts) {
+  const envOf = {};
+  scripts.forEach(script => { envOf[script.id] = script.env || 'Local'; });
+  return current.problems.filter(problem => (envOf[problem.script_id] || 'Local') === ENV);
+}
+
+function renderBuilderOverview() {
+  const local = current.scripts.filter(script => (script.env || 'Local') === 'Local');
+  const services = local.filter(script => script.service);
+  const previews = services.filter(script => script.port_open && Number(script.port) > 0 && Number(script.port) <= 65535);
+  const failures = problemsFor(current.scripts);
+  const down = services.filter(script => !script.port_open);
+  const git = current.git;
+  const qa = current.qa;
+  const changeText = !git ? 'Reading the working copy…' : (!git.dirty && !git.untracked)
+    ? 'No uncommitted changes.'
+    : `${num(git.dirty)} changed${git.untracked ? ` · ${num(git.untracked)} untracked` : ''}`;
+  const verdicts = qa?.verdicts || {};
+  const checkText = qa ? `${num(verdicts.PASS)} passed · ${num(verdicts.FAIL)} failed in ${esc(qa.run)}`
+    : 'Reading the latest checks…';
+  const problemRows = [
+    ...down.map(service => `${esc(service.name)} is not running.`),
+    ...failures.slice(0, 3).map(problem => `${esc(problem.script_name || problem.script_id)} failed.`),
+  ];
+  return `<section><h2>Open my app</h2>${previews.length
+      ? `<ul class="overview-list">${previews.map(service => `<li><a href="http://localhost:${Number(service.port)}" target="_blank" rel="noopener"><strong>${esc(service.name)}</strong><span>Open ↗</span></a></li>`).join('')}</ul><p class="overview-copy">Port responds; feature behavior is unverified</p>`
+      : `<p class="overview-copy">${services.length ? 'No local app port is responding yet.' : 'No local app service is configured yet.'}</p>`}
+    ${services.length ? '<a class="action" href="/scripts?env=local">Start or stop my app</a>' : '<a class="action" href="/scripts?env=local">Set up my app</a>'}</section>
+    <section><h2>Check my changes</h2><p class="overview-copy">${esc(changeText)}</p>
+      <p class="summary-state ${(verdicts.FAIL || 0) > 0 ? 'bad' : (verdicts.PASS || 0) > 0 ? 'good' : ''}">${checkText}</p>
+      <a class="action" href="/scripts?env=local">Choose a check</a></section>
+    <section><h2>What is wrong right now?</h2>${problemRows.length
+      ? `<ul class="overview-list">${problemRows.map(row => `<li>${row}</li>`).join('')}</ul>`
+      : '<p class="overview-copy">No recent failed console runs. This does not prove that every feature works.</p>'}
+      ${failures.length ? '<a class="action" href="/studio">Help me fix a problem</a>' : ''}</section>`;
+}
+
+function renderProductionOverview() {
+  const p = current.prod;
+  const failures = problemsFor(current.scripts);
+  const git = current.git;
+  const health = !p || !p.checked ? 'No production check has been recorded this session.'
+    : p.ok ? 'All read-only production checks responded successfully.'
+    : `${(p.checks || []).filter(check => !check.ok).length} production check(s) are failing.`;
+  const candidate = !git ? 'Reading the local release candidate…'
+    : `${esc(git.branch)} · ${esc(git.commit)}${git.dirty || git.untracked ? ' · working copy has uncommitted changes' : ''}`;
+  return `<section><h2>Production status</h2><p class="overview-copy">${health}</p>
+      <p class="summary-state">Read-only checks only; no release action is available here.</p></section>
+    <section><h2>Release candidate</h2><p class="overview-copy">${candidate}</p>
+      <p class="summary-state">This is the local working copy, not proof of what production is running.</p></section>
+    <section><h2>Current production failures</h2>${failures.length
+      ? `<ul class="overview-list">${failures.slice(0, 4).map(problem => `<li>${esc(problem.script_name || problem.script_id)} · failed</li>`).join('')}</ul>`
+      : '<p class="overview-copy">No failed production console runs are recorded.</p>'}</section>`;
+}
+
+function refreshOverview() {
+  $('overview').innerHTML = IS_PROD ? renderProductionOverview() : renderBuilderOverview();
 }
 
 // Production, in the same row shape as a local service: what it is, what it
@@ -279,10 +372,12 @@ function renderRuns(runs, scripts) {
   if (!runs.length) return '<p class="hint">nothing has run against ' + ENV.toLowerCase() +
     ' yet this session</p>';
   return '<table><tbody>' + runs.slice(0, 7).map(r => {
-    const done = r.exit_code === 0 ? 'ok'
-      : (r.exit_code === null || r.exit_code === undefined) ? 'running' : 'exit ' + r.exit_code;
-    const cls = done === 'ok' ? '' : (done === 'running' ? '' : 'hot');
-    return `<tr><td>${esc(r.script_id)}</td><td class="n ${cls}">${done}</td></tr>`;
+    // Older long-running console processes may not have enriched persisted
+    // metadata yet. Their served status is still authoritative; never infer a
+    // verdict from the neighbouring exit code.
+    const presentation = r.presentation || { label: r.status || 'unconfirmed', tone: 'quiet' };
+    const exit = r.exit_code === null || r.exit_code === undefined ? '—' : 'exit ' + r.exit_code;
+    return `<tr><td>${esc(r.script_id)}</td><td class="n tone-${esc(presentation.tone)}">${esc(presentation.label)}</td><td class="n">${esc(exit)}</td></tr>`;
   }).join('') + '</tbody></table>';
 }
 
@@ -315,7 +410,10 @@ async function refreshBoard() {
       fetch('/api/qa/state', { cache: 'no-store' }).then(r => r.json()),
       fetch('/api/tasks', { cache: 'no-store' }).then(r => r.json()),
     ]);
-    $('qa').innerHTML = renderBoard(qa, t.tasks || []);
+    current.qa = qa;
+    current.cards = t.tasks || [];
+    $('qa').innerHTML = renderBoard(qa, current.cards);
+    refreshOverview();
   } catch (err) {
     $('qa').innerHTML = `<p class="err">the board is not answering — is serve.py still up?</p>`;
   }
@@ -323,7 +421,13 @@ async function refreshBoard() {
 
 async function refreshState() {
   try {
-    const s = await (await fetch('/api/scripts/state', { cache: 'no-store' })).json();
+    const [s, problems] = await Promise.all([
+      fetch('/api/scripts/state', { cache: 'no-store' }).then(response => response.json()),
+      fetch('/api/v1/project/problems', { cache: 'no-store' }).then(response => response.json()),
+    ]);
+    current.scripts = s.scripts || [];
+    current.runs = s.runs || [];
+    current.problems = problems || [];
     const svc = (s.scripts || []).filter(t => t.port && (t.env || 'Local') === ENV);
     $('runs').innerHTML = renderRuns(s.runs || [], s.scripts || []);
     if (!IS_PROD) {
@@ -332,6 +436,7 @@ async function refreshState() {
         svc.length ? svc.every(t => t.port_open) : null,
         ['all up', svc.filter(t => !t.port_open).length + ' down']);
     }
+    refreshOverview();
     $('tick').textContent = 'updated ' + new Date().toLocaleTimeString();
   } catch (err) {
     $('tick').textContent = 'server unreachable';
@@ -346,6 +451,7 @@ async function refreshProd(force) {
   try {
     const p = await (await fetch('/api/health/prod' + (force ? '?force=1' : ''),
                                  { cache: 'no-store' })).json();
+    current.prod = p;
     $('prod').innerHTML = renderProd(p);
     renderVerdict($('prod-verdict'), p.checked ? p.ok : null,
       ['healthy', (p.checks || []).filter(c => !c.ok).length + ' failing']);
@@ -354,6 +460,7 @@ async function refreshProd(force) {
       $('prod-when').innerHTML = `${esc(p.base)} — checked ${when}. Four read-only GETs, the same
         ones <code>deploy/smoke.sh</code> makes: no scrape, no AI call.`;
     }
+    refreshOverview();
   } catch (err) {
     $('prod').innerHTML = '<p class="err">could not reach the console</p>';
   } finally {
@@ -364,8 +471,9 @@ async function refreshProd(force) {
 
 async function refreshGit() {
   try {
-    $('git').innerHTML = renderGit(await (await fetch('/api/health/repo',
-                                                      { cache: 'no-store' })).json());
+    current.git = await (await fetch('/api/health/repo', { cache: 'no-store' })).json();
+    $('git').innerHTML = renderGit(current.git);
+    refreshOverview();
   } catch (err) { /* keep what is on screen */ }
 }
 

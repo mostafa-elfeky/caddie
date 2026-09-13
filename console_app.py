@@ -229,7 +229,8 @@ def problems():
         if path.parent.name=='latest': continue
         try: meta=json.loads(path.read_text())
         except (OSError,ValueError): continue
-        if meta.get('status') in {'stopped','stop_requested','cancelled','canceled'}: continue
+        presentation=runner.present_run(meta)
+        if not presentation['is_problem']: continue
         if meta.get('exit_code') in (None,0): continue
         log=path.parent/'output.log'
         try:

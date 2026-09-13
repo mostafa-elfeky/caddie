@@ -128,6 +128,28 @@ class AdvisorCase(WorkspaceCase):
         self.assertIn('no text alternative', finding['what'])
         self.assertIn('screen reader', finding['why_it_matters'])
 
+    def test_fixed_width_ignores_responsive_constraints_and_breakpoints(self):
+        self._commit_fixture({'src/layout.css': '\n'.join((
+            '@media (min-width: 1024px) { .grid { display: grid; } }',
+            '.shell { max-width: 940px; }',
+            '.hero { width: 1200px; }')),
+            'src/Header.tsx': 'window.matchMedia("(min-width: 1024px)");'})
+        with patch.object(advisor.bootstrap, 'inspect', return_value={'findings': [], 'recipes': []}):
+            result = advisor.inspect_stack()
+        fixed = [item for item in result['interface_findings'] if item['category'] == 'fixed_width']
+        self.assertEqual([('src/layout.css', 3)], [(item['file'], item['line']) for item in fixed])
+
+    def test_outputs_directory_is_not_scanned(self):
+        self._commit_fixture({
+            'outputs/report.html': '<main><img src="result.png"><style>.wide { width: 1200px; }</style></main>',
+            'src/App.tsx': 'export const App = () => <main>Ready</main>;',
+        })
+        with patch.object(advisor.bootstrap, 'inspect', return_value={'findings': [], 'recipes': []}):
+            result = advisor.inspect_stack()
+        cited = {item.get('file') for key in ('code_evidence', 'interface_findings', 'clean_code_findings')
+                 for item in result[key]}
+        self.assertNotIn('outputs/report.html', cited)
+
     def test_state_without_requirements_returns_observed_findings(self):
         self._commit_fixture({'src/LastController.java': '@RestController\nclass LastController {}'})
         with patch.object(advisor.bootstrap, 'inspect', return_value={'findings': [], 'recipes': []}):

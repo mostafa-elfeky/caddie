@@ -564,6 +564,7 @@ class Run:
             "lines": self.total_lines,
             "options": self.options,
             "full_cmd": self.full_cmd,
+            "presentation": present_run({"status": self.status}),
         }
 
     def tail(self, count):
@@ -608,6 +609,26 @@ class Run:
 
 RUNS = {}            # run_id -> Run, newest last
 RUNS_LOCK = threading.Lock()
+
+
+RUN_PRESENTATIONS = {
+    "running": {"label": "running", "tone": "active", "is_problem": False},
+    "stopped": {"label": "stopped", "tone": "quiet", "is_problem": False},
+    "ok": {"label": "ok", "tone": "positive", "is_problem": False},
+    "failed": {"label": "failed", "tone": "negative", "is_problem": True},
+    "disconnected": {"label": "unconfirmed", "tone": "caution", "is_problem": False},
+}
+
+
+def present_run(run):
+    """The one UI verdict for a run whose authoritative status is already known."""
+    status = run.get("status", "disconnected")
+    return dict(RUN_PRESENTATIONS.get(
+        status, {"label": status or "unknown", "tone": "caution", "is_problem": False}))
+
+
+def presented_run(run):
+    return {**run, "presentation": present_run(run)}
 
 
 def live_run_for(script_id):
@@ -703,6 +724,7 @@ def state():
                 continue
             if value.get('status') in {'running','starting'}:
                 value = {**value, 'status':'disconnected', 'note':'Recorded owner is unavailable; process status is unconfirmed.'}
+            value = presented_run(value)
             history.append(value)
             key = value['script_id']
             if key not in persisted or value.get('started',0) > persisted[key].get('started',0):
@@ -749,7 +771,7 @@ def state():
                 entry["foreign"] = listener_on(script["port"])
         out.append(entry)
     merged = {r["id"]:r for r in history}
-    merged.update({r.id:r.meta() for r in all_runs})
+    merged.update({r.id:presented_run(r.meta()) for r in all_runs})
     recent = sorted(merged.values(),key=lambda r:r.get("started",0),reverse=True)[:25]
     return {"scripts": out, "runs": recent, "repo": REPO_ROOT,
             "host": "container" if IN_CONTAINER else "mac"}
