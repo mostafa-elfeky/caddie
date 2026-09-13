@@ -125,7 +125,7 @@ const num = value => String(value);
         return result.stdout.strip()
 
     @staticmethod
-    def builder_overview(board):
+    def builder_overview(board, cards=None):
         functions = HOME[HOME.index('function problemsFor'):
                          HOME.index('function renderProductionOverview')]
         current = {
@@ -134,6 +134,7 @@ const num = value => String(value);
             'qa': {'cases': 0, 'ever_executed': 0, 'never_executed': 0,
                    'verdicts': {}, 'run': 'current'},
             'board': board,
+            'boardCards': cards or [],
         }
         script = '''const ENV = 'Local';
 const current = ''' + json.dumps(current) + ''';
@@ -547,30 +548,38 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
         self.assertNotIn('<h2>QA and tasks</h2>', HOME)
         self.assertNotIn('renderBoard', HOME)
 
-    def test_the_project_root_is_written_in_exactly_one_place(self):
+    def test_project_location_remains_available_only_in_production_details(self):
         working_copy = HOME[HOME.index('<h2 id="git-title"'):
                             HOME.index('</section>', HOME.index('<h2 id="git-title"'))]
-        self.assertNotIn('<h2>Where this project lives</h2>', HOME)
         self.assertEqual(1, HOME.count('id="project-root"'))
         self.assertIn('id="project-root"', working_copy)
         self.assertIn('id="project-host"', working_copy)
         self.assertIn('id="copy-root"', working_copy)
-        self.assertNotIn('Every page here reads one folder', HOME)
+        self.assertIn("else $('home-details').remove()", HOME)
 
     def test_board_card_is_first_and_local_overview_stays_three_cards(self):
-        html = self.builder_overview({
+        board = {
             'total': 4, 'open': 3,
             'open_columns': [
-                {'id': 'todo', 'count': 2, 'one': 'to do', 'many': 'to do'},
+                {'id': 'doing', 'title': 'In progress', 'count': 2,
+                 'one': 'in progress', 'many': 'in progress'},
                 {'id': 'review', 'count': 1,
-                 'one': 'needs your review', 'many': 'need your review'},
+                 'title': 'Needs your review', 'one': 'needs your review',
+                 'many': 'need your review'},
             ],
-        })
+        }
+        html = self.builder_overview(board, [
+            {'id': 'T-2', 'title': 'Newer work', 'status': 'doing',
+             'updated': '2026-09-14T10:00:00Z'},
+            {'id': 'T-1', 'title': 'Older work', 'status': 'doing',
+             'updated': '2026-09-13T10:00:00Z'},
+        ])
         self.assertEqual(3, html.count('<section>'))
         self.assertLess(html.index('<h2>What is being worked on</h2>'),
                         html.index('<h2>What has been proved</h2>'))
         self.assertIn('<a class="action" href="/tasks">Open the board</a>', html)
-        self.assertIn('3 cards are open — 2 to do, 1 needs your review.', html)
+        self.assertIn('3 open · 1 needs your review', html)
+        self.assertLess(html.index('T-2'), html.index('T-1'))
 
     def test_board_card_uses_shared_loading_and_distinct_empty_states(self):
         self.assertIn('Loading current state…', self.builder_overview(None))
@@ -599,8 +608,8 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
         self.assertIn("$('topology-placeholder')", readiness)
         for title in ('What is being worked on', 'What has been proved', 'Check my changes'):
             self.assertIn(title, readiness)
-        self.assertIn("$('runs').innerHTML = homePlaceholder()", readiness)
-        self.assertIn("$('git').innerHTML = homePlaceholder()", readiness)
+        self.assertNotIn("$('runs')", readiness)
+        self.assertNotIn("$('git')", readiness)
         self.assertLess(initializer.index("setHomeReadiness('loading')"),
                         initializer.index('await Promise.all'))
 
@@ -639,16 +648,15 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
         refresh = HOME[HOME.index('async function refreshBoard'):
                        HOME.index('async function refreshState')]
         self.assertIn('current.board = t.summary || null', refresh)
+        self.assertIn('current.boardCards = t.tasks || []', refresh)
         self.assertIn('current.board.open', renderer)
         self.assertIn('current.board?.open_columns', renderer)
         self.assertNotIn('current.cards', HOME)
 
     def test_copy_path_keeps_using_the_moved_root_value(self):
-        location_renderer = HOME[HOME.index('function renderProjectLocation'):
-                                 HOME.index('// Production,', HOME.index('function renderProjectLocation'))]
         copy_start = HOME.index("event.target.closest('#copy-root[data-path]')")
-        copy_handler = HOME[copy_start:HOME.index('renderProjectLocation();', copy_start)]
-        self.assertIn("$('copy-root').dataset.path = current.repo || ''", location_renderer)
+        copy_handler = HOME[copy_start:HOME.index('if (IS_PROD) {', copy_start)]
+        self.assertEqual(1, HOME.count('id="copy-root"'))
         self.assertIn('navigator.clipboard.writeText(button.dataset.path)', copy_handler)
 
     def test_the_working_copy_card_shows_commits_and_areas(self):
@@ -657,11 +665,110 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
         self.assertIn('git?.areas', HOME)
         self.assertIn('class="commits"', HOME)
 
-    def test_a_failed_run_is_still_reported_after_its_card_was_removed(self):
-        """The count moved to the runs it counts; it did not go away."""
-        self.assertNotIn("<h2>What's wrong right now</h2>", HOME)
-        self.assertIn("runs have", HOME)
-        self.assertIn("$('runs-note')", HOME)
+    def test_local_hides_lower_columns_while_production_keeps_their_renderers(self):
+        startup = HOME[HOME.index("$('recheck').hidden = !IS_PROD"):]
+        local = startup[startup.rindex('} else {'):]
+        production = startup[startup.index('if (IS_PROD) {'):startup.rindex('} else {')]
+        self.assertIn('if (homeDetails) {', startup)
+        self.assertIn('homeDetails.root.hidden = false', startup)
+        self.assertIn("else $('home-details').remove()", startup)
+        self.assertNotIn('refreshGit()', local)
+        self.assertNotIn("$('runs').innerHTML", local)
+        self.assertIn("fetchJson('/api/scripts/state?runs=0')", HOME)
+        self.assertIn("homeDetails ? '' : '?runs=0'", HOME)
+        self.assertIn('refreshGit()', production)
+        self.assertIn('setInterval(refreshGit, 30000)', production)
+        self.assertIn('homeDetails.runs.innerHTML = renderRuns', HOME)
+
+    def test_local_teardown_has_no_later_direct_reference_to_removed_ids(self):
+        details_start = HOME.index('<div class="dense" id="home-details"')
+        details_end = HOME.index('\n\n\n\n</main>', details_start)
+        removed_ids = set(re.findall(r'id="([^"]+)"', HOME[details_start:details_end]))
+        removed_ids.remove('home-details')
+        script = HOME[HOME.index('<script>') + len('<script>'):HOME.rindex('</script>')]
+        fact_start = script.index('const homeDetails = IS_PROD ? {')
+        fact_end = script.index('let topologyView', fact_start)
+        fact = script[fact_start:fact_end]
+        for element_id in removed_ids:
+            with self.subTest(element_id=element_id):
+                direct = "$('" + element_id + "')"
+                self.assertIn(direct, fact)
+                self.assertEqual(script.count(direct), fact.count(direct),
+                                 'removed Local id is referenced after the guarded capability')
+
+    def test_nothing_renders_below_local_overview(self):
+        overview = HOME.index('<div class="overview" id="overview">')
+        details = HOME.index('<div class="dense" id="home-details"', overview)
+        detail_tag = HOME[details:HOME.index('>', details) + 1]
+        self.assertIn('hidden', detail_tag)
+        self.assertIn("else $('home-details').remove()", HOME)
+
+    def test_board_lists_at_most_three_in_progress_cards_newest_first(self):
+        board = {'total': 6, 'open': 6, 'open_columns': [
+            {'id': 'flight', 'title': 'In progress', 'count': 4,
+             'one': 'in progress', 'many': 'in progress'},
+            {'id': 'queue', 'title': 'Queued', 'count': 2,
+             'one': 'queued', 'many': 'queued'},
+        ]}
+        cards = [
+            {'id': 'T-4', 'title': 'Fourth', 'status': 'flight', 'updated': '2026-09-11'},
+            {'id': 'T-2', 'title': 'Second', 'status': 'flight', 'updated': '2026-09-13'},
+            {'id': 'T-X', 'title': 'Not active', 'status': 'queue', 'updated': '2026-09-15'},
+            {'id': 'T-1', 'title': 'First', 'status': 'flight', 'updated': '2026-09-14'},
+            {'id': 'T-3', 'title': 'Third', 'status': 'flight', 'updated': '2026-09-12'},
+        ]
+        html = self.builder_overview(board, cards)
+        self.assertLess(html.index('T-1'), html.index('T-2'))
+        self.assertLess(html.index('T-2'), html.index('T-3'))
+        self.assertNotIn('T-4', html)
+        self.assertNotIn('T-X', html)
+
+    def test_long_board_titles_ellipsize_without_changing_card_height(self):
+        title_rule = HOME[HOME.index('.work-title {'):HOME.index('.work-empty {')]
+        self.assertIn('overflow: hidden', title_rule)
+        self.assertIn('text-overflow: ellipsis', title_rule)
+        self.assertIn('white-space: nowrap', title_rule)
+        self.assertIn('height: 30px', HOME[HOME.index('.work-list li {'):
+                                               HOME.index('.work-list li:first-child')])
+
+    def test_overview_cards_keep_equal_height_in_loading_empty_and_full_states(self):
+        overview_rule = HOME[HOME.index('.overview section {'):
+                             HOME.index('.areas {')]
+        self.assertIn('min-height: 367px', overview_rule)
+        readiness = HOME[HOME.index('function renderHomeReadiness'):
+                         HOME.index('function setHomeReadiness')]
+        self.assertIn('.map(title => `<section>', readiness)
+        self.assertEqual(3, self.builder_overview(None).count('<section>'))
+        self.assertEqual(3, self.builder_overview(
+            {'total': 0, 'open': 0, 'open_columns': []}).count('<section>'))
+
+    def test_board_bar_uses_reported_nonzero_columns_and_names_them(self):
+        board = {'total': 3, 'open': 3, 'open_columns': [
+            {'id': 'alpha', 'title': 'Alpha', 'count': 2, 'one': 'alpha', 'many': 'alpha'},
+            {'id': 'zero', 'title': 'Zero', 'count': 0, 'one': 'zero', 'many': 'zero'},
+            {'id': 'beta', 'title': 'Beta', 'count': 1, 'one': 'beta', 'many': 'beta'},
+        ]}
+        html = self.builder_overview(board)
+        self.assertEqual(2, html.count('flex-grow:'))
+        self.assertIn('Alpha <b>2</b>', html)
+        self.assertIn('Beta <b>1</b>', html)
+        self.assertNotIn('Zero', html)
+        renderer = HOME[HOME.index('function renderBuilderOverview'):
+                        HOME.index('function renderProductionOverview')]
+        self.assertIn('(current.board?.open_columns || []).filter(column => column.count)', renderer)
+
+    def test_board_counts_use_summary_and_fall_back_without_review_column(self):
+        with_review = {'total': 3, 'open': 3, 'open_columns': [
+            {'id': 'reviewing', 'title': 'Needs your review', 'count': 2,
+             'one': 'needs your review', 'many': 'need your review'},
+        ]}
+        self.assertIn('3 open · 2 need your review', self.builder_overview(with_review))
+        without_review = {'total': 3, 'open': 3, 'open_columns': [
+            {'id': 'queue', 'title': 'Queued', 'count': 3,
+             'one': 'queued', 'many': 'queued'},
+        ]}
+        html = self.builder_overview(without_review)
+        self.assertIn('<p class="board-counts">3 open</p>', html)
 
     def test_every_page_title_is_renamed_for_the_project_it_serves(self):
         """serve.py renames pages by rewriting one prefix. A page that does not

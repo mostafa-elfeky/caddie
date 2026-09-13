@@ -866,7 +866,7 @@ def beginner_role(script):
     return 'check' if re.search(r'\b(tests?|lint|typecheck|verify|build|checks?|analy[sz]e)\b',words) else 'operation'
 
 
-def state():
+def state(include_runs=True):
     with RUNS_LOCK:
         all_runs = list(RUNS.values())
     latest = {}
@@ -943,7 +943,7 @@ def state():
     merged = {r["id"]:r for r in history}
     merged.update({r.id:presented_run(r.meta()) for r in all_runs})
     recent = sorted(merged.values(),key=lambda r:r.get("started",0),reverse=True)[:25]
-    return {"scripts": out, "runs": recent, "repo": REPO_ROOT,
+    return {"scripts": out, "runs": recent if include_runs else [], "repo": REPO_ROOT,
             "topology": topology_state(out),
             "host": "container" if IN_CONTAINER else "mac"}
 

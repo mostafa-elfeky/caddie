@@ -432,7 +432,8 @@ class Handler(BaseHTTPRequestHandler):
 
             # -- scripts ----------------------------------------------------
             if path == "/api/scripts/state":
-                return self._json(runner.state())
+                return self._json(runner.state(
+                    include_runs=(query.get("runs") or ["1"])[0] != "0"))
 
             if path == "/api/scripts/pages":
                 return self._json({"pages": runner.pages()})

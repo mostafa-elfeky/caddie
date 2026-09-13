@@ -166,6 +166,24 @@
   .overview-list li:first-child { border-top: 0; }
   .overview-list a { display: flex; align-items: center; justify-content: space-between;
                      gap: 12px; }
+  .work-list { min-height: 90px; margin: 0; padding: 0; list-style: none; }
+  .work-list li { display: flex; align-items: baseline; gap: 9px; min-width: 0;
+                  height: 30px; padding: 5px 0; border-top: 1px solid var(--line); }
+  .work-list li:first-child { border-top: 0; }
+  .work-id { flex: none; color: var(--faint); font: 11.5px/1 var(--mono); }
+  .work-title { min-width: 0; overflow: hidden; color: var(--muted); font-size: 12.5px;
+                text-overflow: ellipsis; white-space: nowrap; }
+  .work-empty { margin: 5px 0 0; color: var(--muted); font-size: 12.5px; }
+  .board-column-bar { display: flex; height: 6px; margin-top: 10px; overflow: hidden;
+                      border-radius: 3px; background: var(--panel-2); }
+  .board-column-bar span { min-width: 0; background: var(--accent); }
+  .board-column-bar span:nth-child(2n) { background: #6d55c8; }
+  .board-column-bar span:nth-child(3n) { background: #a78bfa; }
+  .board-column-key { display: flex; flex-wrap: wrap; gap: 1px 10px; height: 34px;
+                      margin-top: 6px; overflow: hidden; color: var(--faint); font-size: 10.5px; }
+  .board-column-key span { white-space: nowrap; }
+  .board-column-key b { color: var(--muted); font-weight: 500; }
+  .board-counts { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
   .action { display: inline-flex; align-items: center; min-height: 36px; padding: 7px 11px;
             border: 1px solid #493a70; border-radius: 7px;
             background: #211a33; color: #c7b8ff; }
@@ -179,7 +197,6 @@
            margin-top: 28px; align-items: start; }
   .dense section { min-width: 0; background: transparent; border: 0; border-top: 1px solid var(--line);
                    border-radius: 0; padding: 14px 0 0; }
-  .dense.home-awaiting section { min-height: 270px; }
   .dense section h2 { margin-bottom: 10px; }
   @media (max-width: 1180px) { .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 900px) { .overview { grid-template-columns: 1fr; }
@@ -208,10 +225,7 @@
                       font-size: 12px; opacity: 0; }
   .home-readiness-visible .home-placeholder, .home-placeholder.is-error { opacity: 1; }
   .home-map-placeholder { position: absolute; inset: 0; justify-content: center; }
-  #runs > .home-placeholder { min-height: 188px; align-items: flex-start; }
-  #git > .home-placeholder { min-height: 124px; align-items: flex-start; }
   .home-placeholder[hidden] { display: none; }
-  .home-loading-detail { visibility: hidden; }
   .home-loading-copy { margin: 0; }
   @media (prefers-reduced-motion: no-preference) {
     .home-placeholder { transition: opacity .12s ease; }
@@ -360,7 +374,7 @@
        well as the data. -->
   <div class="overview" id="overview"></div>
 
-  <div class="dense" id="home-details">
+  <div class="dense" id="home-details" hidden>
     <section>
       <h2 id="runs-title">Recent runs</h2>
       <div id="runs"></div>
@@ -397,12 +411,22 @@ const $ = (id) => document.getElementById(id);
 const ENV = window.CONSOLE_ENV || 'Local';
 const IS_PROD = ENV === 'Production';
 const num = (n) => (n ?? 0).toLocaleString();
-const current = { scripts: [], runs: [], topology: null, git: null, qa: null, board: null, problems: [], prod: null, repo: '' };
+const current = { scripts: [], runs: [], topology: null, git: null, qa: null, board: null,
+  boardCards: [], problems: [], prod: null, repo: '' };
 const HOME_READINESS_COPY = Object.freeze({
   loading: 'Loading current state…',
   error: 'server unreachable',
 });
 const homeReadiness = { phase: 'loading', revealTimer: null };
+// The lower Home region is a Production capability. Capture its elements once
+// before Local removes the subtree; every writer reads this one fact instead
+// of rediscovering the environment beside a node that may no longer exist.
+const homeDetails = IS_PROD ? {
+  root: $('home-details'), runsTitle: $('runs-title'), runs: $('runs'), runsNote: $('runs-note'),
+  gitTitle: $('git-title'), git: $('git'), gitNote: $('git-note'),
+  projectLocation: $('project-location'), projectRoot: $('project-root'),
+  projectHost: $('project-host'), copyRoot: $('copy-root'),
+} : null;
 let topologyView = 'simple';
 try {
   const savedTopologyView = localStorage.getItem('console-topology-view');
@@ -432,14 +456,6 @@ function renderHomeReadiness() {
   $('overview').innerHTML = [
     'What is being worked on', 'What has been proved', 'Check my changes',
   ].map(title => `<section><h2>${title}</h2>${homePlaceholder()}</section>`).join('');
-  $('runs').innerHTML = homePlaceholder();
-  $('git').innerHTML = homePlaceholder();
-  $('project-root').textContent = '\u00a0';
-  $('project-host').textContent = '\u00a0';
-  $('home-details').classList.add('home-awaiting');
-  for (const id of ['project-location', 'runs-note', 'git-note']) {
-    $(id).classList.add('home-loading-detail');
-  }
 }
 
 function setHomeReadiness(phase) {
@@ -449,10 +465,6 @@ function setHomeReadiness(phase) {
   if (phase === 'ready') {
     $('topology').classList.remove('home-awaiting');
     $('topology-placeholder').hidden = true;
-    $('home-details').classList.remove('home-awaiting');
-    for (const id of ['project-location', 'runs-note', 'git-note']) {
-      $(id).classList.remove('home-loading-detail');
-    }
     return;
   }
   renderHomeReadiness();
@@ -870,50 +882,54 @@ function problemsFor(scripts) {
 }
 
 function renderBuilderOverview() {
-  const local = current.scripts.filter(script => (script.env || 'Local') === 'Local');
-  const failures = problemsFor(current.scripts);
   const git = current.git;
   const qa = current.qa;
   const verdicts = qa?.verdicts || {};
   const changeText = !git ? HOME_READINESS_COPY.loading
     : `${num(git.dirty)} files changed and ${num(git.untracked)} untracked on ${esc(git.branch)}.`;
-  const envRuns = current.runs.filter(run => {
-    const script = local.find(item => item.id === run.script_id);
-    return script && (script.env || 'Local') === 'Local';
-  });
-  const stopped = envRuns.filter(run => run.presentation?.label === 'stopped').slice(0, 7).length;
-  // "What's wrong right now" carried the failed-run count and was removed as a
-  // card. The count is not removed with it: it moves to the runs it counts,
-  // where the reader can act on it without a second card restating the first.
-  const failed = failures.length
-    ? `${num(failures.length)} ${failures.length === 1 ? 'run has' : 'runs have'} failed.`
-    : 'No run has failed.';
-  const stoppedText = stopped ? ` The last ${num(stopped)} were stopped by you, not by an error.` : '';
-  $('runs-note').textContent = failed + stoppedText
-    + ' Dev servers, builds and tests — what the Scripts page lists under Local.';
-  $('runs-note').className = failures.length ? 'hint bad' : 'hint';
   const cases = qa?.cases || 0, everRun = qa?.ever_executed || 0;
   const pass = verdicts.PASS || 0, fail = verdicts.FAIL || 0, judged = pass + fail;
   const pct = (n, d) => (d ? (n / d) * 100 : 0).toFixed(1);
   const provedText = qa
     ? `${num(everRun)} of ${num(cases)} cases have ever been run.`
     : HOME_READINESS_COPY.loading;
-  const boardParts = (current.board?.open_columns || [])
-    .filter(column => column.count)
-    .map(column => `${num(column.count)} ${column.count === 1 ? column.one : column.many}`);
-  const boardText = !current.board
-    ? HOME_READINESS_COPY.loading
+  const openColumns = (current.board?.open_columns || []).filter(column => column.count);
+  const progressColumn = (current.board?.open_columns || []).find(column =>
+    String(column.title || '').toLocaleLowerCase() === 'in progress');
+  const progressCards = [...current.boardCards]
+    .filter(card => progressColumn && card.status === progressColumn.id)
+    .sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')))
+    .slice(0, 3);
+  const workList = !current.board
+    ? `<div class="work-list"><p class="work-empty">${HOME_READINESS_COPY.loading}</p></div>`
     : current.board.total === 0
-      ? 'Nothing is on the board.'
-      : current.board.open === 0
-        ? 'No cards are open.'
-        : `${num(current.board.open)} ${current.board.open === 1 ? 'card is' : 'cards are'} open — ${boardParts.join(', ')}.`;
+      ? '<div class="work-list"><p class="work-empty">Nothing is on the board.</p></div>'
+      : progressCards.length
+        ? `<ol class="work-list">${progressCards.map(card => `<li>
+            <span class="work-id">${esc(card.id)}</span>
+            <span class="work-title" title="${esc(card.title)}">${esc(card.title)}</span>
+          </li>`).join('')}</ol>`
+        : '<div class="work-list"><p class="work-empty">No cards are in progress.</p></div>';
+  const boardBar = openColumns.length
+    ? `<div class="board-column-bar" aria-label="Open cards by column">${openColumns.map(column =>
+        `<span style="flex-grow:${column.count}" title="${esc(column.title)}: ${num(column.count)}" aria-label="${esc(column.title)}: ${num(column.count)}"></span>`
+      ).join('')}</div>
+      <div class="board-column-key">${openColumns.map(column =>
+        `<span>${esc(column.title)} <b>${num(column.count)}</b></span>`).join('')}</div>`
+    : '';
+  const reviewColumn = openColumns.find(column =>
+    String(column.title || '').toLocaleLowerCase() === 'needs your review');
+  const boardCounts = current.board && current.board.total !== 0
+    ? `<p class="board-counts">${num(current.board.open)} open${reviewColumn
+      ? ` · ${num(reviewColumn.count)} ${esc(reviewColumn.count === 1 ? reviewColumn.one : reviewColumn.many)}`
+      : ''}</p>`
+    : '';
   const recent = (git?.recent || []).slice(0, 4);
   const areas = git?.areas || [];
   const areaText = areas.length
     ? areas.map(area => `<span>${esc(area.path)}<span class="area-n">${num(area.files)}</span></span>`).join('')
     : '';
-  return `<section><h2>What is being worked on</h2><p class="overview-copy">${boardText}</p>
+  return `<section><h2>What is being worked on</h2>${workList}${boardBar}${boardCounts}
       <div class="card-action"><a class="action" href="/tasks">Open the board</a></div></section>
     <section><h2>What has been proved</h2><p class="overview-copy">${provedText}</p>
       <div class="card-bars">
@@ -960,11 +976,7 @@ function refreshOverview() {
 }
 
 function renderProjectLocation() {
-  $('project-location').hidden = IS_PROD;
-  if (IS_PROD) return;
-  $('project-root').textContent = current.repo || HOME_READINESS_COPY.loading;
-  $('project-host').textContent = location.host;
-  $('copy-root').dataset.path = current.repo || '';
+  if (homeDetails) homeDetails.projectLocation.hidden = true;
 }
 
 // Production, in the same row shape as a local service: what it is, what it
@@ -1072,23 +1084,21 @@ async function initializeLocalHome() {
   setHomeReadiness('loading');
   try {
     const [s, problems, qa, tasks, git] = await Promise.all([
-      fetchJson('/api/scripts/state'),
+      fetchJson('/api/scripts/state?runs=0'),
       fetchJson('/api/v1/project/problems'),
       fetchJson('/api/qa/state'),
       fetchJson('/api/tasks'),
       fetchJson('/api/health/repo'),
     ]);
     current.scripts = s.scripts || [];
-    current.runs = s.runs || [];
+    current.runs = [];
     current.topology = s.topology || null;
     current.problems = problems || [];
     current.qa = qa;
     current.board = tasks.summary || null;
+    current.boardCards = tasks.tasks || [];
     current.git = git;
     if (s.repo) current.repo = s.repo;
-    renderProjectLocation();
-    $('runs').innerHTML = renderRuns(current.runs, current.scripts);
-    $('git').innerHTML = renderGit(current.git);
     renderTopology(current.topology);
     renderServiceSummary(current.topology?.nodes || current.scripts);
     refreshOverview();
@@ -1110,6 +1120,7 @@ async function refreshBoard() {
     ]);
     current.qa = qa;
     current.board = t.summary || null;
+    current.boardCards = t.tasks || [];
     refreshOverview();
   } catch (err) {
     // The cards keep whatever they last read rather than blanking; a board
@@ -1120,17 +1131,18 @@ async function refreshBoard() {
 async function refreshState() {
   try {
     const [s, problems] = await Promise.all([
-      fetchJson('/api/scripts/state'),
+      fetchJson('/api/scripts/state' + (homeDetails ? '' : '?runs=0')),
       fetchJson('/api/v1/project/problems'),
     ]);
     current.scripts = s.scripts || [];
-    current.runs = s.runs || [];
+    current.runs = IS_PROD ? (s.runs || []) : [];
     current.topology = s.topology || null;
     current.problems = problems || [];
     if (s.repo) current.repo = s.repo;
-    renderProjectLocation();
-    $('runs').innerHTML = renderRuns(s.runs || [], s.scripts || []);
-    if (!IS_PROD) {
+    if (homeDetails) {
+      renderProjectLocation();
+      homeDetails.runs.innerHTML = renderRuns(s.runs || [], s.scripts || []);
+    } else {
       renderTopology(s.topology);
       renderServiceSummary(s.topology?.nodes || s.scripts || []);
     }
@@ -1166,9 +1178,10 @@ async function refreshProd(force) {
 }
 
 async function refreshGit() {
+  if (!homeDetails) return;
   try {
     current.git = await fetchJson('/api/health/repo');
-    $('git').innerHTML = renderGit(current.git);
+    homeDetails.git.innerHTML = renderGit(current.git);
     refreshOverview();
   } catch (err) { /* keep what is on screen */ }
 }
@@ -1178,20 +1191,21 @@ async function refreshGit() {
 // socket a second, so neither should run for a panel nobody is looking at.
 $('recheck').hidden = !IS_PROD;
 $('status-strip').hidden = !IS_PROD;
-$('runs-title').textContent = IS_PROD ? 'Recent production runs' : 'Recent local runs';
-if (IS_PROD) $('runs-note').textContent =
-  'Deploys, smoke checks and log pulls — what the Scripts page lists under Production.';
-if (IS_PROD) {
+if (homeDetails) {
+  homeDetails.root.hidden = false;
+  homeDetails.runsTitle.textContent = 'Recent production runs';
+  homeDetails.runsNote.textContent =
+    'Deploys, smoke checks and log pulls — what the Scripts page lists under Production.';
   $('services').innerHTML = `<span class="hint">${HOME_READINESS_COPY.loading}</span>`;
   $('status-sentence').textContent = HOME_READINESS_COPY.loading;
   $('overview').innerHTML = `<section><h2>${HOME_READINESS_COPY.loading}</h2></section>`;
-  $('runs').innerHTML = `<p class="hint">${HOME_READINESS_COPY.loading}</p>`;
-  $('git').innerHTML = `<p class="hint">${HOME_READINESS_COPY.loading}</p>`;
-  $('git-title').textContent = 'What you would be deploying';
-  $('git-note').textContent = 'The branch and commit in this working copy — what a release '
+  homeDetails.runs.innerHTML = `<p class="hint">${HOME_READINESS_COPY.loading}</p>`;
+  homeDetails.git.innerHTML = `<p class="hint">${HOME_READINESS_COPY.loading}</p>`;
+  homeDetails.gitTitle.textContent = 'What you would be deploying';
+  homeDetails.gitNote.textContent = 'The branch and commit in this working copy — what a release '
     + 'would push. It is not what production is running today.';
   $('status-note').textContent = 'Reading the last read-only production check…';
-}
+} else $('home-details').remove();
 
 // The strip is rebuilt every five seconds, so the handler lives on the
 // container it is rebuilt inside rather than on the chips themselves.
@@ -1271,7 +1285,6 @@ if (IS_PROD) {
 } else {
   initializeLocalHome().finally(() => {
     setInterval(refreshState, 5000);
-    setInterval(refreshGit, 30000);
     setInterval(refreshBoard, 60000);
   });
 }

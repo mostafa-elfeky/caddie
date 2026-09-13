@@ -103,6 +103,18 @@ class ServicePresentationContractTest(unittest.TestCase):
         self.assertEqual("port_unavailable", services["api"]["presentation"]["state"])
         self.assertTrue(services["api"]["presentation"]["is_problem"])
 
+    def test_state_can_omit_run_history_without_omitting_scripts(self) -> None:
+        scripts = [{"id": "check", "name": "Check", "cmd": "true", "service": False}]
+        with tempfile.TemporaryDirectory() as runs_dir, \
+                patch.object(runner, "RUNS", {}), \
+                patch.object(runner, "RUNS_DIR", runs_dir), \
+                patch.object(runner, "load_scripts", return_value=scripts), \
+                patch.object(runner, "blocked", return_value=""):
+            value = runner.state(include_runs=False)
+
+        self.assertEqual(["check"], [script["id"] for script in value["scripts"]])
+        self.assertEqual([], value["runs"])
+
 
 class ServiceGroupPresentationTest(unittest.TestCase):
     @staticmethod
