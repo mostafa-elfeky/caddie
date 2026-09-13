@@ -110,6 +110,20 @@ console.log(JSON.stringify({simple: metrics('simple'), full: metrics('full')}));
             ['node', '-e', script], capture_output=True, text=True, check=True)
         return json.loads(result.stdout)
 
+    @staticmethod
+    def service_summary(services):
+        function = HOME[HOME.index('function renderServiceSummary'):
+                        HOME.index('const topologyStateLabel')]
+        script = '''const target = {textContent: ''};
+const $ = () => target;
+const ENV = 'Local';
+const num = value => String(value);
+''' + function + '\nrenderServiceSummary(' + json.dumps(services) + \
+            '); console.log(target.textContent);'
+        result = subprocess.run(
+            ['node', '-e', script], capture_output=True, text=True, check=True)
+        return result.stdout.strip()
+
     def test_runs_consume_shared_presentation_without_classifying_exit_codes(self):
         start = HOME.index('function renderRuns')
         end = HOME.index('async function refreshBoard', start)
@@ -124,16 +138,17 @@ console.log(JSON.stringify({simple: metrics('simple'), full: metrics('full')}));
         renderer = HOME[start:end]
         self.assertIn('state = t.presentation', renderer)
         self.assertIn('state.indicator', renderer)
-        self.assertIn('t.presentation?.is_problem', renderer)
+        self.assertIn('state.is_problem', renderer)
         self.assertIn('node.presentation?.state', renderer)
         self.assertNotIn('port_open', renderer)
 
     def test_home_never_recomputes_a_service_verdict_from_port_open(self):
         self.assertNotIn('port_open', HOME)
 
-    def test_status_strip_is_visible_and_sticky(self):
-        self.assertIn('<section class="status-strip"', HOME)
+    def test_status_strip_is_retained_only_for_production(self):
+        self.assertIn('<section class="status-strip" id="status-strip"', HOME)
         self.assertIn('position: sticky', HOME)
+        self.assertIn("$('status-strip').hidden = !IS_PROD", HOME)
         self.assertNotIn('operator-detail', HOME)
 
     def test_production_summary_has_no_builder_voice_actions(self):
@@ -144,19 +159,12 @@ console.log(JSON.stringify({simple: metrics('simple'), full: metrics('full')}));
             self.assertNotIn(phrase, production)
         self.assertIn('no release action is available here', production)
 
-    def test_local_page_keeps_runtime_verification_hedge_beside_the_way_in(self):
-        """A port answering is not a working feature.
-
-        The hedge used to sit on the "Open my app" card. The service chips are
-        the way into a running service now, so it sits with them — but it has
-        to sit somewhere, and it has to be this sentence.
-        """
-        start = HOME.index("$('status-note').innerHTML", HOME.index("if (IS_PROD)"))
-        end = HOME.index('refreshState();', start)
-        self.assertIn(
-            'Ports respond and containers are up; the connections drawn are declared, not observed.',
-            HOME[start:end],
-        )
+    def test_local_verdict_and_runtime_hedge_are_removed(self):
+        summary = HOME[HOME.index('function renderServiceSummary'):
+                       HOME.index('const topologyStateLabel')]
+        self.assertNotIn('No service is down.', HOME)
+        self.assertNotIn('connections drawn are declared, not observed', HOME)
+        self.assertNotIn('status-sentence', summary)
 
     def test_a_chip_is_a_link_only_when_its_port_answers(self):
         start = HOME.index('function renderServices')
@@ -278,9 +286,42 @@ console.log(JSON.stringify({simple: metrics('simple'), full: metrics('full')}));
         self.assertIn('aria-pressed="true">Simple', header)
         self.assertIn('margin-inline-start: auto', HOME)
 
-    def test_verdict_sentence_still_comes_from_render_service_summary(self):
+    def test_service_counts_still_come_from_render_service_summary(self):
         refresh = HOME[HOME.index('async function refreshState'):HOME.index('async function refreshProd')]
         self.assertIn('renderServiceSummary(s.topology?.nodes || s.scripts || [])', refresh)
+
+    def test_service_counts_are_inside_the_map_below_the_drawing(self):
+        topology_start = HOME.index('<section class="topology"')
+        topology_end = HOME.index('</section>', topology_start)
+        canvas = HOME.index('<div class="topology-canvas"', topology_start)
+        counts = HOME.index('id="topology-counts"', topology_start)
+        self.assertLess(canvas, counts)
+        self.assertLess(counts, topology_end)
+        self.assertIn('class="topology-summary"', HOME[canvas:topology_end])
+
+    def test_counts_have_one_producer_and_do_not_change_with_the_view(self):
+        self.assertEqual(1, HOME.count("$('topology-counts').textContent = parts.join(' · ')"))
+        switch = HOME[HOME.index("$('topology-view-switch').addEventListener"):
+                      HOME.index('let topologyResizeTimer')]
+        self.assertNotIn('renderServiceSummary', switch)
+        refresh = HOME[HOME.index('async function refreshState'):HOME.index('async function refreshProd')]
+        self.assertIn('s.topology?.nodes || s.scripts || []', refresh)
+        services = [
+            {'kind': 'port', 'name': 'One', 'presentation': {'state': 'port_answering'}},
+            {'kind': 'port', 'name': 'Two', 'presentation': {'state': 'port_answering'}},
+            {'kind': 'external', 'name': 'Three', 'presentation': {'state': 'not_started'}},
+        ]
+        simple = self.service_summary(services)
+        full = self.service_summary(services)
+        self.assertEqual('2 ports answering · 1 never started', simple)
+        self.assertEqual(simple, full)
+
+    def test_local_page_starts_with_the_map_and_has_no_visible_strip_above_it(self):
+        topology = HOME.index('<section class="topology"')
+        production_strip = HOME.index('<section class="status-strip"')
+        self.assertLess(topology, production_strip)
+        strip_tag = HOME[production_strip:HOME.index('>', production_strip) + 1]
+        self.assertIn('hidden', strip_tag)
 
     def test_simple_view_folds_and_deduplicates_member_edges(self):
         topology = {
@@ -334,6 +375,27 @@ console.log(JSON.stringify({simple: metrics('simple'), full: metrics('full')}));
         self.assertIn('${esc(name)}</text>', renderer)
         self.assertNotIn('name.slice', renderer)
         self.assertNotIn("+ '…'", renderer)
+
+    def test_node_names_reserve_space_before_the_info_hit_area_in_both_views(self):
+        nodes = [
+            {'id': 'short', 'tier': 'Clients', 'name': 'Short name'},
+            {'id': 'long', 'tier': 'Clients', 'name': 'A considerably longer component'},
+            {'id': 'main', 'tier': 'Application', 'name': 'Main component'},
+        ]
+        topology = {
+            'tiers': ['Clients', 'Application'],
+            'nodes': nodes,
+            'groups': [],
+            'edges': [{'from': 'short', 'to': 'main', 'label': 'HTTP'}],
+        }
+        layouts = self.topology_layouts(topology)
+        by_id = {node['id']: node for node in nodes}
+        for view, layout in layouts.items():
+            for node_id, position in layout['positions'].items():
+                with self.subTest(view=view, node=node_id):
+                    name_right = position['x'] + 28 + len(by_id[node_id]['name']) * 6.5
+                    icon_left = position['x'] + position['width'] - 28
+                    self.assertLessEqual(name_right, icon_left)
 
     def test_group_tooltip_keeps_each_member_state_and_link(self):
         tooltip = HOME[HOME.index('function topologyTooltip'):HOME.index('let topologyCloseTimer')]
