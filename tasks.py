@@ -53,6 +53,14 @@ COLUMN_TITLES = {
     "review": "Needs your review",
     "done": "Done",
 }
+COLUMN_SUMMARY_LABELS = {
+    "backlog": ("in backlog", "in backlog"),
+    "todo": ("to do", "to do"),
+    "doing": ("in progress", "in progress"),
+    "testing": ("in testing", "in testing"),
+    "review": ("needs your review", "need your review"),
+    "done": ("done", "done"),
+}
 PRIORITIES = ["P0", "P1", "P2", "P3", ""]
 
 # What the card is. A bug is a claim that something shipped is wrong and can be
@@ -155,6 +163,7 @@ def shots_for(task_id: str) -> list[dict]:
 def payload() -> dict:
     """The board's view: every task, each carrying the screenshots it has."""
     data = read()
+    data["summary"] = summarize(data["tasks"])
     for task in data["tasks"]:
         task["shots"] = shots_for(task.get("id", ""))
     data["sprints"] = _sprints_of(data)
@@ -513,9 +522,8 @@ def delete_shot(task_id: str, name: str) -> bool:
     return True
 
 
-def state() -> dict:
-    """The one-call answer, in the shape /api/state already speaks."""
-    all_tasks = read()["tasks"]
+def summarize(all_tasks: list[dict]) -> dict:
+    """One board-owned summary for the API and every page that reads it."""
     tasks = [task for task in all_tasks if not task.get("archived")]
     tally = {c: 0 for c in COLUMNS}
     for task in tasks:
@@ -527,7 +535,19 @@ def state() -> dict:
         "total": len(tasks),
         "archived": len(all_tasks) - len(tasks),
         "columns": tally,
+        "open_columns": [
+            {"id": column, "title": COLUMN_TITLES[column],
+             "one": COLUMN_SUMMARY_LABELS[column][0],
+             "many": COLUMN_SUMMARY_LABELS[column][1],
+             "count": tally[column]}
+            for column in COLUMNS if column != "done"
+        ],
         "kinds": {"bug": bugs, "task": len(tasks) - bugs},
         "open": len(tasks) - tally.get("done", 0),
         "last_update_at": max(stamps) if stamps else "",
     }
+
+
+def state() -> dict:
+    """The one-call answer, in the shape /api/state already speaks."""
+    return summarize(read()["tasks"])

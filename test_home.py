@@ -124,6 +124,28 @@ const num = value => String(value);
             ['node', '-e', script], capture_output=True, text=True, check=True)
         return result.stdout.strip()
 
+    @staticmethod
+    def builder_overview(board):
+        functions = HOME[HOME.index('function problemsFor'):
+                         HOME.index('function renderProductionOverview')]
+        current = {
+            'scripts': [], 'runs': [], 'problems': [],
+            'git': {'dirty': 0, 'untracked': 0, 'branch': 'main', 'recent': [], 'areas': []},
+            'qa': {'cases': 0, 'ever_executed': 0, 'never_executed': 0,
+                   'verdicts': {}, 'run': 'current'},
+            'board': board,
+        }
+        script = '''const ENV = 'Local';
+const current = ''' + json.dumps(current) + ''';
+const num = value => String(value ?? 0);
+const esc = value => String(value ?? '');
+const elements = new Map();
+const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', className: ''}); return elements.get(id); };
+''' + functions + '\nconsole.log(renderBuilderOverview());'
+        result = subprocess.run(
+            ['node', '-e', script], capture_output=True, text=True, check=True)
+        return result.stdout.strip()
+
     def test_runs_consume_shared_presentation_without_classifying_exit_codes(self):
         start = HOME.index('function renderRuns')
         end = HOME.index('async function refreshBoard', start)
@@ -525,10 +547,56 @@ const num = value => String(value);
         self.assertNotIn('renderBoard', HOME)
 
     def test_the_project_root_is_written_in_exactly_one_place(self):
-        """It used to be a disclosure in the git column as well as a card."""
-        self.assertEqual(HOME.count('<h2>Where this project lives</h2>'), 1)
-        self.assertNotIn('project-location', HOME)
-        self.assertNotIn("id=\"project-root\"", HOME)
+        working_copy = HOME[HOME.index('<h2 id="git-title"'):
+                            HOME.index('</section>', HOME.index('<h2 id="git-title"'))]
+        self.assertNotIn('<h2>Where this project lives</h2>', HOME)
+        self.assertEqual(1, HOME.count('id="project-root"'))
+        self.assertIn('id="project-root"', working_copy)
+        self.assertIn('id="project-host"', working_copy)
+        self.assertIn('id="copy-root"', working_copy)
+        self.assertNotIn('Every page here reads one folder', HOME)
+
+    def test_board_card_is_first_and_local_overview_stays_three_cards(self):
+        html = self.builder_overview({
+            'total': 4, 'open': 3,
+            'open_columns': [
+                {'id': 'todo', 'count': 2, 'one': 'to do', 'many': 'to do'},
+                {'id': 'review', 'count': 1,
+                 'one': 'needs your review', 'many': 'need your review'},
+            ],
+        })
+        self.assertEqual(3, html.count('<section>'))
+        self.assertLess(html.index('<h2>What is being worked on</h2>'),
+                        html.index('<h2>What has been proved</h2>'))
+        self.assertIn('<a class="action" href="/tasks">Open the board</a>', html)
+        self.assertIn('3 cards are open — 2 to do, 1 needs your review.', html)
+
+    def test_board_card_has_distinct_loading_and_empty_states(self):
+        self.assertIn('Reading the board…', self.builder_overview(None))
+        self.assertIn('Nothing is on the board.', self.builder_overview({
+            'total': 0, 'open': 0, 'open_columns': [],
+        }))
+        self.assertNotIn('0 cards are open', self.builder_overview({
+            'total': 0, 'open': 0, 'open_columns': [],
+        }))
+
+    def test_board_card_reads_server_summary_without_deriving_card_counts(self):
+        renderer = HOME[HOME.index('function renderBuilderOverview'):
+                        HOME.index('function renderProductionOverview')]
+        refresh = HOME[HOME.index('async function refreshBoard'):
+                       HOME.index('async function refreshState')]
+        self.assertIn('current.board = t.summary || null', refresh)
+        self.assertIn('current.board.open', renderer)
+        self.assertIn('current.board?.open_columns', renderer)
+        self.assertNotIn('current.cards', HOME)
+
+    def test_copy_path_keeps_using_the_moved_root_value(self):
+        location_renderer = HOME[HOME.index('function renderProjectLocation'):
+                                 HOME.index('// Production,', HOME.index('function renderProjectLocation'))]
+        copy_start = HOME.index("event.target.closest('#copy-root[data-path]')")
+        copy_handler = HOME[copy_start:HOME.index('renderProjectLocation();', copy_start)]
+        self.assertIn("$('copy-root').dataset.path = current.repo || ''", location_renderer)
+        self.assertIn('navigator.clipboard.writeText(button.dataset.path)', copy_handler)
 
     def test_the_working_copy_card_shows_commits_and_areas(self):
         """The card was a single sentence; git already knew more than that."""

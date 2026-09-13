@@ -353,6 +353,14 @@
 
     <section>
       <h2 id="git-title">This working copy</h2>
+      <div id="project-location">
+        <dl class="where">
+          <dt>Project root</dt><dd class="path" id="project-root" dir="ltr">reading…</dd>
+          <dt>Served from</dt><dd class="path" id="project-host" dir="ltr"></dd>
+        </dl>
+        <div class="card-action"><button type="button" class="action" id="copy-root"
+          data-path="">Copy path</button></div>
+      </div>
       <div id="git"><p class="hint">reading git…</p></div>
       <p class="hint" id="git-note">The branch these pages are served from — not what production
         is running.</p>
@@ -373,7 +381,7 @@ const $ = (id) => document.getElementById(id);
 const ENV = window.CONSOLE_ENV || 'Local';
 const IS_PROD = ENV === 'Production';
 const num = (n) => (n ?? 0).toLocaleString();
-const current = { scripts: [], runs: [], topology: null, git: null, qa: null, cards: [], problems: [], prod: null, repo: '' };
+const current = { scripts: [], runs: [], topology: null, git: null, qa: null, board: null, problems: [], prod: null, repo: '' };
 let topologyView = 'simple';
 try {
   const savedTopologyView = localStorage.getItem('console-topology-view');
@@ -815,20 +823,23 @@ function renderBuilderOverview() {
   const provedText = qa
     ? `${num(everRun)} of ${num(cases)} cases have ever been run.`
     : 'Reading QA…';
+  const boardParts = (current.board?.open_columns || [])
+    .filter(column => column.count)
+    .map(column => `${num(column.count)} ${column.count === 1 ? column.one : column.many}`);
+  const boardText = !current.board
+    ? 'Reading the board…'
+    : current.board.total === 0
+      ? 'Nothing is on the board.'
+      : current.board.open === 0
+        ? 'No cards are open.'
+        : `${num(current.board.open)} ${current.board.open === 1 ? 'card is' : 'cards are'} open — ${boardParts.join(', ')}.`;
   const recent = (git?.recent || []).slice(0, 4);
   const areas = git?.areas || [];
   const areaText = areas.length
     ? areas.map(area => `<span>${esc(area.path)}<span class="area-n">${num(area.files)}</span></span>`).join('')
     : '';
-  return `<section><h2>Where this project lives</h2>
-      <p class="overview-copy">Every page here reads one folder. Scripts, the board and QA
-        all come from it, so this is the answer to "which checkout am I looking at".</p>
-      <dl class="where">
-        <dt>Project root</dt><dd class="path" dir="ltr">${esc(current.repo || 'reading…')}</dd>
-        <dt>Served from</dt><dd class="path" dir="ltr">${esc(location.host)}</dd>
-      </dl>
-      <div class="card-action"><button type="button" class="action" id="copy-root"
-        data-path="${esc(current.repo || '')}">Copy path</button></div></section>
+  return `<section><h2>What is being worked on</h2><p class="overview-copy">${boardText}</p>
+      <div class="card-action"><a class="action" href="/tasks">Open the board</a></div></section>
     <section><h2>What has been proved</h2><p class="overview-copy">${provedText}</p>
       <div class="card-bars">
         <div class="bar"><span style="width:${pct(everRun, cases)}%"></span></div>
@@ -871,6 +882,14 @@ function renderProductionOverview() {
 
 function refreshOverview() {
   $('overview').innerHTML = IS_PROD ? renderProductionOverview() : renderBuilderOverview();
+}
+
+function renderProjectLocation() {
+  $('project-location').hidden = IS_PROD;
+  if (IS_PROD) return;
+  $('project-root').textContent = current.repo || 'reading…';
+  $('project-host').textContent = location.host;
+  $('copy-root').dataset.path = current.repo || '';
 }
 
 // Production, in the same row shape as a local service: what it is, what it
@@ -975,7 +994,7 @@ async function refreshBoard() {
       fetch('/api/tasks', { cache: 'no-store' }).then(r => r.json()),
     ]);
     current.qa = qa;
-    current.cards = t.tasks || [];
+    current.board = t.summary || null;
     refreshOverview();
   } catch (err) {
     // The cards keep whatever they last read rather than blanking; a board
@@ -994,6 +1013,7 @@ async function refreshState() {
     current.topology = s.topology || null;
     current.problems = problems || [];
     if (s.repo) current.repo = s.repo;
+    renderProjectLocation();
     $('runs').innerHTML = renderRuns(s.runs || [], s.scripts || []);
     if (!IS_PROD) {
       renderTopology(s.topology);
@@ -1117,6 +1137,7 @@ document.addEventListener('click', async (event) => {
   setTimeout(() => { button.textContent = 'Copy path'; }, 1600);
 });
 
+renderProjectLocation();
 refreshState();
 setInterval(refreshState, 5000);
 if (IS_PROD) {

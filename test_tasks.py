@@ -148,6 +148,22 @@ class BoardCase(unittest.TestCase):
         self.assertEqual("mostafa", saved["moves"][-1]["by"])
         self.assertEqual(0, tasks.state()["columns"]["review"])
 
+    def test_payload_carries_the_board_owned_open_summary_and_vocabulary(self) -> None:
+        tasks.create("Queued", status="todo")
+        tasks.create("Building", status="doing")
+        tasks.create("Decision", status="review")
+        tasks.create("Parked", status="backlog")
+        tasks.create("Shipped", status="done")
+
+        payload = tasks.payload()
+        summary = payload["summary"]
+        self.assertEqual(4, summary["open"])
+        self.assertEqual(1, summary["columns"]["review"])
+        by_id = {column["id"]: column for column in summary["open_columns"]}
+        self.assertEqual("Backlog", by_id["backlog"]["title"])
+        self.assertEqual("needs your review", by_id["review"]["one"])
+        self.assertEqual("need your review", by_id["review"]["many"])
+
     def test_backlog_is_a_valid_open_state_and_can_be_promoted(self) -> None:
         task = tasks.create("Parked idea", status="backlog")
         self.assertEqual(1, tasks.state()["columns"]["backlog"])
