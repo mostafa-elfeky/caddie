@@ -619,6 +619,13 @@ RUN_PRESENTATIONS = {
     "disconnected": {"label": "unconfirmed", "tone": "caution", "is_problem": False},
 }
 
+SERVICE_PRESENTATIONS = {
+    "port_answering": {"label": "running", "tone": "positive", "indicator": "up", "is_problem": False},
+    "running_unchecked": {"label": "running", "tone": "active", "indicator": "up", "is_problem": False},
+    "not_started": {"label": "not started", "tone": "quiet", "indicator": "idle", "is_problem": False},
+    "port_unavailable": {"label": "not running", "tone": "negative", "indicator": "down", "is_problem": True},
+}
+
 
 def present_run(run):
     """The one UI verdict for a run whose authoritative status is already known."""
@@ -629,6 +636,22 @@ def present_run(run):
 
 def presented_run(run):
     return {**run, "presentation": present_run(run)}
+
+
+def present_service(script, live_run=None, is_port_open=None):
+    """Resolve service status once from both measurements the runner owns.
+
+    A declared port is an observable readiness contract. Without one, only a
+    live run can establish that the service is running; having no live run is
+    an absence, not a failure.
+    """
+    if script.get("port"):
+        state = "port_answering" if is_port_open else "port_unavailable"
+    elif live_run is not None:
+        state = "running_unchecked"
+    else:
+        state = "not_started"
+    return {"state": state, **SERVICE_PRESENTATIONS[state]}
 
 
 def live_run_for(script_id):
@@ -769,6 +792,10 @@ def state():
             if (entry["service"] and entry["port_open"]
                     and not (run and not run.done)):
                 entry["foreign"] = listener_on(script["port"])
+        if entry["service"]:
+            entry["presentation"] = present_service(
+                script, run if run and not run.done else None,
+                entry.get("port_open"))
         out.append(entry)
     merged = {r["id"]:r for r in history}
     merged.update({r.id:presented_run(r.meta()) for r in all_runs})
