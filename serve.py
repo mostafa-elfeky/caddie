@@ -4,7 +4,7 @@
     python3 tools/console/serve.py            # http://localhost:7777
     python3 tools/console/serve.py --port 8888 --no-open
 
-Five pages, one process:
+Seven pages, one process:
 
     /            home — what is up, what ran, the rules worth remembering
     /scripts     the script runner: click one, watch it stream
@@ -12,6 +12,8 @@ Five pages, one process:
     /tasks       the work board, including decisions waiting for your review
     /logs        what the servers said — production's fetched JSON and the
                  local containers, which is what the ELK stack used to be for
+    /docs        the project's configured Markdown documentation, read-only
+    /info        the project's own notes, from .console/home.html
 
 They used to be two servers on two ports, which meant two places to look and
 two answers to "where does this stand". Everything the tool knows about a
@@ -48,6 +50,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import board  # noqa: E402
 import build  # noqa: E402
 import health  # noqa: E402
+import docs  # noqa: E402
 import logs  # noqa: E402
 import nav  # noqa: E402
 import project
@@ -65,6 +68,8 @@ REPO_ROOT = runner.REPO_ROOT
 HOME_FILE = os.path.join(HERE, "home.html")
 SCRIPTS_FILE = os.path.join(HERE, "scripts.html")
 LOGS_FILE = os.path.join(HERE, "logs.html")
+DOCS_FILE = os.path.join(HERE, "docs.html")
+INFO_FILE = os.path.join(HERE, "info.html")
 PAGES_DIR = runner.PAGES_DIR
 
 # 127.0.0.1 by default: this is a local tool, not something on the network.
@@ -360,6 +365,11 @@ class Handler(BaseHTTPRequestHandler):
             if path in ("/logs", "/logs/"):
                 return self._page(LOGS_FILE, "logs", env)
 
+            if path in ("/docs", "/docs/"):
+                return self._page(DOCS_FILE, "docs", env)
+            if path in ("/info", "/info/"):
+                return self._page(INFO_FILE, "info", env)
+
             if path in ("/qa", "/qa/", "/tasks", "/tasks/", "/backlog", "/backlog/"):
                 catalogue = build.read()
                 run = _current_run((query.get("run") or [None])[0])
@@ -421,6 +431,16 @@ class Handler(BaseHTTPRequestHandler):
                     since=(query.get("since") or [""])[0],
                     order=(query.get("order") or ["desc"])[0],
                 ))
+
+            # -- documentation ---------------------------------------------
+            if path == "/api/docs":
+                return self._json(docs.catalogue())
+
+            if path == "/api/docs/file":
+                return self._json(docs.read((query.get("path") or [""])[0]))
+
+            if path == "/api/docs/search":
+                return self._json(docs.search((query.get("q") or [""])[0]))
 
             # -- scripts ----------------------------------------------------
             if path == "/api/scripts/state":
@@ -735,7 +755,7 @@ def main():
         parser.error(f'Cannot open local port {args.port}: {exc}. Open the existing console or choose another --port.')
     server.daemon_threads = True
     url = "http://localhost:%d" % args.port
-    print("console   →  %s   (/scripts · /qa · /tasks · /logs)" % url)
+    print("console   →  %s   (/scripts · /qa · /tasks · /docs · /logs)" % url)
     print("project   →  %s%s" % (project.NAME,
                                  "" if project.CONFIG_FILE.exists() else "  (no config.json)"))
     print("repo      →  %s" % REPO_ROOT)

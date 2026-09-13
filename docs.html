@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rafeeqy console — docs</title>
+<style>
+  :root {
+    --bg:#0e1014; --panel:#15181f; --panel-2:#1b1f28; --line:#262b36;
+    --text:#e6e8ee; --muted:#9aa2b5; --faint:#697287; --accent:#8b5cf6;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; }
+  body { background:var(--bg); color:var(--text); font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; display:flex; flex-direction:column; overflow:hidden; }
+  button,input { font:inherit; }
+  button { color:inherit; }
+  .shell { min-height:0; flex:1; display:grid; grid-template-columns:minmax(260px,330px) 1fr; border:1px solid var(--line); border-radius:12px; overflow:hidden; background:var(--panel); }
+  .library { min-width:0; min-height:0; display:flex; flex-direction:column; border-right:1px solid var(--line); }
+  .search { padding:14px; border-bottom:1px solid var(--line); }
+  .search label { display:block; margin-bottom:7px; color:var(--muted); font-size:12px; font-weight:600; }
+  .search input { width:100%; border:1px solid var(--line); border-radius:8px; background:var(--panel-2); color:var(--text); outline:none; padding:8px 10px; }
+  .search input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(139,92,246,.15); }
+  .search input::placeholder { color:var(--faint); }
+  .summary { display:flex; justify-content:space-between; gap:12px; padding:9px 14px; color:var(--faint); font:11px/1.4 var(--mono); border-bottom:1px solid var(--line); }
+  .tree,.results { min-height:0; flex:1; overflow:auto; padding:10px 8px 24px; scrollbar-width:thin; scrollbar-color:#353c4b transparent; }
+  .results[hidden],.tree[hidden] { display:none; }
+  details { margin:1px 0; }
+  summary { list-style:none; cursor:pointer; color:var(--muted); padding:5px 8px; border-radius:6px; font-weight:600; }
+  summary::-webkit-details-marker { display:none; }
+  summary::before { content:"›"; display:inline-block; width:15px; color:var(--faint); transform-origin:40% 50%; transition:transform .12s ease-out; }
+  details[open]>summary::before { transform:rotate(90deg); }
+  .branch { margin-left:11px; padding-left:8px; border-left:1px solid var(--line); }
+  .group { margin:9px 8px 5px; color:var(--faint); font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
+  .file { width:100%; border:0; background:transparent; text-align:left; display:grid; gap:1px; padding:7px 8px 7px 23px; border-radius:7px; cursor:pointer; }
+  .file:hover { background:var(--panel-2); }
+  .file:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  .file.on { background:rgba(139,92,246,.14); }
+  .file-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:13px; }
+  .file.on .file-name { color:#c4b5fd; font-weight:600; }
+  .file-meta { color:var(--faint); font:10.5px/1.4 var(--mono); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .limit { margin-top:auto; padding:10px 14px; border-top:1px solid var(--line); color:var(--faint); font:10.5px/1.45 var(--mono); }
+  .reader { min-width:0; min-height:0; display:flex; flex-direction:column; background:var(--bg); }
+  .reader-head { min-height:58px; padding:11px 22px; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:16px; }
+  .reader-title { margin:0; font-size:15px; line-height:1.3; }
+  .reader-path { color:var(--faint); font:10.5px/1.4 var(--mono); }
+  .document { min-height:0; flex:1; overflow:auto; padding:38px clamp(24px,5vw,72px) 80px; scrollbar-width:thin; scrollbar-color:#353c4b transparent; }
+  .markdown { max-width:75ch; margin:0 auto; color:#d8dbe4; font-size:15px; line-height:1.72; }
+  .markdown h1,.markdown h2,.markdown h3,.markdown h4,.markdown h5,.markdown h6 { color:var(--text); line-height:1.25; letter-spacing:-.018em; }
+  .markdown h1 { margin:0 0 28px; font-size:32px; }
+  .markdown h2 { margin:42px 0 14px; padding-bottom:8px; border-bottom:1px solid var(--line); font-size:23px; }
+  .markdown h3 { margin:32px 0 10px; font-size:18px; }
+  .markdown h4,.markdown h5,.markdown h6 { margin:26px 0 8px; font-size:15px; }
+  .markdown p { margin:0 0 18px; }
+  .markdown a { color:#a78bfa; text-underline-offset:3px; }
+  .markdown code { border:1px solid var(--line); border-radius:5px; background:var(--panel-2); padding:2px 5px; color:#ddd6fe; font:12.5px/1.5 var(--mono); }
+  .markdown pre { overflow:auto; margin:22px 0; padding:16px 18px; border-radius:10px; background:var(--panel); border:1px solid var(--line); }
+  .markdown pre code { border:0; background:transparent; padding:0; color:#d8dbe4; white-space:pre; }
+  .markdown ul,.markdown ol { margin:0 0 18px; padding-left:26px; }
+  .markdown li { margin:5px 0; }
+  .markdown blockquote { margin:22px 0; padding:11px 16px; border-left:1px solid var(--accent); background:var(--panel); color:var(--muted); }
+  .markdown table { display:block; width:max-content; max-width:100%; overflow:auto; border-collapse:collapse; margin:24px 0; }
+  .markdown th,.markdown td { border:1px solid var(--line); padding:8px 12px; text-align:left; vertical-align:top; }
+  .markdown th { background:var(--panel); color:var(--text); }
+  .markdown hr { border:0; border-top:1px solid var(--line); margin:34px 0; }
+  .empty { margin:auto; max-width:470px; padding:40px; text-align:center; color:var(--muted); }
+  .empty h2 { margin:0 0 8px; color:var(--text); font-size:18px; }
+  .empty p { margin:0; }
+  .result { width:100%; border:0; border-bottom:1px solid var(--line); background:transparent; padding:10px 9px; text-align:left; cursor:pointer; }
+  .result:hover { background:var(--panel-2); }
+  .result-title { display:block; margin-bottom:3px; font-weight:600; }
+  .result-line { display:block; color:var(--muted); font:11px/1.45 var(--mono); white-space:normal; overflow-wrap:anywhere; }
+  .notice { max-width:75ch; margin:0 auto 18px; padding:9px 12px; border:1px solid #66551d; border-radius:8px; background:#24200f; color:#f2d675; font-size:12px; }
+  @media (max-width:760px) {
+    body { overflow:auto; }
+    .shell { display:flex; flex-direction:column; overflow:visible; }
+    .library { max-height:42vh; border-right:0; border-bottom:1px solid var(--line); }
+    .reader { min-height:70vh; }
+    .document { padding:28px 20px 60px; }
+  }
+</style>
+</head>
+<body>
+<!--NAV-->
+<main class="shell cshell">
+  <aside class="library" aria-label="Documentation files">
+    <div class="search">
+      <label for="query">Search documentation</label>
+      <input id="query" type="search" placeholder="Filename, title, or text" autocomplete="off">
+    </div>
+    <div class="summary"><span id="count">Loading…</span><span id="scan"></span></div>
+    <div class="tree" id="tree"></div>
+    <div class="results" id="results" hidden></div>
+    <div class="limit" id="limit"></div>
+  </aside>
+  <section class="reader" aria-live="polite">
+    <header class="reader-head" id="reader-head" hidden>
+      <div><h1 class="reader-title" id="reader-title"></h1><div class="reader-path" id="reader-path"></div></div>
+    </header>
+    <div class="document" id="document">
+      <div class="empty"><h2>Choose a document</h2><p>Select a Markdown file from the structured list, or search its contents.</p></div>
+    </div>
+  </section>
+</main>
+<script>
+const byId=id=>document.getElementById(id);
+let state=null, selected='', timer=null, searchTicket=0;
+
+function el(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;}
+function age(value){const date=new Date(value),seconds=Math.max(0,(Date.now()-date)/1000);if(seconds<60)return 'just now';if(seconds<3600)return Math.floor(seconds/60)+'m ago';if(seconds<86400)return Math.floor(seconds/3600)+'h ago';if(seconds<86400*30)return Math.floor(seconds/86400)+'d ago';return date.toLocaleDateString();}
+function empty(title,message){const box=el('div','empty');box.append(el('h2','',title),el('p','',message));byId('document').replaceChildren(box);byId('reader-head').hidden=true;}
+
+function fileButton(file){const button=el('button','file');button.type='button';button.dataset.path=file.path;button.title=file.title+' — '+file.path+' — '+new Date(file.changed).toLocaleString();button.append(el('span','file-name',file.title),el('span','file-meta',file.relative+' · '+age(file.changed)));button.onclick=()=>openFile(file);if(file.path===selected)button.classList.add('on');return button;}
+function folderNode(name,node){const details=document.createElement('details');details.open=true;const summary=el('summary','',name);const branch=el('div','branch');Object.keys(node.folders).sort().forEach(key=>branch.append(folderNode(key,node.folders[key])));node.files.sort((a,b)=>a.relative.localeCompare(b.relative)).forEach(file=>branch.append(fileButton(file)));details.append(summary,branch);return details;}
+function treeFrom(files){const root={folders:{},files:[]};files.forEach(file=>{const parts=file.relative.split('/');let node=root;parts.slice(0,-1).forEach(part=>node=node.folders[part]||(node.folders[part]={folders:{},files:[]}));node.files.push(file);});return root;}
+function renderTree(){const tree=byId('tree');tree.replaceChildren();const pinned=state.files.filter(file=>file.group==='pinned');const docs=state.files.filter(file=>file.group==='docs');if(pinned.length){tree.append(el('div','group','Pinned'));pinned.forEach(file=>tree.append(fileButton(file)));}if(docs.length){tree.append(el('div','group',state.root));const model=treeFrom(docs);Object.keys(model.folders).sort().forEach(key=>tree.append(folderNode(key,model.folders[key])));model.files.sort((a,b)=>a.relative.localeCompare(b.relative)).forEach(file=>tree.append(fileButton(file)));}}
+
+async function openFile(file){selected=file.path;renderTree();document.querySelectorAll('.result').forEach(node=>node.classList.toggle('on',node.dataset.path===selected));byId('reader-head').hidden=false;byId('reader-title').textContent=file.title;byId('reader-path').textContent=file.path+' · changed '+new Date(file.changed).toLocaleString();byId('document').replaceChildren(el('div','empty','Loading…'));try{const response=await fetch('/api/docs/file?path='+encodeURIComponent(file.path),{cache:'no-store'});const data=await response.json();if(!response.ok)throw Error(data.error||'Could not read this document');const content=el('article','markdown');content.innerHTML=data.html;const children=[];if(data.truncated)children.push(el('div','notice','Showing the first '+Math.round(data.limit/1024)+' KiB; this file exceeds the reader limit.'));children.push(content);byId('document').replaceChildren(...children);}catch(error){empty('Could not open this document',error.message);}}
+
+async function runSearch(){const query=byId('query').value.trim(),ticket=++searchTicket;if(!query){byId('results').hidden=true;byId('tree').hidden=false;byId('scan').textContent='';return;}byId('tree').hidden=true;byId('results').hidden=false;byId('results').replaceChildren(el('div','empty','Searching…'));try{const response=await fetch('/api/docs/search?q='+encodeURIComponent(query),{cache:'no-store'});const data=await response.json();if(ticket!==searchTicket)return;if(!response.ok)throw Error(data.error||'Search failed');byId('scan').textContent=data.files_scanned+' files scanned';const results=byId('results');results.replaceChildren();if(!data.results.length){const none=el('div','empty');none.append(el('h2','','No matches'),el('p','','Try a filename, heading, or phrase from the document.'));results.append(none);return;}data.results.forEach(hit=>{const button=el('button','result');button.type='button';button.dataset.path=hit.path;button.append(el('span','result-title',hit.title),el('span','result-line',(hit.line?'Line '+hit.line+' · ':'')+hit.match));button.onclick=()=>openFile(hit);results.append(button);});}catch(error){empty('Search unavailable',error.message);}}
+
+async function load(){try{const response=await fetch('/api/docs',{cache:'no-store'});state=await response.json();if(!response.ok)throw Error(state.error||'Could not list documentation');byId('count').textContent=state.count+' Markdown '+(state.count===1?'file':'files');const limits=state.limits;byId('limit').textContent='Limits: '+limits.files+' files · '+Math.round(limits.index_bytes/1048576)+' MiB indexed · '+Math.round(limits.file_bytes/1048576)+' MiB per file'+(state.capped?' · scan capped':'');renderTree();if(!state.exists&&!state.files.length)empty('No documentation folder','The configured folder “'+state.root+'” does not exist in this project.');else if(!state.files.length)empty('No Markdown documentation','The configured folder contains no .md files.');}catch(error){empty('Documentation unavailable',error.message);byId('count').textContent='Could not load';}}
+byId('query').addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(runSearch,180);});
+load();
+</script>
+</body>
+</html>

@@ -95,6 +95,10 @@ DEFAULTS: dict = {
         "inbox": "",
         "containers": True,
     },
+    # Documentation lives in the project, not in the console's own data
+    # directory. Projects can point at another relative folder and explicitly
+    # include root-level markdown files that belong beside it.
+    "docs": {"root": "docs", "pinned": []},
     # Route-coverage checking is entirely project shaped — which files declare
     # routes, and how a route id appears in them — so it is off unless asked
     # for. `console verify` reports "not configured" rather than failing.

@@ -9,8 +9,8 @@ import zipfile
 HERE=Path(__file__).resolve().parent
 RUNTIME=['console','bootstrap.py','project.py','runner.py','policy.py','workspace.py','advisor.py','skill_hub.py','console_app.py',
          'supervised.py','integrations.py','cli_client.py','public_package.py','serve.py','mcp_server.py','nav.py',
-         'board.py','board_store.py','tasks.py','store.py','build.py','health.py','logs.py','verify.py','record.py','cases.py','task.py','migrate.py',
-         'home.html','scripts.html','logs.html','studio.html','LICENSE','USER_GUIDE.md']
+         'board.py','board_store.py','tasks.py','store.py','build.py','health.py','logs.py','docs.py','verify.py','record.py','cases.py','task.py','migrate.py',
+         'home.html','scripts.html','logs.html','docs.html','studio.html','LICENSE','USER_GUIDE.md']
 
 
 def build(destination):
@@ -20,7 +20,7 @@ def build(destination):
     if missing: raise ValueError('Required runtime files are missing: '+', '.join(missing))
     files={name:HERE/name for name in RUNTIME}
     for path in sorted((HERE/'bundled_skills').glob('*/SKILL.md')): files[str(path.relative_to(HERE))]=path
-    for name in ('test_workspace.py','test_advisor.py','test_skill_hub.py','test_supervised.py','test_integrations.py','test_console_app.py','test_recipes.py'):
+    for name in ('test_workspace.py','test_advisor.py','test_skill_hub.py','test_supervised.py','test_integrations.py','test_console_app.py','test_recipes.py','test_docs.py'):
         if (HERE/name).is_file(): files[name]=HERE/name
     if any(path.is_symlink() or not path.resolve().is_relative_to(HERE.resolve()) or any(p.is_symlink() for p in path.parents if p.is_relative_to(HERE)) for path in files.values()): raise ValueError('Package sources must be owned regular files without symlinks or external paths')
     contents={name:path.read_bytes() for name,path in files.items()}
