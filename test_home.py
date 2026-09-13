@@ -8,7 +8,7 @@ HOME = Path(__file__).with_name('home.html').read_text()
 class HomePageContractTest(unittest.TestCase):
     def test_runs_consume_shared_presentation_without_classifying_exit_codes(self):
         start = HOME.index('function renderRuns')
-        end = HOME.index('// The board half', start)
+        end = HOME.index('async function refreshBoard', start)
         renderer = HOME[start:end]
         self.assertIn('r.presentation', renderer)
         self.assertIn('r.status', renderer)
@@ -39,10 +39,29 @@ class HomePageContractTest(unittest.TestCase):
             self.assertNotIn(phrase, production)
         self.assertIn('no release action is available here', production)
 
-    def test_local_summary_keeps_runtime_verification_hedge(self):
-        start = HOME.index('function renderBuilderOverview')
-        end = HOME.index('function renderProductionOverview', start)
+    def test_local_page_keeps_runtime_verification_hedge_beside_the_way_in(self):
+        """A port answering is not a working feature.
+
+        The hedge used to sit on the "Open my app" card. The service chips are
+        the way into a running service now, so it sits with them — but it has
+        to sit somewhere, and it has to be this sentence.
+        """
+        start = HOME.index("$('status-note').innerHTML")
+        end = HOME.index('refreshState();', start)
         self.assertIn('Port responds; feature behavior is unverified', HOME[start:end])
+
+    def test_a_chip_is_a_link_only_when_its_port_answers(self):
+        start = HOME.index('function renderServices')
+        end = HOME.index('function problemsFor', start)
+        renderer = HOME[start:end]
+        self.assertIn("state.state === 'port_answering' && t.port", renderer)
+        self.assertIn('rel="noopener"', renderer)
+
+    def test_the_board_and_qa_are_reported_once(self):
+        """Two places holding one number is how this page got its worst bugs."""
+        self.assertEqual(HOME.count('<h2>What is being worked on</h2>'), 1)
+        self.assertNotIn('<h2>QA and tasks</h2>', HOME)
+        self.assertNotIn('renderBoard', HOME)
 
     def test_workspace_uses_shared_page_width_and_gutter(self):
         studio = Path(__file__).with_name('studio.html').read_text()

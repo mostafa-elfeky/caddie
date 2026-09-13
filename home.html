@@ -41,6 +41,12 @@
   .status-line { display: flex; align-items: center; gap: 12px 20px; }
   .status-items { display: flex; align-items: center; gap: 9px 18px; flex-wrap: wrap; min-width: 0; }
   .service-chip { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+  a.service-chip { color: inherit; text-decoration: none; border-radius: 4px;
+                   padding: 2px 5px; margin: -2px -5px; transition: background .12s ease; }
+  a.service-chip:hover { background: var(--panel-2); }
+  a.service-chip:hover .port { color: var(--accent); }
+  a.service-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  @media (prefers-reduced-motion: reduce) { a.service-chip { transition: none; } }
   .service-chip .port { font: 11.5px/1 var(--mono); color: var(--muted); }
   .service-chip .state { font-size: 11px; color: var(--faint); }
   .status-verdict { display: flex; align-items: baseline; gap: 7px; margin-inline-start: auto;
@@ -48,8 +54,11 @@
   .status-verdict strong { color: var(--text); font-weight: 600; }
   .status-verdict strong.bad { color: var(--fail); }
   .status-note { margin: 8px 0 0; color: var(--faint); font-size: 10.5px; text-align: right; }
-  .overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;
+  .overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px;
               margin-top: 30px; }
+  .card-bars { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+  .card-bars .summary-state { margin: 0 0 6px; }
+  .card-bars > :last-child { margin-bottom: 0; }
   .overview section { min-height: 184px; display: flex; flex-direction: column; }
   .overview h2 { color: var(--text); font-size: 18px; line-height: 1.3;
                  text-transform: none; letter-spacing: -.01em; }
@@ -68,11 +77,12 @@
   .summary-state { color: var(--muted); font-size: 12px; }
   .summary-state.good { color: var(--ok); }
   .summary-state.bad { color: var(--fail); }
-  .dense { display: grid; gap: 28px; grid-template-columns: repeat(3, minmax(0, 1fr));
+  .dense { display: grid; gap: 28px; grid-template-columns: repeat(2, minmax(0, 1fr));
            margin-top: 28px; align-items: start; }
   .dense section { min-width: 0; background: transparent; border: 0; border-top: 1px solid var(--line);
                    border-radius: 0; padding: 14px 0 0; }
   .dense section h2 { margin-bottom: 10px; }
+  @media (max-width: 1180px) { .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 900px) { .overview { grid-template-columns: 1fr; }
     .overview section { min-height: 0; }
     .dense { grid-template-columns: 1fr; gap: 20px; }
@@ -231,13 +241,6 @@
         is running.</p>
     </section>
 
-    <section>
-      <h2>QA and tasks</h2>
-      <div id="qa"><p class="hint">reading the board…</p></div>
-      <p class="hint">The catalogue and the board live on the
-        <a href="/qa">QA</a> and <a href="/tasks">Tasks</a> pages — same server, same repository,
-        and the same in both environments.</p>
-    </section>
   </div>
 
   <!-- The project's own notes, from .console/home.html — the rules its agents
@@ -273,10 +276,16 @@ function renderServices(scripts) {
     const measure = t.port ? `:${esc(t.port)}`
       : state.state === 'not_started' ? state.label : 'no port';
     const stopped = state.is_problem ? `<span class="state">${esc(state.label)}</span>` : '';
-    return `<span class="service-chip">
-      <span class="dot ${esc(state.indicator)}"></span>
-      <span>${esc(t.name)}</span><span class="port">${measure}</span>${stopped}
-    </span>`;
+    const body = `<span class="dot ${esc(state.indicator)}"></span>` +
+      `<span>${esc(t.name)}</span><span class="port">${measure}</span>${stopped}`;
+    // A chip that names a port which answers is the shortest path to the thing
+    // it names. Anything else — a simulator, a service that is down — has
+    // nowhere to send you, so it stays text.
+    return state.state === 'port_answering' && t.port
+      ? `<a class="service-chip open" href="http://localhost:${Number(t.port)}"
+           target="_blank" rel="noopener"
+           title="Open ${esc(t.name)} on :${esc(t.port)}">${body}</a>`
+      : `<span class="service-chip">${body}</span>`;
   }).join('');
 }
 
@@ -330,15 +339,40 @@ function renderBuilderOverview() {
   const runText = failures.length ? `${num(failures.length)} ${failures.length === 1 ? 'run has' : 'runs have'} failed.` : 'No run has failed.';
   const stoppedText = stopped ? `The last ${num(stopped)} were stopped by you, not by an error.` : '';
   const qaText = qa ? `${num(verdicts.FAIL)} QA cases are failing this round, and ${num(qa.never_executed)} have never run.` : 'Reading QA…';
-  return `<section><h2>Open my app</h2><p class="overview-copy">${answerText}</p>
-      <div class="card-action">${app ? `<a class="action" href="http://localhost:${Number(app.port)}" target="_blank" rel="noopener">Open ${esc(displayName(app).toLowerCase())}</a>` : '<a class="action" href="/scripts?env=local">Start my app</a>'}
-        <p class="summary-state">Port responds; feature behavior is unverified</p></div></section>
-    <section><h2>Check my changes</h2><p class="overview-copy">${changeText}</p>
+  // "Open my app" used to live here, restating the strip above it and adding a
+  // button. The chips are links now, so the card was duplication — the slot
+  // goes to the two questions the page could not answer without leaving it.
+  const cases = qa?.cases || 0, everRun = qa?.ever_executed || 0;
+  const pass = verdicts.PASS || 0, fail = verdicts.FAIL || 0, judged = pass + fail;
+  const pct = (n, d) => (d ? (n / d) * 100 : 0).toFixed(1);
+  const col = name => current.cards.filter(card => card.status === name).length;
+  const openCards = current.cards.filter(card => card.status !== 'done').length;
+  const boardText = current.cards.length
+    ? `${num(openCards)} cards are open — ${num(col('todo'))} to do, ${num(col('doing'))} in progress, ${num(col('testing'))} in testing.`
+    : 'Reading the board…';
+  const provedText = qa
+    ? `${num(everRun)} of ${num(cases)} cases have ever been run.`
+    : 'Reading QA…';
+  return `<section><h2>Check my changes</h2><p class="overview-copy">${changeText}</p>
       <div class="card-action"><a class="action" href="/studio">Review in Workspace</a></div></section>
     <section><h2>What's wrong right now</h2><p class="overview-copy">${runText} ${stoppedText}</p>
       ${down.length ? `<p class="summary-state bad">${down.map(service => `${esc(displayName(service))} is not running.`).join(' ')}</p>` : ''}
       <p class="summary-state ${(verdicts.FAIL || 0) > 0 ? 'bad' : ''}">${qaText}</p>
-      <div class="card-action"><a class="action" href="/qa">See the ${num(verdicts.FAIL)}</a></div></section>`;
+      <div class="card-action"><a class="action" href="/qa">See the ${num(verdicts.FAIL)}</a></div></section>
+    <section><h2>What is being worked on</h2><p class="overview-copy">${boardText}</p>
+      <div class="card-action"><a class="action" href="/tasks">Open the board</a></div></section>
+    <section><h2>What has been proved</h2><p class="overview-copy">${provedText}</p>
+      <div class="card-bars">
+        <div class="bar"><span style="width:${pct(everRun, cases)}%"></span></div>
+        <p class="summary-state${qa && qa.never_executed ? ' bad' : ''}">${qa
+          ? (qa.never_executed
+              ? esc(num(qa.never_executed) + (qa.never_executed === 1 ? ' case has' : ' cases have') + ' never been run')
+              : 'Every case has been executed at least once.')
+          : ''}</p>
+        <div class="bar"><span class="bar-pass" style="width:${pct(pass, judged)}%"></span><span class="bar-fail" style="width:${pct(fail, judged)}%"></span></div>
+        <p class="summary-state">${num(pass)} passed · ${num(fail)} failed${qa?.run && qa.run !== 'current' ? ' in ' + esc(qa.run) : ' in this round'}</p>
+      </div>
+      <div class="card-action"><a class="action" href="/qa">Open QA cases</a></div></section>`;
 }
 
 function renderProductionOverview() {
@@ -458,48 +492,6 @@ function renderRuns(runs, scripts) {
   }).join('') + '</div>';
 }
 
-// The board half, summarised: what the catalogue says and where the work sits.
-// Both are cheap to read and slow to change, so this polls a minute apart.
-function renderBoard(qa, cards) {
-  if (!qa || qa.error) return `<p class="err">the board is not answering</p>`;
-  const v = qa.verdicts || {};
-  const col = (name) => cards.filter(t => t.status === name).length;
-  const open = cards.filter(t => t.status !== 'done').length;
-  const bad = !qa.verified;
-  // "cases 176 / ever executed 168 / never run 8" is one fact said three times.
-  // State it once, and draw the proportion — a length is quicker to judge than
-  // a pair of numbers.
-  const cases = qa.cases || 0, ran = qa.ever_executed || 0, never = qa.never_executed || 0;
-  const pass = v.PASS || 0, fail = v.FAIL || 0, judged = pass + fail;
-  const pct = (n, d) => (d ? (n / d) * 100 : 0).toFixed(1);
-  return `
-    <div class="fact">
-      <div class="fact-head"><span>Cases ever run</span>
-        <span class="fact-n">${num(ran)}<span class="of"> of ${num(cases)}</span></span></div>
-      <div class="bar"><span style="width:${pct(ran, cases)}%"></span></div>
-      <p class="fact-note${never ? ' hot' : ''}">${never
-        ? esc(num(never) + (never === 1 ? ' case has' : ' cases have') + ' never been run')
-        : 'Every case has been executed at least once.'}</p>
-    </div>
-    <div class="fact">
-      <div class="fact-head"><span>${esc(qa.run)}</span>
-        <span class="fact-n">${num(pass)} passed<span class="${fail ? 'bad' : 'of'}"> · ${num(fail)} failed</span></span></div>
-      <div class="bar"><span class="bar-pass" style="width:${pct(pass, judged)}%"></span><span class="bar-fail" style="width:${pct(fail, judged)}%"></span></div>
-      <p class="fact-note${fail ? ' hot' : ''}">${fail
-        ? esc(num(fail) + ' failing in this round')
-        : 'Nothing is failing in this round.'}</p>
-    </div>
-    <div class="fact">
-      <div class="fact-head"><span>Open cards</span><span class="fact-n">${num(open)}</span></div>
-      <p class="fact-note">${num(col('todo'))} to do · ${num(col('doing'))} in progress · ${num(col('testing'))} in testing</p>
-    </div>
-  <p class="hint ${bad ? 'err' : ''}">${bad
-    ? esc((qa.problems || []).length + ' traceability problem(s) — a shipped entry point has no case')
-    : (qa.traced
-        ? 'Traceability verified — every shipped entry point has a case.'
-        : `${num(qa.cases)} cases, all executable.`)}</p>`;
-}
-
 async function refreshBoard() {
   try {
     const [qa, t] = await Promise.all([
@@ -508,10 +500,10 @@ async function refreshBoard() {
     ]);
     current.qa = qa;
     current.cards = t.tasks || [];
-    $('qa').innerHTML = renderBoard(qa, current.cards);
     refreshOverview();
   } catch (err) {
-    $('qa').innerHTML = `<p class="err">the board is not answering — is serve.py still up?</p>`;
+    // The cards keep whatever they last read rather than blanking; a board
+    // that stops answering for one poll is not news.
   }
 }
 
@@ -583,7 +575,8 @@ if (IS_PROD) {
     + 'would push. It is not what production is running today.';
   $('status-note').textContent = 'Reading the last read-only production check…';
 } else {
-  $('status-note').innerHTML = 'TCP checks against this machine, every 5s. Start and stop services on the '
+  $('status-note').innerHTML = 'Port responds; feature behavior is unverified. '
+    + 'TCP checks against this machine, every 5s. Start and stop services on the '
     + '<a href="/scripts?env=local">Scripts</a> page.';
 }
 
