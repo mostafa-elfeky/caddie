@@ -63,5 +63,10 @@ class WorkspaceCase(unittest.TestCase):
         session=self.session(); self.call('claim.acquire',task_id='T-1',**session)
         value=self.call('handoff.add',task_id='T-1',goal='Fix',next_action='Check password=secret',**session)
         self.assertNotIn('password=secret',value['next_action']); self.assertTrue(w.get_state()['claims'][0]['released'])
+    def test_check_templates_are_plain_english_strings_and_ignore_legacy_locale(self):
+        template=w.read('templates')['login']
+        self.assertTrue(all(isinstance(value,str) for value in template['criteria']))
+        result=self.call('check.template',task_id='T-1',template='login',locale='ar')
+        self.assertEqual(template['criteria'],[item['criterion'] for item in result['checks']])
 
 if __name__=='__main__': unittest.main()

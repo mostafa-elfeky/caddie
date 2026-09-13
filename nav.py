@@ -104,6 +104,16 @@ CSS = """
   font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--cnav-faint);
   white-space:nowrap;font-variant-numeric:tabular-nums}
 .cnav .tick:empty{display:none}
+.cnav .refresh{box-sizing:border-box;align-self:center;width:30px;height:30px;
+  padding:6px;border:1px solid transparent;border-radius:7px;background:transparent;
+  color:var(--cnav-dim);cursor:pointer;display:grid;place-items:center}
+.cnav .refresh:hover{background:var(--cnav-raise);color:var(--cnav-ink)}
+.cnav .refresh:disabled{cursor:default;opacity:.45}
+.cnav .refresh[aria-busy=true] svg{animation:cnav-spin .7s linear infinite}
+.cnav .refresh svg{width:16px;height:16px;fill:none;stroke:currentColor;
+  stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.cnav .tick:empty+.refresh{margin-inline-start:auto}
+@keyframes cnav-spin{to{transform:rotate(360deg)}}
 
 /* --- which world --- */
 .cnav .envsw{display:flex;align-self:center;gap:2px;padding:3px;
@@ -138,7 +148,7 @@ CSS = """
 .cnav .envsw.na:hover{opacity:.8}
 .cnav .envsw.na a.on[data-env=Production]{background:#4a3a1c;color:#e8dcc4}
 
-.cnav a:focus-visible{outline:2px solid var(--cnav-accent);outline-offset:-3px;
+.cnav a:focus-visible,.cnav button:focus-visible{outline:2px solid var(--cnav-accent);outline-offset:-3px;
   border-radius:5px}
 
 @media (max-width:900px){
@@ -168,6 +178,7 @@ CSS = """
 ::view-transition-old(console-bar),::view-transition-new(console-bar){
   animation:none;mix-blend-mode:normal}
 @media (prefers-reduced-motion:reduce){
+  .cnav .refresh[aria-busy=true] svg{animation:none}
   ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){
     animation:none!important}
 }
@@ -283,7 +294,11 @@ def bar(active: str, repo: str = "", env: str = DEFAULT_ENV) -> str:
         '<header class="cnav%s"><div class="cnav-in">'
         '<a class="brand" href="/"><b>%s</b><span>console</span></a>'
         '<nav class="tabs" aria-label="Console sections">%s</nav>'
-        '<span class="tick" id="tick"></span>'
+        '<span class="tick" id="tick" role="status" aria-live="polite"></span>'
+        '<button class="refresh" id="console-refresh" type="button" '
+        'aria-label="Refresh this page" title="Refresh this page" disabled>'
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7a9 9 0 0 0-15-1L2 9"/>'
+        '<path d="M2 3v6h6M4 17a9 9 0 0 0 15 1l3-3M22 21v-6h-6"/></svg></button>'
         '<div class="envsw%s" id="envsw"%s>%s</div>'
         "</div></header>%s" % (
             " prod" if env == "Production" else "",
@@ -324,6 +339,44 @@ SCRIPT = """
     to.searchParams.set('env', a.dataset.env.toLowerCase());
     a.href = to.toString();
   });
+})();
+(function () {
+  var button = document.getElementById('console-refresh');
+  var tick = document.getElementById('tick');
+  var handler = null;
+  var running = false;
+  function updated() {
+    tick.textContent = 'updated ' + new Date().toLocaleTimeString();
+  }
+  function status(message) {
+    tick.textContent = message || '';
+  }
+  function registerRefresh(next) {
+    if (typeof next !== 'function') throw new TypeError('Refresh handler must be a function');
+    handler = async function () {
+      var result = await next();
+      if (result !== false) updated();
+      return result;
+    };
+    button.disabled = false;
+    return handler;
+  }
+  button.addEventListener('click', async function () {
+    if (!handler || running) return;
+    running = true;
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    try {
+      await handler();
+    } catch (error) {
+      tick.textContent = 'refresh failed';
+    } finally {
+      running = false;
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+    }
+  });
+  window.ConsoleNav = Object.freeze({registerRefresh: registerRefresh, status: status});
 })();
 (function () {
   // A real view transition ran, so the page has already been animated for us.

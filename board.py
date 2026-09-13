@@ -1994,7 +1994,7 @@ async function boot() {
   } catch (e) {
     board.innerHTML = '<p class="loading">The board could not read the catalogue: ' +
       e.message + "</p>";
-    return;
+    return false;
   }
   render();
   renderTasks();
@@ -2014,10 +2014,15 @@ async function boot() {
   }
   BOARD_VERSION = await boardVersion();
   startBoardPoll();
+  return true;
 }
 
-
-boot();
+async function refreshBoardPage() {
+  if (boardBusy() && !window.confirm('Refresh and discard your unsaved changes?')) return false;
+  return boot();
+}
+const refreshBoardNow = ConsoleNav.registerRefresh(refreshBoardPage);
+refreshBoardNow();
 """
 
 

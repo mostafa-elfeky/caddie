@@ -31,13 +31,7 @@ def _entry(skill_id):
     entry = next((s for s in CATALOG if s["id"] == skill_id), None)
     if not entry:
         raise ValueError("Skill is not in the reviewed first-party catalogue")
-    arabic = {
-        'buildcompass-workflow': ('تنفيذ العمل وأدلته', 'تولَّ المهمة وافحصها واترك تسليمًا صادقًا وواضحًا.'),
-        'buildcompass-accessibility': ('واجهات سهلة الوصول', 'افحص التسميات ولوحة المفاتيح والأخطاء واتجاه اللغة.'),
-        'buildcompass-react': ('إرشادات مشروع React', 'اتبع أعراف مشروع React الفعلية وتحقق من التفاعلات.'),
-        'buildcompass-flutter': ('إرشادات مشروع Flutter', 'افحص دورة الحياة والحالة غير المتزامنة واللغة وسلوك الجهاز.'),
-        'buildcompass-data': ('التحقق من تغييرات البيانات', 'احفظ البيانات واختبر الصلاحيات والتزامن والاستعادة.')}
-    return {**entry, 'name_ar':arabic[skill_id][0], 'purpose_ar':arabic[skill_id][1], "source": f"bundled_skills/{skill_id}/SKILL.md", "maintainer": "BuildCompass contributors",
+    return {**entry, "source": f"bundled_skills/{skill_id}/SKILL.md", "maintainer": "BuildCompass contributors",
             "version": "1.0.0", "license": "MIT", "review_date": "2026-09-12", "dependencies": [], "scripts": [],
             "external_services": [], "supported_clients": ["codex", "claude-code"], "tested_client_versions": [],
             "compatibility": "instruction format supported; end-to-end client qualification pending",
@@ -231,7 +225,7 @@ def get_state(task_id=None):
     for entry in catalogue:
         contextual = any(re.search(r'\b' + re.escape(tag) + r'\b', task_content) for tag in entry['tags'] if tag not in {'all', 'web', 'mobile'})
         if entry['id'] == 'buildcompass-accessibility':
-            contextual = contextual or any(word in task_content for word in ('polish', 'interface', 'form', 'keyboard', 'تصميم', 'واجهة'))
+            contextual = contextual or any(word in task_content for word in ('polish', 'interface', 'form', 'keyboard'))
         fit = set(entry["tags"]) & frameworks or "all" in entry["tags"] or contextual
         if fit:
             equivalents = [i for i in existing if any(re.search(r'\b' + re.escape(t) + r'\b', (i['id'] + ' ' + i['description']).lower()) for t in entry['tags'] if t not in {'all', 'web', 'mobile'})

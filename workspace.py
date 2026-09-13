@@ -26,21 +26,21 @@ STATES = {"investigating", "implementing", "checking", "awaiting_input", "ready_
 VERDICTS = {"pending", "passed", "failed", "skipped", "blocked"}
 
 CHECK_TEMPLATES = {
-    'login': {'title':'Login and access','title_ar':'تسجيل الدخول والصلاحيات','criteria':[
-        ('A valid user can sign in and sign out; the signed-out session cannot reopen protected content.','يمكن للمستخدم تسجيل الدخول والخروج، ولا تفتح الجلسة المنتهية المحتوى المحمي.'),
-        ('Invalid credentials show a useful error without exposing whether private user data exists.','تظهر بيانات الدخول الخاطئة رسالة مفيدة دون كشف بيانات مستخدم خاصة.'),
-        ('A different user cannot read or change another user’s protected records.','لا يستطيع مستخدم قراءة أو تعديل السجلات الخاصة بمستخدم آخر.')]},
-    'form': {'title':'Form submission','title_ar':'إرسال النماذج','criteria':[
-        ('Required and invalid fields show accessible errors and preserve entered values.','تظهر الحقول المطلوبة والخاطئة رسائل متاحة وتحافظ على القيم المكتوبة.'),
-        ('Submitting valid data once saves exactly one intended record and shows a clear result.','يحفظ إرسال البيانات الصحيحة سجلًا واحدًا فقط ويعرض نتيجة واضحة.'),
-        ('A failed request can be retried without duplicate records or losing the draft.','يمكن إعادة الطلب الفاشل دون سجلات مكررة أو فقد المسودة.')]},
-    'navigation': {'title':'Navigation','title_ar':'التنقل','criteria':[
-        ('Direct links, reload, Back, and Forward open the expected screen.','تفتح الروابط المباشرة وإعادة التحميل والرجوع والتقدم الشاشة المتوقعة.'),
-        ('Keyboard focus follows navigation and every control has a meaningful accessible name.','يتبع التركيز التنقل ويملك كل عنصر اسمًا واضحًا متاحًا لقارئ الشاشة.')]},
-    'persistence': {'title':'Data persistence','title_ar':'حفظ البيانات','criteria':[
-        ('Saved data survives reload and application restart in the selected environment.','تظل البيانات المحفوظة موجودة بعد إعادة تحميل التطبيق وإعادة تشغيله في البيئة المختارة.'),
-        ('Interrupted or concurrent writes preserve the recorded correctness rules.','تحافظ عمليات الكتابة المتزامنة أو المنقطعة على قواعد صحة البيانات المسجلة.'),
-        ('Backup recovery preserves the expected records and documents any unrecoverable changes.','تحافظ استعادة النسخة الاحتياطية على السجلات المتوقعة وتوضح التغييرات غير القابلة للاستعادة.')]} }
+    'login': {'title':'Login and access','criteria':[
+        'A valid user can sign in and sign out; the signed-out session cannot reopen protected content.',
+        'Invalid credentials show a useful error without exposing whether private user data exists.',
+        'A different user cannot read or change another user’s protected records.']},
+    'form': {'title':'Form submission','criteria':[
+        'Required and invalid fields show accessible errors and preserve entered values.',
+        'Submitting valid data once saves exactly one intended record and shows a clear result.',
+        'A failed request can be retried without duplicate records or losing the draft.']},
+    'navigation': {'title':'Navigation','criteria':[
+        'Direct links, reload, Back, and Forward open the expected screen.',
+        'Keyboard focus follows navigation and every control has a meaningful accessible name.']},
+    'persistence': {'title':'Data persistence','criteria':[
+        'Saved data survives reload and application restart in the selected environment.',
+        'Interrupted or concurrent writes preserve the recorded correctness rules.',
+        'Backup recovery preserves the expected records and documents any unrecoverable changes.']} }
 
 
 def identity():
@@ -327,7 +327,7 @@ def _mutate(conn, action, args, actor):
         key=_required(args,'task_id',200);task(key)
         template=CHECK_TEMPLATES.get(args.get('template'))
         if not template: raise ValueError('Choose a known starter check template')
-        values=args.get('criteria') or [pair[1 if args.get('locale')=='ar' else 0] for pair in template['criteria']]
+        values=args.get('criteria') or template['criteria']
         if not isinstance(values,list) or not 1<=len(values)<=20: raise ValueError('Use1to20 editable criteria')
         created=[]
         for criterion in values:

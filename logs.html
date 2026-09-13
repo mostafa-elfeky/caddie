@@ -173,7 +173,6 @@
 
     <span class="spacer"></span>
     <button class="btn" id="live" title="refresh every 5 seconds">● Live</button>
-    <button class="btn" id="refresh">Refresh</button>
   </div>
 
   <p class="tally" id="tally"></p>
@@ -292,9 +291,11 @@ async function load() {
       + (r.truncated ? " (capped)" : "")
       + (bits.length ? ` · ${esc(bits.join(", "))}` : "")
       + ` · ${r.scanned} scanned in ${r.took_ms}ms`;
+    return true;
   } catch (e) {
-    if (mine !== seq) return;
+    if (mine !== seq) return false;
     $("rows").innerHTML = `<div class="empty"><h3>The console could not read the logs</h3><p>${esc(e)}</p></div>`;
+    return false;
   }
 }
 
@@ -343,12 +344,11 @@ $("q").addEventListener("input", () => {
   typing = setTimeout(load, 260);
 });
 ["src", "since", "limit"].forEach((id) => $(id).addEventListener("change", load));
-$("refresh").addEventListener("click", load);
 $("live").addEventListener("click", () => {
   LIVE = !LIVE;
   $("live").classList.toggle("on", LIVE);
   clearInterval(timer);
-  if (LIVE) { timer = setInterval(load, 5000); load(); }
+  if (LIVE) { timer = setInterval(refreshLogs, 5000); refreshLogs(); }
 });
 
 // ---- the view lives in the address bar ----------------------------------
@@ -385,7 +385,8 @@ function fromUrl() {
   if (p.get("limit")) $("limit").value = p.get("limit");
 }
 
-loadSources().then(() => { fromUrl(); load(); });
+const refreshLogs = ConsoleNav.registerRefresh(load);
+loadSources().then(() => { fromUrl(); refreshLogs(); });
 setInterval(loadSources, 30000);
 </script>
 </body>

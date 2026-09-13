@@ -21,6 +21,7 @@ class SkillCase(WorkspaceCase):
         self.assertFalse((self.root/disabled['path']).exists())
     def test_agent_cannot_install_and_selection_is_not_usage(self):
         preview=h.preview('buildcompass-workflow')
+        self.assertEqual('Project work and evidence',preview['name'])
         with self.assertRaisesRegex(ValueError,'user action'): h.mutate('skill.install',{**self.ident,'skill_id':'buildcompass-workflow','review_digest':preview['review_digest']},actor='codex')
         h.mutate('skill.select',{**self.ident,'skill_id':'buildcompass-workflow'})
         with patch.object(h,'inventory',return_value=[]): state=h.get_state()

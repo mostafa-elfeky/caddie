@@ -31,7 +31,7 @@
   a { color: var(--accent); text-decoration: none; }
   a:hover { text-decoration: underline; }
 
-  /* The bar across the top is nav.py's, injected at <!--NAV-->. */
+  /* The bar across the top is injected from nav.py before this page is served. */
 
   .panels { padding-block: 0 22px; }
   .status-strip {
@@ -1107,11 +1107,10 @@ async function initializeLocalHome() {
     renderTopology(current.topology);
     renderServiceSummary(current.topology?.nodes || current.scripts);
     refreshOverview();
-    $('tick').textContent = 'updated ' + new Date().toLocaleTimeString();
     setHomeReadiness('ready');
     return true;
   } catch (err) {
-    $('tick').textContent = HOME_READINESS_COPY.error;
+    ConsoleNav.status(HOME_READINESS_COPY.error);
     setHomeReadiness('error');
     return false;
   }
@@ -1127,9 +1126,11 @@ async function refreshBoard() {
     current.board = t.summary || null;
     current.boardCards = t.tasks || [];
     refreshOverview();
+    return true;
   } catch (err) {
     // The cards keep whatever they last read rather than blanking; a board
     // that stops answering for one poll is not news.
+    return false;
   }
 }
 
@@ -1152,9 +1153,10 @@ async function refreshState() {
       renderServiceSummary(s.topology?.nodes || s.scripts || []);
     }
     refreshOverview();
-    $('tick').textContent = 'updated ' + new Date().toLocaleTimeString();
+    return true;
   } catch (err) {
-    $('tick').textContent = 'server unreachable';
+    ConsoleNav.status('server unreachable');
+    return false;
   }
 }
 
@@ -1174,8 +1176,10 @@ async function refreshProd(force) {
         ones <code>deploy/smoke.sh</code> makes: no scrape, no AI call.`;
     }
     refreshOverview();
+    return true;
   } catch (err) {
     $('services').innerHTML = '<span class="err">could not reach the console</span>';
+    return false;
   } finally {
     button.disabled = false;
     button.textContent = 're-check';
@@ -1183,12 +1187,13 @@ async function refreshProd(force) {
 }
 
 async function refreshGit() {
-  if (!homeDetails) return;
+  if (!homeDetails) return true;
   try {
     current.git = await fetchJson('/api/health/repo');
     homeDetails.git.innerHTML = renderGit(current.git);
     refreshOverview();
-  } catch (err) { /* keep what is on screen */ }
+    return true;
+  } catch (err) { return false; /* keep what is on screen */ }
 }
 
 // Only the half the switch is pointing at is on the page, and only that half is
@@ -1230,7 +1235,7 @@ document.addEventListener('click', async (event) => {
   } catch (err) {
     // Say what failed where the person is looking, rather than in a console
     // they are not reading.
-    $('tick').textContent = 'could not show ' + script;
+    ConsoleNav.status('could not show ' + script);
   } finally {
     chip.removeAttribute('aria-busy');
   }
@@ -1276,19 +1281,28 @@ document.addEventListener('click', async (event) => {
   setTimeout(() => { button.textContent = 'Copy path'; }, 1600);
 });
 
+let firstHomeRefresh = true;
+async function refreshHome() {
+  if (!IS_PROD && homeReadiness.phase !== 'ready') return initializeLocalHome();
+  const results = IS_PROD
+    ? await Promise.all([refreshState(), refreshProd(!firstHomeRefresh), refreshGit(), refreshBoard()])
+    : await Promise.all([refreshState(), refreshBoard()]);
+  firstHomeRefresh = false;
+  return results.every(Boolean);
+}
+const refreshHomeNow = ConsoleNav.registerRefresh(refreshHome);
+
 if (IS_PROD) {
   renderProjectLocation();
-  refreshState();
-  setInterval(refreshState, 5000);
-  refreshProd(false);
-  setInterval(() => refreshProd(false), 120000);
+  refreshHomeNow().finally(() => {
+    setInterval(refreshState, 5000);
+    setInterval(() => refreshProd(false), 120000);
+    setInterval(refreshGit, 30000);
+    setInterval(refreshBoard, 60000);
+  });
   $('recheck').onclick = () => refreshProd(true);
-  refreshGit();
-  setInterval(refreshGit, 30000);
-  refreshBoard();
-  setInterval(refreshBoard, 60000);
 } else {
-  initializeLocalHome().finally(() => {
+  refreshHomeNow().finally(() => {
     setInterval(refreshState, 5000);
     setInterval(refreshBoard, 60000);
   });

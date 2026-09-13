@@ -136,7 +136,7 @@ async function openFile(file){selected=file.path;renderTree();document.querySele
 
 async function runSearch(){const query=byId('query').value.trim(),ticket=++searchTicket;if(!query){byId('results').hidden=true;byId('tree').hidden=false;byId('scan').textContent='';return;}byId('tree').hidden=true;byId('results').hidden=false;byId('results').replaceChildren(el('div','empty','Searching…'));try{const response=await fetch('/api/docs/search?q='+encodeURIComponent(query),{cache:'no-store'});const data=await response.json();if(ticket!==searchTicket)return;if(!response.ok)throw Error(data.error||'Search failed');byId('scan').textContent=data.files_scanned+' files scanned';const results=byId('results');results.replaceChildren();if(!data.results.length){const none=el('div','empty');none.append(el('h2','','No matches'),el('p','','Try a filename, heading, or phrase from the document.'));results.append(none);return;}data.results.forEach(hit=>{const button=el('button','result');button.type='button';button.dataset.path=hit.path;button.append(el('span','result-title',hit.title),el('span','result-line',(hit.line?'Line '+hit.line+' · ':'')+hit.match));button.onclick=()=>openFile(hit);results.append(button);});}catch(error){empty('Search unavailable',error.message);}}
 
-async function load(){try{const response=await fetch('/api/docs',{cache:'no-store'});state=await response.json();if(!response.ok)throw Error(state.error||'Could not list documentation');byId('count').textContent=state.count+' Markdown '+(state.count===1?'file':'files');const limits=state.limits;byId('limit').textContent='Limits: '+limits.files+' files · '+Math.round(limits.index_bytes/1048576)+' MiB indexed · '+Math.round(limits.file_bytes/1048576)+' MiB per file'+(state.capped?' · scan capped':'');renderTree();if(!state.exists&&!state.files.length)empty('No documentation folder','The configured folder “'+state.root+'” does not exist in this project.');else if(!state.files.length)empty('No Markdown documentation','The configured folder contains no .md files.');}catch(error){empty('Documentation unavailable',error.message);byId('count').textContent='Could not load';}}
+async function load(){try{const response=await fetch('/api/docs',{cache:'no-store'});state=await response.json();if(!response.ok)throw Error(state.error||'Could not list documentation');byId('count').textContent=state.count+' Markdown '+(state.count===1?'file':'files');const limits=state.limits;byId('limit').textContent='Limits: '+limits.files+' files · '+Math.round(limits.index_bytes/1048576)+' MiB indexed · '+Math.round(limits.file_bytes/1048576)+' MiB per file'+(state.capped?' · scan capped':'');renderTree();if(!state.exists&&!state.files.length)empty('No documentation folder','The configured folder “'+state.root+'” does not exist in this project.');else if(!state.files.length)empty('No Markdown documentation','The configured folder contains no .md files.');return true;}catch(error){empty('Documentation unavailable',error.message);byId('count').textContent='Could not load';return false;}}
 
 // Mermaid blocks arrive as <pre data-language="mermaid">, which is a readable
 // code listing and nothing more. The library that turns them into diagrams is
@@ -201,7 +201,8 @@ function note(block,message){
 }
 
 byId('query').addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(runSearch,180);});
-load();
+const refreshDocs = ConsoleNav.registerRefresh(load);
+refreshDocs();
 </script>
 </body>
 </html>

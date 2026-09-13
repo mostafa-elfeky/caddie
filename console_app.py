@@ -107,8 +107,8 @@ def mutate(domain, action, args, actor='user'):
     if action=='task.create':
         title=w._required(args,'title',300); outcome=w._required(args,'outcome',3000)
         urgency={'low':'P3','normal':'P2','high':'P1','urgent':'P0'}
-        notes=('النتيجة المتوقعة: ' if args.get('locale')=='ar' else 'Expected outcome: ')+outcome
-        if args.get('actual'): notes+=('\nما حدث فعلاً: ' if args.get('locale')=='ar' else '\nActual behavior: ')+w.clean(args['actual'],3000)
+        notes='Expected outcome: '+outcome
+        if args.get('actual'): notes+='\nActual behavior: '+w.clean(args['actual'],3000)
         card=tasks.create(title,notes=notes,kind=args.get('kind','task'),priority=urgency.get(args.get('urgency','normal'),'P2'),by=actor)
         w.mutate('check.propose',{**args,'task_id':card['id'],'criterion':outcome},actor)
         return card

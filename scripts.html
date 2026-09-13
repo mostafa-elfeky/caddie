@@ -815,8 +815,9 @@ $('find').addEventListener('keydown', (e) => {
 
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
 
-refresh();
-setInterval(refresh, 2500);
+const refreshScripts = ConsoleNav.registerRefresh(refresh);
+refreshScripts();
+setInterval(refreshScripts, 2500);
 </script>
 </body>
 </html>

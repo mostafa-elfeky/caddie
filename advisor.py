@@ -421,20 +421,6 @@ def assess(requirements, observed):
         if area in observed_only:
             ids, recommendation, limitation, source = observed_only[area]
             add(area, ids, recommendation, limitation, [source])
-    arabic = {
-        'backend': ('احتفظ بالخادم الحالي إن لبّى احتياجات الوصول والبيانات. لتطبيق ويب جديد ببيانات مشتركة قارن واجهة API ضمن الإطار مع خدمة Django مستقلة.', 'الخدمة المستقلة تضيف نشرًا وحدود صلاحيات وإصدارات API. قد تكفي المسارات المدمجة في الإطار الحالي.', 'اختبر إنشاء وتعديل البيانات والصلاحيات وفشل الاعتمادات من العميل الفعلي.'),
-        'files': ('قارن الملفات المحلية للتطبيق مع تخزين كائنات خاص للملفات المشتركة أو طويلة الأجل.', 'الملفات المحلية تحتاج قرصًا دائمًا ونسخًا احتياطية؛ تخزين الكائنات يضيف الشبكة والصلاحيات ودورة حياة الملفات وتكلفة المزوّد.', 'ارفع ملفًا وتحقق من الوصول المصرح والرفض لغير المصرح والاستعادة والحذف حسب سياسة الاحتفاظ.'),
-        'database': ('احتفظ بالتخزين الحالي حتى تتضح مشاركة البيانات وتعارض عمليات الكتابة. أعداد المستخدمين وحدها لا تحدد قدرة قاعدة البيانات.', 'تحتاج استراتيجية الكتابة والنشر الفعلية إلى فحص؛ لا توجد قاعدة بيانات مرفوضة بسبب اسمها فقط.', 'حدّد نوع العمليات وحجم البيانات والزمن المقبول ثم اختبر حملًا ممثلًا.'),
-        'offline': ('حدّد التخزين المحلي والتغييرات المنتظرة وسلوك إعادة الاتصال وحل التعارضات. يمكن لتطبيق الويب استخدام عامل خدمة لتخزين الموارد دون إنترنت.', 'تخزين موارد الواجهة دون اتصال لا يزامن تعديلات البيانات وحده. تحقّق من دعم المتصفح والمنصة ومن حالات فقد البيانات.', 'أنشئ وعدّل بيانات دون إنترنت ثم أعد الاتصال وتحقق من الحفظ وحل التعارضات.'),
-        'frontend': ('وفّر محتوى عامًا وبيانات وصفية يمكن لمحركات البحث قراءتها. افحص خيارات التوليد المسبق أو العرض على الخادم في الإطار الحالي.', 'العرض في المتصفح وحده لا يثبت أن الإطار غير مناسب؛ افحص الاستجابة الفعلية قبل اقتراح تغييره.', 'اجلب صفحة عامة دون JavaScript وافحص المحتوى الأساسي والبيانات الوصفية والروابط وحالة الاستجابة.'),
-        'realtime': ('حدّد تسليم التحديثات وترتيبها وإعادة الاتصال وسلوك التعديلات المتعارضة قبل اختيار وسيلة الاتصال.', 'لم تُتحقق وسيلة اتصال أو قدرة استيعاب من ملفات الإعداد؛ يلزم فحص التنفيذ ومصدر رسمي للإصدار.', 'استخدم عميلين وافصل أحدهما وعدّل بالتزامن ثم أعد الاتصال وتحقق من توافق البيانات والصلاحيات.'),
-        'jobs': ('خطّط لحالة دائمة للمهام وعدد محدود من العاملين والإلغاء وإعادة المحاولة والاحتفاظ بالملفات.', 'مهلة طلب الويب ليست نظام مهام دائمًا. افحص خيارات المعالجة الخلفية في بيئة التشغيل الحالية.', 'قاطع مهمة ملفات طويلة ثم أعد تشغيل العامل وتحقق من الاستئناف دون تكرار التأثيرات.'),
-        'identity': ('تحقق من تسجيل الدخول وحدود الوصول إلى سجلات كل مستخدم.', 'يلزم دليل على التنفيذ والبيئة والإصدار؛ وجود إعداد لا يثبت صحة الصلاحيات.', 'جرّب مستخدمين بأدوار مختلفة وتأكد أن كل مستخدم لا يقرأ أو يعدّل سجلات غير مصرح بها.'),
-        'deployment': ('اختر وجهة استضافة وجهد صيانة يناسبان القيود المسجلة.', 'تكاليف البيئة ودعم الإصدارات يحتاجان تأكيدًا صريحًا وعرض تكلفة من الوجهة المختارة.', 'اختبر التشغيل والفشل والاستعادة في بيئة ممثلة لوجهة الاستضافة.')}
-    if values.get('conflicting_writes') == 'yes':
-        arabic['database'] = ('استخدم المعاملات وقيود قاعدة البيانات لعمليات الكتابة المتعارضة. قارن القاعدة الحالية مع PostgreSQL قبل اختيار الترحيل.', 'قد تظل SQLite مناسبة خلف خادم واحد بعمليات كتابة قصيرة ومتسلسلة. الكتابة المباشرة من أجهزة متعددة عبر الشبكة تحتاج استراتيجية وصول أو نشر مختلفة.', 'أرسل طلبات حجز متزامنة لنفس العنصر وتحقق أن واحدًا فقط ينجح وأن إعادة المحاولة آمنة وأن زمن الاستجابة يحقق الهدف.')
-    elif values.get('offline') == 'yes' and values.get('shared_data') == 'no':
-        arabic['database'] = ('فكّر في تخزين على الجهاز مثل SQLite لتطبيق يعمل دون إنترنت على جهاز واحد.', 'مشاركة البيانات أو مزامنتها لاحقًا تحتاج تصميمًا مستقلًا للتزامن وحل التعارضات.', 'أنشئ وعدّل بيانات دون اتصال وأعد تشغيل الجهاز أو التطبيق ثم تحقق من الحفظ واستعادة نسخة احتياطية.')
     alternatives = {
         'database': [('Keep current database with measured constraints','Lowest migration effort; validate its actual write/deployment strategy','sqlite'),('PostgreSQL transactional service','Operational database service, migrations and backup; relevant to shared concurrent writes','transactions')],
         'backend': [('Framework-integrated server routes','Fewer deployment components; inspect current framework configuration','rendering'),('Separate Django service','Built-in accounts and permissions; record-level authorization and extra capabilities require implementation','auth')],
@@ -454,8 +440,6 @@ def assess(requirements, observed):
         item['observed_evidence'] = [e for e in observed.get('code_evidence',[]) if e['area']==item['area']]
         if item['observed_evidence']:
             item['status'] = 'observed_not_runtime_verified'
-    for item in matrix:
-        item['recommendation_ar'], item['limitation_ar'], item['validation_ar'] = arabic[item['area']]
     follow_up_by_area = {'database': 'conflicting_writes', 'identity': 'roles', 'jobs': 'background_work',
                          'files': 'integrations', 'realtime': 'realtime', 'backend': 'actions',
                          'frontend': 'platform'}
@@ -485,9 +469,8 @@ def setup(decision, observed, requirements=None):
     proposals = []
     for capability in assessment['matrix']:
         proposals.append({'id':capability['area'], 'title':f"Implement or verify {capability['area']} for {decision['stack']}",
-                          'title_ar':f"نفّذ أو تحقّق من {capability['area']} في {decision['stack']}",
                           'requirement_ids':capability['requirement_ids'],'criterion':capability['validation'],
-                          'criterion_ar':capability['validation_ar'],'rationale':capability['recommendation'],
+                          'rationale':capability['recommendation'],
                           'selected_stack':decision['stack'], 'decision_revision':decision['revision']})
     result={'status':'review_required','decision_revision':decision['revision'],'requirements_revision':(requirements or {}).get('revision',0),
             'approach':decision['approach'],'selected_stack':decision['stack'],'tasks':proposals,
@@ -543,8 +526,8 @@ def _mutate(conn, action, args, actor):
         for key in ids:
             item=by_id[key];edit=edits.get(key,{})
             if not isinstance(edit,dict): raise ValueError('Task edits must be objects')
-            title=w.clean(edit.get('title',item['title_ar'] if args.get('locale')=='ar' else item['title']),300)
-            criterion=w.clean(edit.get('criterion',item['criterion_ar'] if args.get('locale')=='ar' else item['criterion']),3000)
+            title=w.clean(edit.get('title',item['title']),300)
+            criterion=w.clean(edit.get('criterion',item['criterion']),3000)
             if not title or not criterion: raise ValueError('Every setup task needs a title and criterion')
             prepared.append((key,item,title,criterion))
         for key,item,title,criterion in prepared:

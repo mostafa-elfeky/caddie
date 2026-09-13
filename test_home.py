@@ -639,8 +639,9 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
                      HOME.index('// Only the half the switch')]
         self.assertNotIn('setHomeReadiness(', polls)
         startup = HOME[HOME.rindex('if (IS_PROD) {'):]
-        self.assertIn('initializeLocalHome().finally', startup)
+        self.assertIn('refreshHomeNow().finally', startup)
         self.assertIn('setInterval(refreshState, 5000)', startup)
+        self.assertNotIn('setInterval(refreshHomeNow', startup)
 
     def test_board_card_reads_server_summary_without_deriving_card_counts(self):
         renderer = HOME[HOME.index('function renderBuilderOverview'):
@@ -676,7 +677,9 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
         self.assertNotIn("$('runs').innerHTML", local)
         self.assertIn("fetchJson('/api/scripts/state?runs=0')", HOME)
         self.assertIn("homeDetails ? '' : '?runs=0'", HOME)
-        self.assertIn('refreshGit()', production)
+        refresh_home = HOME[HOME.index('async function refreshHome'):
+                            HOME.index('const refreshHomeNow')]
+        self.assertIn('refreshGit()', refresh_home)
         self.assertIn('setInterval(refreshGit, 30000)', production)
         self.assertIn('homeDetails.runs.innerHTML = renderRuns', HOME)
 

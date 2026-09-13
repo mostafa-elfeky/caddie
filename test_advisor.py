@@ -14,6 +14,13 @@ class AdvisorCase(WorkspaceCase):
         self.assertIsNone(assessment['capacity']['active_users'])
         self.assertIn('exactly one',assessment['matrix'][0]['validation'])
         self.assertTrue(assessment['matrix'][0]['sources'])
+
+    def test_explicit_unknown_survives_requirements_round_trip(self):
+        self.save({'actions':'unknown','platform':'unknown','shared_data':'unknown'})
+        values=advisor.get_state()['requirements']['values']
+        self.assertEqual('unknown',values['actions'])
+        self.assertEqual('unknown',values['platform'])
+        self.assertEqual('unknown',values['shared_data'])
     def test_decision_stales_on_requirement_change(self):
         req=self.save({'offline':'yes','shared_data':'no','platform':'desktop'})
         advisor.mutate('decision.select',{**self.ident,'requirements_revision':req['revision'],'approach':'manual','stack':'SQLite desktop app','rationale':'offline single device'})
@@ -168,13 +175,15 @@ class ArchitectureSetupCase(WorkspaceCase):
         advisor.mutate('decision.select',{**self.ident,'requirements_revision':1,'approach':'manual','stack':'React + PostgreSQL','rationale':'Shared reservations'})
         preview=advisor.read('setup')
         self.assertTrue(any(t['id']=='database' for t in preview['tasks']))
+        self.assertFalse(any(key.endswith('_ar') for item in preview['tasks'] for key in item))
         created=[]
         def create(title,**kwargs):
             card={'id':'NEW-'+str(len(created)+1),'title':title,**kwargs};created.append(card);return card
         with patch.object(w.tasks,'create',side_effect=create),patch.object(w.tasks,'read',side_effect=lambda:{'tasks':created}):
-            result=advisor.mutate('setup.apply',{**self.ident,'task_ids':['database'],'digest':preview['digest']})
-            repeated=advisor.mutate('setup.apply',{**self.ident,'task_ids':['database'],'digest':preview['digest']})
+            result=advisor.mutate('setup.apply',{**self.ident,'task_ids':['database'],'digest':preview['digest'],'locale':'ar'})
+            repeated=advisor.mutate('setup.apply',{**self.ident,'task_ids':['database'],'digest':preview['digest'],'locale':'ar'})
         self.assertEqual(result['task_ids'],repeated['task_ids']);self.assertEqual(1,len(created))
+        self.assertTrue(created[0]['title'].startswith('Implement or verify'))
         self.assertEqual('pending',w.get_state()['checks'][0]['verdict'])
         self.assertIn('React + PostgreSQL',created[0]['notes'])
     def test_invalid_later_setup_item_mutates_nothing(self):

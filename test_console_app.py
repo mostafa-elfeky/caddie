@@ -56,6 +56,13 @@ class ApplicationCase(WorkspaceCase):
         for script in ({'id':'lint-apps'},{'id':'gradle-test'},{'name':'Build web apps'},{'id':'project-abc','role':'check'}):
             self.assertEqual('check',runner.beginner_role(script))
         self.assertEqual('preview',runner.beginner_role({'id':'storefront','service':True,'port':5173}))
+    def test_task_creation_ignores_legacy_locale_and_keeps_english_notes(self):
+        import console_app
+        with patch.object(console_app.tasks,'create',return_value={'id':'T-1'}) as create:
+            console_app.mutate('project','task.create',{**self.ident,'title':'Fixture','outcome':'It works',
+                                                        'actual':'It failed','locale':'ar'})
+        notes=create.call_args.kwargs['notes']
+        self.assertEqual('Expected outcome: It works\nActual behavior: It failed',notes)
     def test_narrow_mcp_session_claim_handoff_and_guards(self):
         import mcp_server as m
         def http(path,payload=None):
