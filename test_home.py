@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import unittest
 
 
@@ -98,6 +99,25 @@ class HomePageContractTest(unittest.TestCase):
         self.assertNotIn("<h2>What's wrong right now</h2>", HOME)
         self.assertIn("runs have", HOME)
         self.assertIn("$('runs-note')", HOME)
+
+    def test_every_page_title_is_renamed_for_the_project_it_serves(self):
+        """serve.py renames pages by rewriting one prefix. A page that does not
+        carry it keeps whatever name it was authored with — which is how the
+        Workspace tab spent a while advertising a different tool."""
+        for page in sorted(Path(__file__).parent.glob('*.html')):
+            found = re.search(r'<title>([^<]*)</title>', page.read_text()[:4000])
+            self.assertIsNotNone(found, '%s has no title' % page.name)
+            self.assertTrue(
+                found.group(1).startswith('Rafeeqy console \u2014'),
+                '%s title is %r, which serve.py will not rename'
+                % (page.name, found.group(1)))
+
+    def test_no_page_ships_another_tool_s_name(self):
+        """A provisional working name from another project was rendering in the
+        Workspace footer, in both languages."""
+        for page in sorted(Path(__file__).parent.glob('*.html')):
+            self.assertNotIn('BuildCompass is a provisional', page.read_text(),
+                             '%s still names another tool' % page.name)
 
     def test_workspace_uses_shared_page_width_and_gutter(self):
         studio = Path(__file__).with_name('studio.html').read_text()

@@ -120,11 +120,6 @@
   }
   .hint { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
   .hint.bad { color: var(--fail); }
-  /* Which project this console is pointed at. Folded away because it does not
-     change, but on the page because "am I looking at the right checkout" is a
-     question the front door should answer. */
-  /* The path is the one thing on this page a reader may want to copy into a
-     terminal, so it is set to be read character by character, not skimmed. */
   /* The path is the one thing on this page a reader may want to copy into a
      terminal, so it is set to be read character by character, not skimmed. */
   .where { margin: 4px 0 0; }
@@ -217,6 +212,29 @@
     border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px;
   }
   .err { color: var(--fail); font-size: 12.5px; }
+
+  /* ---------- the project's own notes ---------- */
+  .notes { margin-top: 30px; }
+  .notes > h2 { margin-bottom: 12px; }
+  .notes-body { display: grid; gap: 10px; }
+  /* These come from the project, not from this file, so they are given the
+     card treatment here rather than being trusted to bring their own. */
+  .notes-body > details.panel { background: var(--panel); border: 1px solid var(--line);
+                                border-radius: 10px; padding: 12px 14px; }
+  .notes-body > details.panel > summary { cursor: pointer; margin-bottom: 0;
+                                          list-style: none; display: flex;
+                                          align-items: center; gap: 7px; }
+  .notes-body > details.panel > summary::-webkit-details-marker { display: none; }
+  .notes-body > details.panel > summary::before { content: "\25B8"; font-size: 9px;
+                                                  transition: transform .12s ease; }
+  .notes-body > details.panel[open] > summary { margin-bottom: 12px; }
+  .notes-body > details.panel[open] > summary::before { transform: rotate(90deg); }
+  .notes-body > details.panel > summary:hover { color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) {
+    .notes-body > details.panel > summary::before { transition: none; } }
+  .notes-body .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+                      gap: 8px 28px; align-items: start; }
+  @media (max-width: 900px) { .notes-body .cols { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -260,8 +278,12 @@
 
   <!-- The project's own notes, from .console/home.html — the rules its agents
        forget, who is on the team, whatever that project wants on its front
-       page. Absent is normal and renders nothing. -->
-  <!--PROJECT-NOTES-->
+       page. Absent is normal and renders nothing, heading included: the
+       section starts hidden and is only revealed once something is in it. -->
+  <section class="notes" id="project-notes" hidden>
+    <h2>About this project</h2>
+    <div class="notes-body" id="notes-body"><!--PROJECT-NOTES--></div>
+  </section>
 
 </main>
 
@@ -644,6 +666,9 @@ document.addEventListener('click', async (event) => {
   }
   setTimeout(() => { button.textContent = 'Copy path'; }, 1600);
 });
+
+// A project with nothing to say gets no heading either.
+if ($('notes-body').children.length) $('project-notes').hidden = false;
 
 refreshState();
 setInterval(refreshState, 5000);
