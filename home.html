@@ -68,7 +68,8 @@
   .summary-state { color: var(--muted); font-size: 12px; }
   .summary-state.good { color: var(--ok); }
   .summary-state.bad { color: var(--fail); }
-  .dense { display: grid; gap: 28px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 28px; }
+  .dense { display: grid; gap: 28px; grid-template-columns: repeat(3, minmax(0, 1fr));
+           margin-top: 28px; align-items: start; }
   .dense section { min-width: 0; background: transparent; border: 0; border-top: 1px solid var(--line);
                    border-radius: 0; padding: 14px 0 0; }
   .dense section h2 { margin-bottom: 10px; }
@@ -105,8 +106,37 @@
   .gitline:first-of-type { border-top: 0; }
   .gitline .k { color: var(--faint); font-size: 11px; text-transform: uppercase;
                 letter-spacing: .08em; width: 78px; flex: none; }
-  .gitline .v { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
-                white-space: nowrap; }
+  .gitline .v { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  /* The commit subject is a sentence someone wrote to be read. It wraps. */
+  .gitline.subject { align-items: start; }
+  .gitline.subject .k { padding-top: 2px; }
+
+  /* Recent runs: one line per outcome, not one per invocation. */
+  .runs { display: flex; flex-direction: column; }
+  .runline { display: grid; grid-template-columns: 1fr auto auto; gap: 10px;
+             align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); }
+  .runline:first-child { border-top: 0; }
+  .run-id { font-size: 12.5px; min-width: 0; overflow-wrap: anywhere; }
+  .run-label { font-size: 11.5px; display: inline-flex; align-items: baseline; gap: 5px; }
+  .run-detail { font: 11.5px/1 var(--mono); color: var(--faint); font-variant-numeric: tabular-nums; }
+  .tally { font: 10.5px/1 var(--mono); color: var(--faint); }
+
+  /* QA: a proportion is easier to judge as a length than as two numbers. */
+  .fact { padding: 10px 0; border-top: 1px solid var(--line); }
+  .fact:first-child { border-top: 0; padding-top: 0; }
+  .fact-head { display: flex; justify-content: space-between; align-items: baseline;
+               gap: 12px; font-size: 12.5px; }
+  .fact-n { font: 12.5px/1 var(--mono); color: var(--text); font-variant-numeric: tabular-nums;
+            white-space: nowrap; }
+  .fact-n .of { color: var(--faint); }
+  /* A failure count never reads quieter than the passes beside it. */
+  .fact-n .bad { color: var(--fail); }
+  .bar { display: flex; height: 4px; margin: 7px 0 0; border-radius: 2px;
+         background: var(--panel-2); overflow: hidden; }
+  .bar > span { display: block; height: 100%; background: var(--accent); }
+  .bar .bar-pass { background: var(--ok); }
+  .bar .bar-fail { background: var(--fail); }
+  .fact-note { margin: 6px 0 0; font-size: 11.5px; color: var(--muted); }
 
   /* ---------- services ---------- */
   .svc { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
@@ -250,7 +280,7 @@ function renderServiceSummary(scripts) {
   $('status-sentence').className = failing.length ? 'bad' : '';
   $('status-sentence').textContent = failing.length
     ? `${num(failing.length)} ${failing.length === 1 ? 'service is' : 'services are'} failing.`
-    : 'Nothing is failing.';
+    : 'No service is down.';
   $('status-counts').textContent = parts.join(' · ');
 }
 
@@ -331,7 +361,7 @@ function renderProd(p) {
   $('status-sentence').className = failed.length ? 'bad' : '';
   $('status-sentence').textContent = failed.length
     ? `${num(failed.length)} production ${failed.length === 1 ? 'check is' : 'checks are'} failing.`
-    : 'Nothing is failing.';
+    : 'Every production check is answering.';
   $('status-counts').textContent = `${num((p.checks || []).length - failed.length)} checks answering · ${num(failed.length)} failing`;
   return (p.checks || []).map(c => `
     <span class="service-chip" title="${esc(c.why)}">
@@ -348,13 +378,15 @@ function renderGit(g) {
   const clean = !g.dirty && !g.untracked;
   const changes = clean ? 'clean'
     : `${g.dirty} changed${g.untracked ? ` · ${g.untracked} untracked` : ''}`;
+  // A working copy with edits in it is what working looks like, not a warning.
+  // Amber is reserved for the things on this page that want someone to act.
   return `
     <div class="gitline"><span class="k">Branch</span>
       <span class="v">${esc(g.branch)}</span></div>
     <div class="gitline"><span class="k">Working</span>
-      <span class="v" style="color:${clean ? 'var(--ok)' : 'var(--warn)'}">${esc(changes)}</span></div>
-    <div class="gitline"><span class="k">Last commit</span>
-      <span class="v" title="${esc(g.subject)}">${esc(g.subject)}</span></div>
+      <span class="v"${clean ? ' style="color:var(--ok)"' : ''}>${esc(changes)}</span></div>
+    <div class="gitline subject"><span class="k">Last commit</span>
+      <span class="v">${esc(g.subject)}</span></div>
     <div class="gitline"><span class="k"></span>
       <span class="v hint">${esc(g.commit)} · ${esc(g.when)}</span></div>`;
 }
@@ -367,14 +399,47 @@ function renderRuns(runs, scripts) {
   runs = (runs || []).filter(r => (envOf[r.script_id] || 'Local') === ENV);
   if (!runs.length) return '<p class="hint">nothing has run against ' + ENV.toLowerCase() +
     ' yet this session</p>';
-  return '<table><tbody>' + runs.slice(0, 7).map(r => {
+  // The same service stopped six times in a row is one fact, not six rows of
+  // it. Collapse consecutive identical outcomes so the panel spends its height
+  // on what changed rather than on what repeated.
+  // Two services restarted in turn interleave, so collapsing only neighbouring
+  // rows would collapse nothing. Group by script: one line each, carrying its
+  // latest outcome, with the repeat count standing in for the rest.
+  const groups = [];
+  const byId = new Map();
+  for (const r of runs) {
     // Older long-running console processes may not have enriched persisted
     // metadata yet. Their served status is still authoritative; never infer a
     // verdict from the neighbouring exit code.
-    const presentation = r.presentation || { label: r.status || 'unconfirmed', tone: 'quiet' };
-    const exit = r.exit_code === null || r.exit_code === undefined ? '—' : 'exit ' + r.exit_code;
-    return `<tr><td>${esc(r.script_id)}</td><td class="n tone-${esc(presentation.tone)}">${esc(presentation.label)}</td><td class="n">${esc(exit)}</td></tr>`;
-  }).join('') + '</tbody></table>';
+    const presentation = r.presentation
+      || { label: r.status || 'unconfirmed', tone: 'quiet', is_problem: false };
+    const seen = byId.get(r.script_id);
+    if (seen) {
+      seen.count += 1;
+      if (seen.label !== presentation.label) seen.varied = true;
+      continue;
+    }
+    // runs arrive newest first, so the first sighting is the current one
+    const group = {
+      id: r.script_id, label: presentation.label, tone: presentation.tone,
+      problem: presentation.is_problem, exit: r.exit_code, count: 1, varied: false,
+    };
+    byId.set(r.script_id, group);
+    groups.push(group);
+  }
+  return '<div class="runs">' + groups.slice(0, 6).map(g => {
+    // An exit code is only worth someone's attention when something is wrong
+    // with it. On a run you stopped yourself the number is the jargon this
+    // page spent three rounds learning not to speak.
+    const detail = g.problem && g.exit !== null && g.exit !== undefined
+      ? 'exit ' + g.exit : '';
+    // "×4" beside a verdict could read as four failures. Say what it counts.
+    const tally = g.count > 1
+      ? `<span class="tally">${g.varied ? 'latest of ' + g.count : g.count + ' runs'}</span>` : '';
+    return `<div class="runline"><span class="run-id">${esc(g.id)}</span>` +
+      `<span class="run-label tone-${esc(g.tone)}">${esc(g.label)}${tally}</span>` +
+      `<span class="run-detail">${esc(detail)}</span></div>`;
+  }).join('') + '</div>';
 }
 
 // The board half, summarised: what the catalogue says and where the work sits.
@@ -385,14 +450,33 @@ function renderBoard(qa, cards) {
   const col = (name) => cards.filter(t => t.status === name).length;
   const open = cards.filter(t => t.status !== 'done').length;
   const bad = !qa.verified;
-  return `<table><tbody>
-    <tr><td>cases</td><td class="n">${num(qa.cases)}</td></tr>
-    <tr><td>ever executed</td><td class="n">${num(qa.ever_executed)}</td></tr>
-    <tr><td>never run</td><td class="n ${qa.never_executed ? 'hot' : ''}">${num(qa.never_executed)}</td></tr>
-    <tr><td>${esc(qa.run)} — pass / fail</td><td class="n ${v.FAIL ? 'hot' : ''}">${num(v.PASS)} / ${num(v.FAIL)}</td></tr>
-    <tr><td>open cards</td><td class="n">${num(open)}</td></tr>
-    <tr><td>to do · doing · testing</td><td class="n">${num(col('todo'))} · ${num(col('doing'))} · ${num(col('testing'))}</td></tr>
-  </tbody></table>
+  // "cases 176 / ever executed 168 / never run 8" is one fact said three times.
+  // State it once, and draw the proportion — a length is quicker to judge than
+  // a pair of numbers.
+  const cases = qa.cases || 0, ran = qa.ever_executed || 0, never = qa.never_executed || 0;
+  const pass = v.PASS || 0, fail = v.FAIL || 0, judged = pass + fail;
+  const pct = (n, d) => (d ? (n / d) * 100 : 0).toFixed(1);
+  return `
+    <div class="fact">
+      <div class="fact-head"><span>Cases ever run</span>
+        <span class="fact-n">${num(ran)}<span class="of"> of ${num(cases)}</span></span></div>
+      <div class="bar"><span style="width:${pct(ran, cases)}%"></span></div>
+      <p class="fact-note${never ? ' hot' : ''}">${never
+        ? esc(num(never) + (never === 1 ? ' case has' : ' cases have') + ' never been run')
+        : 'Every case has been executed at least once.'}</p>
+    </div>
+    <div class="fact">
+      <div class="fact-head"><span>${esc(qa.run)}</span>
+        <span class="fact-n">${num(pass)} passed<span class="${fail ? 'bad' : 'of'}"> · ${num(fail)} failed</span></span></div>
+      <div class="bar"><span class="bar-pass" style="width:${pct(pass, judged)}%"></span><span class="bar-fail" style="width:${pct(fail, judged)}%"></span></div>
+      <p class="fact-note${fail ? ' hot' : ''}">${fail
+        ? esc(num(fail) + ' failing in this round')
+        : 'Nothing is failing in this round.'}</p>
+    </div>
+    <div class="fact">
+      <div class="fact-head"><span>Open cards</span><span class="fact-n">${num(open)}</span></div>
+      <p class="fact-note">${num(col('todo'))} to do · ${num(col('doing'))} in progress · ${num(col('testing'))} in testing</p>
+    </div>
   <p class="hint ${bad ? 'err' : ''}">${bad
     ? esc((qa.problems || []).length + ' traceability problem(s) — a shipped entry point has no case')
     : (qa.traced

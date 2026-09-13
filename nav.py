@@ -19,7 +19,7 @@ CSS = """
      light scrollbars — a white bar down the right of a black page — and light
      form controls to go with them. */
   color-scheme:dark;
-  --cnav-h:56px; --console-top:22px;
+  --cnav-h:64px; --console-top:22px;
   --cnav-ink:#e8eaf0;      /* what you read */
   --cnav-dim:#8b93a7;      /* what you read second */
   --cnav-faint:#636b7f;    /* what you read only when you look for it */
@@ -68,7 +68,7 @@ CSS = """
 
 /* --- what this is --- */
 .cnav .brand{display:flex;align-items:center;gap:6px;align-self:center;
-  font-size:14.5px;letter-spacing:-.006em;color:var(--cnav-ink);
+  font-size:15.5px;letter-spacing:-.006em;color:var(--cnav-ink);
   text-decoration:none;white-space:nowrap}
 .cnav .brand b{font-weight:640}
 .cnav .brand span{font-weight:400;color:var(--cnav-faint)}
@@ -78,7 +78,7 @@ CSS = """
 /* --- where you are --- */
 .cnav .tabs{display:flex;align-items:stretch;gap:2px}
 .cnav .tabs a{position:relative;display:flex;align-items:center;padding:0 13px;
-  font-size:13.5px;font-weight:500;color:var(--cnav-dim);text-decoration:none;
+  font-size:14px;font-weight:500;color:var(--cnav-dim);text-decoration:none;
   white-space:nowrap;transition:color .13s ease}
 .cnav .tabs a:hover{color:var(--cnav-ink);text-decoration:none}
 /* The underline sits on the header's own bottom edge rather than under the
