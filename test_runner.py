@@ -104,6 +104,48 @@ class ServicePresentationContractTest(unittest.TestCase):
         self.assertTrue(services["api"]["presentation"]["is_problem"])
 
 
+class ServiceGroupPresentationTest(unittest.TestCase):
+    @staticmethod
+    def member(state):
+        return {"presentation": {"state": state, **runner.SERVICE_PRESENTATIONS[state]}}
+
+    def test_all_answering_members_are_not_a_problem_and_name_the_count(self):
+        value = runner.present_service_group([
+            self.member("port_answering"), self.member("port_answering")])
+        self.assertEqual("port_answering", value["state"])
+        self.assertEqual("2 of 2 running", value["label"])
+        self.assertFalse(value["is_problem"])
+
+    def test_one_failing_member_makes_the_group_a_problem(self):
+        value = runner.present_service_group([
+            self.member("port_answering"), self.member("port_unavailable")])
+        self.assertEqual("port_unavailable", value["state"])
+        self.assertEqual("1 of 2 running", value["label"])
+        self.assertTrue(value["is_problem"])
+
+    def test_expected_or_never_started_absence_does_not_make_group_a_problem(self):
+        for absent in ("normal_absence", "not_started"):
+            with self.subTest(absent=absent):
+                value = runner.present_service_group([
+                    self.member("port_answering"), self.member(absent)])
+                self.assertEqual("1 of 2 running", value["label"])
+                self.assertFalse(value["is_problem"])
+
+    def test_full_only_member_invalidates_all_declared_groups(self):
+        topology = {
+            "tiers": ["One"],
+            "nodes": [
+                {"id": "a", "tier": "One", "kind": "external", "full_only": True},
+                {"id": "b", "tier": "One", "kind": "external"},
+            ],
+            "groups": [{"id": "pair", "tier": "One", "members": ["a", "b"]}],
+            "edges": [],
+        }
+        with patch.object(runner.project, "CONFIG", {"topology": topology}):
+            state = runner.topology_state([])
+        self.assertEqual([], state["groups"])
+
+
 class ServicePresentationTest(unittest.TestCase):
     def test_live_service_without_port_is_running_and_not_a_problem(self) -> None:
         state = runner.present_service({"service": True}, live_run=object())

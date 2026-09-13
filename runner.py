@@ -658,6 +658,26 @@ def present_service(script, live_run=None, is_port_open=None):
     return {"state": state, **SERVICE_PRESENTATIONS[state]}
 
 
+def present_service_group(members):
+    """Roll member observations into one presentation without losing their count."""
+    presentations = [member.get("presentation") or {} for member in members]
+    running = sum(item.get("state") in ("port_answering", "running_unchecked")
+                  for item in presentations)
+    if any(item.get("is_problem") for item in presentations):
+        state = "port_unavailable"
+    elif running == len(presentations) and presentations and all(
+            item.get("state") == "port_answering" for item in presentations):
+        state = "port_answering"
+    elif running:
+        state = "running_unchecked"
+    elif any(item.get("state") == "normal_absence" for item in presentations):
+        state = "normal_absence"
+    else:
+        state = "not_started"
+    return {"state": state, **SERVICE_PRESENTATIONS[state],
+            "label": "%d of %d running" % (running, len(presentations))}
+
+
 DOCKER_TTL = 5.0
 DOCKER_TIMEOUT = 1.0
 _DOCKER_LOCK = threading.Lock()
@@ -704,6 +724,7 @@ def topology_state(scripts):
     nodes = declared.get("nodes") if isinstance(declared.get("nodes"), list) else []
     tiers = declared.get("tiers") if isinstance(declared.get("tiers"), list) else []
     edges = declared.get("edges") if isinstance(declared.get("edges"), list) else []
+    groups = declared.get("groups") if isinstance(declared.get("groups"), list) else []
     by_script = {script["id"]: script for script in scripts}
     docker = docker_containers() if any(node.get("kind") == "container" for node in nodes) else None
     checked = time.time()
@@ -749,7 +770,27 @@ def topology_state(scripts):
             elif kind == "script" and node.get("port"):
                 node["link"] = "http://localhost:%s" % node["port"]
         rendered.append(node)
-    return {"tiers": tiers, "nodes": rendered, "edges": edges}
+    by_id = {node["id"]: node for node in rendered}
+    member_ids = {member for group in groups if isinstance(group, dict)
+                  for member in group.get("members", []) if isinstance(member, str)}
+    contradictory = any(by_id.get(member, {}).get("full_only") for member in member_ids)
+    rendered_groups = []
+    if not contradictory:
+        for declared_group in groups:
+            if not isinstance(declared_group, dict) or not declared_group.get("id"):
+                continue
+            members = [by_id[member] for member in declared_group.get("members", [])
+                       if member in by_id]
+            if not members:
+                continue
+            group = dict(declared_group)
+            group["kind"] = "group"
+            group["members"] = members
+            group["presentation"] = present_service_group(members)
+            group["checked"] = max(
+                (member.get("checked") or 0 for member in members), default=0) or None
+            rendered_groups.append(group)
+    return {"tiers": tiers, "nodes": rendered, "groups": rendered_groups, "edges": edges}
 
 
 def live_run_for(script_id):

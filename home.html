@@ -48,13 +48,22 @@
   a.service-chip:hover, button.service-chip:hover { background: var(--panel-2); }
   a.service-chip:hover .port, button.service-chip:hover .port { color: var(--accent); }
   a.service-chip:focus-visible, button.service-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  @media (prefers-reduced-motion: reduce) { a.service-chip, button.service-chip { transition: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    a.service-chip, button.service-chip, .topology-view-switch button { transition: none; }
+  }
   .service-chip .port { font: 11.5px/1 var(--mono); color: var(--muted); }
   .service-chip .state { font-size: 11px; color: var(--faint); }
   .status-verdict { display: flex; align-items: baseline; gap: 7px; margin-inline-start: auto;
                     white-space: nowrap; color: var(--muted); font-size: 12px; }
   .status-verdict strong { color: var(--text); font-weight: 600; }
   .status-verdict strong.bad { color: var(--fail); }
+  .topology-view-switch { display: inline-flex; align-self: center; margin-inline-start: 5px;
+                          padding: 2px; border: 1px solid var(--line); border-radius: 7px;
+                          background: var(--panel); }
+  .topology-view-switch button { min-height: 26px; padding: 3px 9px; border: 0; border-radius: 5px;
+                                 background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
+  .topology-view-switch button[aria-pressed="true"] { background: var(--line); color: var(--text); }
+  .topology-view-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .status-note { margin: 8px 0 0; color: var(--faint); font-size: 10.5px; text-align: right; }
   body.local-topology .status-items { display: none; }
   body.local-topology .status-verdict { margin-inline-start: 0; }
@@ -101,6 +110,10 @@
   .topology-tooltip p { margin: 5px 0 0; color: var(--muted); font-size: 11.5px; }
   .topology-tooltip .observed { color: var(--text); }
   .topology-tooltip .meta { font-family: var(--mono); font-size: 10.5px; overflow-wrap: anywhere; }
+  .topology-tooltip .group-members { margin: 9px 0 0; padding: 0; list-style: none; }
+  .topology-tooltip .group-members li { display: flex; justify-content: space-between; gap: 12px;
+                                        padding: 5px 0; border-top: 1px solid var(--line); font-size: 11.5px; }
+  .topology-tooltip .group-members span { color: var(--muted); white-space: nowrap; }
   .topology-tooltip .warning { padding: 7px 9px; border: 1px solid var(--warn); border-radius: 7px;
                                color: var(--warn); font-weight: 700; }
   .topology-tooltip a, .topology-tooltip button { display: inline-flex; margin-top: 9px; min-height: 32px;
@@ -288,6 +301,10 @@
       <div class="status-verdict">
         <strong id="status-sentence">Reading current state…</strong>
         <span id="status-counts"></span>
+        <div class="topology-view-switch" id="topology-view-switch" role="group" aria-label="Service map view" hidden>
+          <button type="button" data-topology-view="simple" aria-pressed="true">Simple</button>
+          <button type="button" data-topology-view="full" aria-pressed="false">Full</button>
+        </div>
         <button class="recheck" id="recheck" hidden>re-check</button>
       </div>
     </div>
@@ -346,6 +363,11 @@ const ENV = window.CONSOLE_ENV || 'Local';
 const IS_PROD = ENV === 'Production';
 const num = (n) => (n ?? 0).toLocaleString();
 const current = { scripts: [], runs: [], topology: null, git: null, qa: null, cards: [], problems: [], prod: null, repo: '' };
+let topologyView = 'simple';
+try {
+  const savedTopologyView = localStorage.getItem('console-topology-view');
+  if (savedTopologyView === 'simple' || savedTopologyView === 'full') topologyView = savedTopologyView;
+} catch (e) { /* storage is optional; Simple remains the default */ }
 
 // Script commands are shell — quotes, angle brackets, the lot. Interpolated raw they close
 // the attribute they sit in and spill the rest of the script onto the page.
@@ -418,6 +440,32 @@ function checkedAgo(checked) {
   return `checked ${seconds}s ago`;
 }
 
+function topologyForView(topology, view) {
+  if (view === 'full') return topology;
+  const memberToGroup = new Map();
+  (topology.groups || []).forEach(group => {
+    (group.members || []).forEach(member => memberToGroup.set(member.id, group.id));
+  });
+  const nodes = [
+    ...(topology.groups || []),
+    ...(topology.nodes || []).filter(node => !node.full_only && !memberToGroup.has(node.id)),
+  ];
+  const visible = new Set(nodes.map(node => node.id));
+  const seen = new Set();
+  const edges = (topology.edges || []).map(edge => ({
+    ...edge,
+    from: memberToGroup.get(edge.from) || edge.from,
+    to: memberToGroup.get(edge.to) || edge.to,
+  })).filter(edge => {
+    if (edge.from === edge.to || !visible.has(edge.from) || !visible.has(edge.to)) return false;
+    const key = `${edge.from}\u0000${edge.to}\u0000${edge.label || ''}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return {...topology, nodes, edges};
+}
+
 function topologyLayout(topology, compact) {
   const width = compact ? 620 : 1100;
   const positions = new Map();
@@ -432,12 +480,18 @@ function topologyLayout(topology, compact) {
       y += 42 + nodes.length * 76;
     } else {
       const gap = 14, left = 80;
-      const nodeWidth = Math.min(230, (width - left - 24 - gap * (nodes.length - 1)) / nodes.length);
-      const rowWidth = nodeWidth * nodes.length + gap * (nodes.length - 1);
+      const available = width - left - 24 - gap * (nodes.length - 1);
+      const wanted = nodes.map(node => Math.max(132,
+        String(node.name || node.id).length * 6.5 + 42));
+      const wantedTotal = wanted.reduce((sum, value) => sum + value, 0);
+      const widths = wantedTotal <= available ? wanted : wanted.map(value => value * available / wantedTotal);
+      const rowWidth = widths.reduce((sum, value) => sum + value, 0) + gap * (nodes.length - 1);
       const start = left + Math.max(0, (width - left - 24 - rowWidth) / 2);
-      nodes.forEach((node, index) => positions.set(node.id, {
-        x: start + index * (nodeWidth + gap), y: y + 22, width: nodeWidth, height: 64,
-      }));
+      let x = start;
+      nodes.forEach((node, index) => {
+        positions.set(node.id, {x, y: y + 22, width: widths[index], height: 64});
+        x += widths[index] + gap;
+      });
       y += 142;
     }
   }
@@ -453,9 +507,17 @@ function topologyTooltip(node) {
     : state.state === 'running_unchecked' && node.reveal
       ? `<button type="button" data-reveal="${esc(node.reveal)}">Bring to front</button>`
       : address ? `<p class="meta">${esc(address)}</p>` : '';
+  const members = node.kind === 'group' ? `<ul class="group-members">${(node.members || []).map(member => {
+    const memberState = member.presentation || {state: 'unchecked'};
+    const name = esc(member.name || member.id);
+    const memberName = member.link
+      ? `<a href="${esc(member.link)}" target="_blank" rel="noopener">${name}</a>` : name;
+    return `<li>${memberName}<span>${esc(memberState.label || topologyStateLabel(memberState.state))}</span></li>`;
+  }).join('')}</ul>` : '';
   return `<h3>${esc(node.name || node.id)}</h3>
     <p>${esc(node.description || 'Declared service.')}</p>
-    <p class="observed">${esc(topologyStateLabel(state.state))}, ${esc(checkedAgo(node.checked))}</p>
+    <p class="observed">${esc(state.label || topologyStateLabel(state.state))}, ${esc(checkedAgo(node.checked))}</p>
+    ${members}
     ${node.script_id ? `<p class="meta">script · ${esc(node.script_id)}</p>` : ''}
     ${container ? `<p class="meta">image · ${esc(container.image)}</p>
       <p class="meta">uptime · ${esc(container.status)}</p>` : ''}
@@ -511,10 +573,16 @@ function renderTopology(topology) {
   const root = $('topology');
   if (!topology || !(topology.nodes || []).length) {
     root.hidden = true;
+    $('topology-view-switch').hidden = true;
     return;
   }
   root.hidden = false;
   document.body.classList.add('local-topology');
+  $('topology-view-switch').hidden = false;
+  document.querySelectorAll('[data-topology-view]').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.topologyView === topologyView));
+  });
+  topology = topologyForView(topology, topologyView);
   const canvas = $('topology-canvas');
   if ($('topology-tooltip').contains(document.activeElement)) return;
   const focused = document.activeElement?.closest?.('.topology .node')?.dataset.node;
@@ -549,16 +617,14 @@ function renderTopology(topology) {
     if (!pos) return '';
     const state = node.presentation?.state || 'unchecked';
     const name = String(node.name || node.id);
-    const max = compact ? 42 : Math.max(12, Math.floor(pos.width / 8));
-    const shown = name.length > max ? name.slice(0, max - 1) + '…' : name;
     const kind = node.kind === 'container' ? 'DOCKER' : String(node.kind || 'external').toUpperCase();
     return `<g class="node state-${esc(state)}" data-node="${esc(node.id)}" data-index="${index}"
         tabindex="0" role="group" aria-label="${esc(name)}, ${esc(topologyStateLabel(state))}">
       <rect class="node-box" x="${pos.x}" y="${pos.y}" width="${pos.width}" height="${pos.height}" />
       <circle class="state-dot" cx="${pos.x + 16}" cy="${pos.y + 18}" />
-      <text class="node-name" x="${pos.x + 28}" y="${pos.y + 22}">${esc(shown)}</text>
+      <text class="node-name" x="${pos.x + 28}" y="${pos.y + 22}">${esc(name)}</text>
       <text class="node-kind" x="${pos.x + 14}" y="${pos.y + 45}">${esc(kind)}</text>
-      <text class="node-state" x="${pos.x + pos.width - 14}" y="${pos.y + 45}" text-anchor="end">${esc(topologyNodeStateLabel(state))}</text>
+      <text class="node-state" x="${pos.x + pos.width - 14}" y="${pos.y + 45}" text-anchor="end">${esc(node.kind === 'group' ? node.presentation.label : topologyNodeStateLabel(state))}</text>
     </g>`;
   }).join('');
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -883,6 +949,14 @@ $('topology-tooltip').addEventListener('pointerenter', () => clearTimeout(topolo
 $('topology-tooltip').addEventListener('pointerleave', scheduleTopologyTooltipClose);
 $('topology-tooltip').addEventListener('focusout', event => {
   if (!event.currentTarget.contains(event.relatedTarget)) scheduleTopologyTooltipClose();
+});
+
+$('topology-view-switch').addEventListener('click', event => {
+  const button = event.target.closest('button[data-topology-view]');
+  if (!button || button.dataset.topologyView === topologyView) return;
+  topologyView = button.dataset.topologyView;
+  try { localStorage.setItem('console-topology-view', topologyView); } catch (e) {}
+  renderTopology(current.topology);
 });
 
 let topologyResizeTimer = null;

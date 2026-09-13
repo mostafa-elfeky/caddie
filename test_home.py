@@ -1,5 +1,7 @@
 from pathlib import Path
+import json
 import re
+import subprocess
 import unittest
 
 import runner
@@ -9,6 +11,16 @@ HOME = Path(__file__).with_name('home.html').read_text()
 
 
 class HomePageContractTest(unittest.TestCase):
+    @staticmethod
+    def topology_views(topology):
+        function = HOME[HOME.index('function topologyForView'):HOME.index('function topologyLayout')]
+        script = function + '\nconst topology = ' + json.dumps(topology) + ''';
+console.log(JSON.stringify({simple: topologyForView(topology, 'simple'),
+                            full: topologyForView(topology, 'full')}));'''
+        result = subprocess.run(
+            ['node', '-e', script], capture_output=True, text=True, check=True)
+        return json.loads(result.stdout)
+
     def test_runs_consume_shared_presentation_without_classifying_exit_codes(self):
         start = HOME.index('function renderRuns')
         end = HOME.index('async function refreshBoard', start)
@@ -121,6 +133,66 @@ class HomePageContractTest(unittest.TestCase):
     def test_verdict_sentence_still_comes_from_render_service_summary(self):
         refresh = HOME[HOME.index('async function refreshState'):HOME.index('async function refreshProd')]
         self.assertIn('renderServiceSummary(s.topology?.nodes || s.scripts || [])', refresh)
+
+    def test_simple_view_folds_and_deduplicates_member_edges(self):
+        topology = {
+            'tiers': ['Clients', 'Application'],
+            'nodes': [
+                {'id': 'web', 'tier': 'Clients'},
+                {'id': 'ios', 'tier': 'Clients'},
+                {'id': 'android', 'tier': 'Clients'},
+                {'id': 'api', 'tier': 'Application'},
+            ],
+            'groups': [{'id': 'apps', 'tier': 'Clients', 'members': [
+                {'id': 'web'}, {'id': 'ios'}, {'id': 'android'}]}],
+            'edges': [
+                {'from': 'web', 'to': 'api', 'label': 'REST'},
+                {'from': 'ios', 'to': 'api', 'label': 'REST'},
+                {'from': 'android', 'to': 'api', 'label': 'REST'},
+            ],
+        }
+        views = self.topology_views(topology)
+        self.assertEqual(['apps', 'api'], [node['id'] for node in views['simple']['nodes']])
+        self.assertEqual(
+            [{'from': 'apps', 'to': 'api', 'label': 'REST'}], views['simple']['edges'])
+        self.assertEqual(4, len(views['full']['nodes']))
+        self.assertEqual(3, len(views['full']['edges']))
+
+    def test_full_only_node_and_its_edges_exist_only_in_full(self):
+        topology = {
+            'tiers': ['One'],
+            'nodes': [{'id': 'main', 'tier': 'One'},
+                      {'id': 'extra', 'tier': 'One', 'full_only': True}],
+            'groups': [],
+            'edges': [{'from': 'extra', 'to': 'main', 'label': 'HTTP'}],
+        }
+        views = self.topology_views(topology)
+        self.assertEqual(['main'], [node['id'] for node in views['simple']['nodes']])
+        self.assertEqual([], views['simple']['edges'])
+        self.assertEqual(['main', 'extra'], [node['id'] for node in views['full']['nodes']])
+        self.assertEqual(1, len(views['full']['edges']))
+
+    def test_simple_is_the_unstored_default_and_switch_does_not_refetch(self):
+        self.assertIn("let topologyView = 'simple';", HOME)
+        self.assertIn("localStorage.getItem('console-topology-view')", HOME)
+        switch = HOME[HOME.index("$('topology-view-switch').addEventListener"):
+                      HOME.index('let topologyResizeTimer')]
+        self.assertIn('renderTopology(current.topology)', switch)
+        self.assertNotIn('fetch(', switch)
+        self.assertIn('aria-pressed="true">Simple', HOME)
+
+    def test_declared_node_names_are_not_truncated(self):
+        renderer = HOME[HOME.index('function renderTopology'):HOME.index('function problemsFor')]
+        self.assertIn('${esc(name)}</text>', renderer)
+        self.assertNotIn('name.slice', renderer)
+        self.assertNotIn("+ '…'", renderer)
+
+    def test_group_tooltip_keeps_each_member_state_and_link(self):
+        tooltip = HOME[HOME.index('function topologyTooltip'):HOME.index('let topologyCloseTimer')]
+        self.assertIn("node.kind === 'group'", tooltip)
+        self.assertIn('member.presentation', tooltip)
+        self.assertIn('member.link', tooltip)
+        self.assertIn('group-members', tooltip)
 
     def test_a_map_link_is_received_from_the_resolved_node(self):
         tooltip = HOME[HOME.index('function topologyTooltip'):HOME.index('let topologyCloseTimer')]

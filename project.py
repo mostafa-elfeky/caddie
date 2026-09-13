@@ -106,7 +106,7 @@ DEFAULTS: dict = {
     # A project may declare a service map. The engine only supplies layout-
     # neutral observations for it; names and relationships stay with the
     # project that knows them.
-    "topology": {"tiers": [], "nodes": [], "edges": []},
+    "topology": {"tiers": [], "nodes": [], "groups": [], "edges": []},
 }
 
 
