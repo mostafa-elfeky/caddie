@@ -167,6 +167,49 @@ def _git(*args):
     return out.stdout.strip() if out.returncode == 0 else ""
 
 
+# A count of changed files says how much moved; it never says where. These two
+# answer "what have I been doing" without anyone opening a terminal: the last
+# few commits, and which parts of the tree the uncommitted work is sitting in.
+RECENT_COMMITS = 5
+TOP_AREAS = 4
+
+
+def _recent_commits(limit=RECENT_COMMITS):
+    raw = _git("log", "-%d" % limit, "--format=%h\x1f%s\x1f%cr")
+    out = []
+    for line in raw.split("\n"):
+        if not line.strip():
+            continue
+        parts = line.split("\x1f")
+        out.append({
+            "commit": parts[0],
+            "subject": parts[1] if len(parts) > 1 else "",
+            "when": parts[2] if len(parts) > 2 else "",
+        })
+    return out
+
+
+def _changed_areas(porcelain_lines, limit=TOP_AREAS):
+    """Group uncommitted paths by the directory a person would name.
+
+    Two segments, because one is too coarse to mean anything in a monorepo
+    ("apps" is not an answer) and three is already implementation detail.
+    """
+    counts = {}
+    for line in porcelain_lines:
+        path = line[3:].strip().strip('"')
+        if " -> " in path:                       # a rename reports both sides
+            path = path.split(" -> ", 1)[1]
+        if not path:
+            continue
+        parts = [p for p in path.split("/") if p]
+        area = "/".join(parts[:2]) if len(parts) > 2 else (
+            parts[0] if len(parts) > 1 else "repository root")
+        counts[area] = counts.get(area, 0) + 1
+    ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    return [{"path": name, "files": n} for name, n in ranked[:limit]]
+
+
 def repo():
     with _repo_lock:
         if _repo_cache["value"] and time.time() - _repo_cache["read"] < REPO_TTL:
@@ -182,6 +225,8 @@ def repo():
             "commit": subject[0] if subject else "",
             "subject": subject[1] if len(subject) > 1 else "",
             "when": subject[2] if len(subject) > 2 else "",
+            "recent": _recent_commits(),
+            "areas": _changed_areas(dirty),
         }
     except Exception as exc:
         value = {"error": type(exc).__name__}

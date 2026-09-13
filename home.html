@@ -56,8 +56,22 @@
   .status-verdict strong { color: var(--text); font-weight: 600; }
   .status-verdict strong.bad { color: var(--fail); }
   .status-note { margin: 8px 0 0; color: var(--faint); font-size: 10.5px; text-align: right; }
-  .overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px;
+  .overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;
               margin-top: 30px; }
+  .areas { display: flex; flex-wrap: wrap; gap: 5px 8px; margin: 2px 0 10px; }
+  .areas > span { display: inline-flex; align-items: baseline; gap: 5px;
+                  padding: 3px 7px; border: 1px solid var(--line); border-radius: 5px;
+                  font: 11.5px/1.4 var(--mono); color: var(--muted); min-width: 0; }
+  .areas .area-n { color: var(--faint); font-size: 10.5px; }
+  .commits { margin: 0; padding: 0; list-style: none; }
+  .commits li { display: flex; align-items: baseline; gap: 9px;
+                border-top: 1px solid var(--line); padding: 6px 0; min-width: 0; }
+  .commits li:first-child { border-top: 0; }
+  .commits .sha { font: 11.5px/1 var(--mono); color: var(--accent); flex: none; }
+  .commits .commit-subject { color: var(--muted); font-size: 12.5px; min-width: 0;
+                             overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .commits .commit-when { margin-inline-start: auto; color: var(--faint); font-size: 11px;
+                          white-space: nowrap; flex: none; }
   .card-bars { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
   .card-bars .summary-state { margin: 0 0 6px; }
   .card-bars > :last-child { margin-bottom: 0; }
@@ -105,20 +119,21 @@
     letter-spacing: .1em; color: var(--faint); font-weight: 600;
   }
   .hint { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+  .hint.bad { color: var(--fail); }
   /* Which project this console is pointed at. Folded away because it does not
      change, but on the page because "am I looking at the right checkout" is a
      question the front door should answer. */
-  .project-location { margin: 12px 0 0; }
-  .project-location > summary { font-size: 11.5px; color: var(--muted); cursor: pointer;
-                                list-style: none; display: flex; align-items: center; gap: 6px; }
-  .project-location > summary::-webkit-details-marker { display: none; }
-  .project-location > summary::before { content: "\25B8"; color: var(--faint); font-size: 9px;
-                                        transition: transform .12s ease; }
-  .project-location[open] > summary::before { transform: rotate(90deg); }
-  .project-location > summary:hover { color: var(--text); }
-  .project-location .path { margin: 8px 0 0; font: 11.5px/1.5 var(--mono); color: var(--faint);
-                            overflow-wrap: anywhere; }
-  @media (prefers-reduced-motion: reduce) { .project-location > summary::before { transition: none; } }
+  /* The path is the one thing on this page a reader may want to copy into a
+     terminal, so it is set to be read character by character, not skimmed. */
+  /* The path is the one thing on this page a reader may want to copy into a
+     terminal, so it is set to be read character by character, not skimmed. */
+  .where { margin: 4px 0 0; }
+  .where dt { color: var(--faint); font-size: 10.5px; letter-spacing: .06em;
+              text-transform: uppercase; margin-top: 10px; }
+  .where dt:first-child { margin-top: 0; }
+  .where dd { margin: 3px 0 0; }
+  .path { font: 12.5px/1.6 var(--mono); color: var(--text); overflow-wrap: anywhere; }
+  button.action { font: inherit; cursor: pointer; }
 
   .recheck {
     border: 1px solid var(--line); background: var(--panel-2);
@@ -237,8 +252,6 @@
     <section>
       <h2 id="git-title">This working copy</h2>
       <div id="git"><p class="hint">reading git…</p></div>
-      <details class="project-location"><summary>Project location</summary>
-        <p class="path" id="project-root" dir="ltr">reading…</p></details>
       <p class="hint" id="git-note">The branch these pages are served from — not what production
         is running.</p>
     </section>
@@ -261,7 +274,7 @@ const $ = (id) => document.getElementById(id);
 const ENV = window.CONSOLE_ENV || 'Local';
 const IS_PROD = ENV === 'Production';
 const num = (n) => (n ?? 0).toLocaleString();
-const current = { scripts: [], runs: [], git: null, qa: null, cards: [], problems: [], prod: null };
+const current = { scripts: [], runs: [], git: null, qa: null, cards: [], problems: [], prod: null, repo: '' };
 
 // Script commands are shell — quotes, angle brackets, the lot. Interpolated raw they close
 // the attribute they sit in and spill the rest of the script onto the page.
@@ -325,50 +338,47 @@ function problemsFor(scripts) {
 
 function renderBuilderOverview() {
   const local = current.scripts.filter(script => (script.env || 'Local') === 'Local');
-  const services = local.filter(script => script.service);
-  const previews = services.filter(script => script.presentation?.state === 'port_answering');
   const failures = problemsFor(current.scripts);
-  const down = services.filter(script => script.presentation?.is_problem);
   const git = current.git;
   const qa = current.qa;
   const verdicts = qa?.verdicts || {};
-  const displayName = service => String(service?.name || 'app').replace(/\s+dev$/i, '').replace(/\s*\([^)]*\)\s*$/, '');
-  const app = previews[0];
-  const visible = previews.length > 1 ? [previews[0], previews[previews.length - 1]] : previews;
-  const answers = visible.map((service, index) => `${index ? 'the ' : ''}${esc(displayName(service))} answers on :${Number(service.port)}`);
-  const answerText = answers.length > 1 ? `${answers[0]} and ${answers[1]}.`
-    : answers.length ? `${answers[0]}.` : services.length ? 'No local app port is responding yet.' : 'No local app service is configured yet.';
-  const changeText = !git ? 'Reading the working copy…' : `${num(git.dirty)} files changed and ${num(git.untracked)} untracked on ${esc(git.branch)}, since "${esc(git.subject)}" ${esc(git.when)}.`;
+  const changeText = !git ? 'Reading the working copy…'
+    : `${num(git.dirty)} files changed and ${num(git.untracked)} untracked on ${esc(git.branch)}.`;
   const envRuns = current.runs.filter(run => {
     const script = local.find(item => item.id === run.script_id);
     return script && (script.env || 'Local') === 'Local';
   });
   const stopped = envRuns.filter(run => run.presentation?.label === 'stopped').slice(0, 7).length;
-  const runText = failures.length ? `${num(failures.length)} ${failures.length === 1 ? 'run has' : 'runs have'} failed.` : 'No run has failed.';
-  const stoppedText = stopped ? `The last ${num(stopped)} were stopped by you, not by an error.` : '';
-  const qaText = qa ? `${num(verdicts.FAIL)} QA cases are failing this round, and ${num(qa.never_executed)} have never run.` : 'Reading QA…';
-  // "Open my app" used to live here, restating the strip above it and adding a
-  // button. The chips are links now, so the card was duplication — the slot
-  // goes to the two questions the page could not answer without leaving it.
+  // "What's wrong right now" carried the failed-run count and was removed as a
+  // card. The count is not removed with it: it moves to the runs it counts,
+  // where the reader can act on it without a second card restating the first.
+  const failed = failures.length
+    ? `${num(failures.length)} ${failures.length === 1 ? 'run has' : 'runs have'} failed.`
+    : 'No run has failed.';
+  const stoppedText = stopped ? ` The last ${num(stopped)} were stopped by you, not by an error.` : '';
+  $('runs-note').textContent = failed + stoppedText
+    + ' Dev servers, builds and tests — what the Scripts page lists under Local.';
+  $('runs-note').className = failures.length ? 'hint bad' : 'hint';
   const cases = qa?.cases || 0, everRun = qa?.ever_executed || 0;
   const pass = verdicts.PASS || 0, fail = verdicts.FAIL || 0, judged = pass + fail;
   const pct = (n, d) => (d ? (n / d) * 100 : 0).toFixed(1);
-  const col = name => current.cards.filter(card => card.status === name).length;
-  const openCards = current.cards.filter(card => card.status !== 'done').length;
-  const boardText = current.cards.length
-    ? `${num(openCards)} cards are open — ${num(col('todo'))} to do, ${num(col('doing'))} in progress, ${num(col('testing'))} in testing.`
-    : 'Reading the board…';
   const provedText = qa
     ? `${num(everRun)} of ${num(cases)} cases have ever been run.`
     : 'Reading QA…';
-  return `<section><h2>Check my changes</h2><p class="overview-copy">${changeText}</p>
-      <div class="card-action"><a class="action" href="/studio">Review in Workspace</a></div></section>
-    <section><h2>What's wrong right now</h2><p class="overview-copy">${runText} ${stoppedText}</p>
-      ${down.length ? `<p class="summary-state bad">${down.map(service => `${esc(displayName(service))} is not running.`).join(' ')}</p>` : ''}
-      <p class="summary-state ${(verdicts.FAIL || 0) > 0 ? 'bad' : ''}">${qaText}</p>
-      <div class="card-action"><a class="action" href="/qa">See the ${num(verdicts.FAIL)}</a></div></section>
-    <section><h2>What is being worked on</h2><p class="overview-copy">${boardText}</p>
-      <div class="card-action"><a class="action" href="/tasks">Open the board</a></div></section>
+  const recent = (git?.recent || []).slice(0, 4);
+  const areas = git?.areas || [];
+  const areaText = areas.length
+    ? areas.map(area => `<span>${esc(area.path)}<span class="area-n">${num(area.files)}</span></span>`).join('')
+    : '';
+  return `<section><h2>Where this project lives</h2>
+      <p class="overview-copy">Every page here reads one folder. Scripts, the board and QA
+        all come from it, so this is the answer to "which checkout am I looking at".</p>
+      <dl class="where">
+        <dt>Project root</dt><dd class="path" dir="ltr">${esc(current.repo || 'reading…')}</dd>
+        <dt>Served from</dt><dd class="path" dir="ltr">${esc(location.host)}</dd>
+      </dl>
+      <div class="card-action"><button type="button" class="action" id="copy-root"
+        data-path="${esc(current.repo || '')}">Copy path</button></div></section>
     <section><h2>What has been proved</h2><p class="overview-copy">${provedText}</p>
       <div class="card-bars">
         <div class="bar"><span style="width:${pct(everRun, cases)}%"></span></div>
@@ -380,7 +390,15 @@ function renderBuilderOverview() {
         <div class="bar"><span class="bar-pass" style="width:${pct(pass, judged)}%"></span><span class="bar-fail" style="width:${pct(fail, judged)}%"></span></div>
         <p class="summary-state">${num(pass)} passed · ${num(fail)} failed${qa?.run && qa.run !== 'current' ? ' in ' + esc(qa.run) : ' in this round'}</p>
       </div>
-      <div class="card-action"><a class="action" href="/qa">Open QA cases</a></div></section>`;
+      <div class="card-action"><a class="action" href="/qa">Open QA cases</a></div></section>
+    <section><h2>Check my changes</h2>
+      <p class="overview-copy">${changeText}</p>
+      ${areaText ? `<div class="areas">${areaText}</div>` : ''}
+      ${recent.length ? `<ol class="commits">${recent.map(commit => `<li>
+        <span class="sha">${esc(commit.commit)}</span>
+        <span class="commit-subject">${esc(commit.subject)}</span>
+        <span class="commit-when">${esc(commit.when)}</span></li>`).join('')}</ol>` : ''}
+      <div class="card-action"><a class="action" href="/studio">Review in Workspace</a></div></section>`;
 }
 
 function renderProductionOverview() {
@@ -524,7 +542,7 @@ async function refreshState() {
     current.scripts = s.scripts || [];
     current.runs = s.runs || [];
     current.problems = problems || [];
-    if (s.repo) $('project-root').textContent = s.repo;
+    if (s.repo) current.repo = s.repo;
     $('runs').innerHTML = renderRuns(s.runs || [], s.scripts || []);
     if (!IS_PROD) {
       $('services').innerHTML = renderServices(s.scripts || []);
@@ -574,9 +592,8 @@ async function refreshGit() {
 // socket a second, so neither should run for a panel nobody is looking at.
 $('recheck').hidden = !IS_PROD;
 $('runs-title').textContent = IS_PROD ? 'Recent production runs' : 'Recent local runs';
-$('runs-note').textContent = IS_PROD
-  ? 'Deploys, smoke checks and log pulls — what the Scripts page lists under Production.'
-  : 'Dev servers, builds and tests — what the Scripts page lists under Local.';
+if (IS_PROD) $('runs-note').textContent =
+  'Deploys, smoke checks and log pulls — what the Scripts page lists under Production.';
 if (IS_PROD) {
   $('git-title').textContent = 'What you would be deploying';
   $('git-note').textContent = 'The branch and commit in this working copy — what a release '
@@ -610,6 +627,22 @@ document.addEventListener('click', async (event) => {
   } finally {
     chip.removeAttribute('aria-busy');
   }
+});
+
+// The overview is rebuilt on every poll too, so the copy button is delegated
+// for the same reason the chips are.
+document.addEventListener('click', async (event) => {
+  const button = event.target.closest('#copy-root[data-path]');
+  if (!button || !button.dataset.path) return;
+  try {
+    await navigator.clipboard.writeText(button.dataset.path);
+    button.textContent = 'Copied';
+  } catch (err) {
+    // No clipboard permission is not a failure worth a red state; the path is
+    // already on screen and selectable.
+    button.textContent = 'Select it above';
+  }
+  setTimeout(() => { button.textContent = 'Copy path'; }, 1600);
 });
 
 refreshState();

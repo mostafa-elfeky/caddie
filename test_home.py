@@ -75,11 +75,29 @@ class HomePageContractTest(unittest.TestCase):
         self.assertIn("button.service-chip[data-reveal]", HOME)
         self.assertIn("'/api/scripts/run'", HOME)
 
-    def test_the_board_and_qa_are_reported_once(self):
+    def test_qa_is_reported_once(self):
         """Two places holding one number is how this page got its worst bugs."""
-        self.assertEqual(HOME.count('<h2>What is being worked on</h2>'), 1)
+        self.assertEqual(HOME.count('<h2>What has been proved</h2>'), 1)
         self.assertNotIn('<h2>QA and tasks</h2>', HOME)
         self.assertNotIn('renderBoard', HOME)
+
+    def test_the_project_root_is_written_in_exactly_one_place(self):
+        """It used to be a disclosure in the git column as well as a card."""
+        self.assertEqual(HOME.count('<h2>Where this project lives</h2>'), 1)
+        self.assertNotIn('project-location', HOME)
+        self.assertNotIn("id=\"project-root\"", HOME)
+
+    def test_the_working_copy_card_shows_commits_and_areas(self):
+        """The card was a single sentence; git already knew more than that."""
+        self.assertIn('git?.recent', HOME)
+        self.assertIn('git?.areas', HOME)
+        self.assertIn('class="commits"', HOME)
+
+    def test_a_failed_run_is_still_reported_after_its_card_was_removed(self):
+        """The count moved to the runs it counts; it did not go away."""
+        self.assertNotIn("<h2>What's wrong right now</h2>", HOME)
+        self.assertIn("runs have", HOME)
+        self.assertIn("$('runs-note')", HOME)
 
     def test_workspace_uses_shared_page_width_and_gutter(self):
         studio = Path(__file__).with_name('studio.html').read_text()
