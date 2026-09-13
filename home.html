@@ -57,7 +57,7 @@
                     white-space: nowrap; color: var(--muted); font-size: 12px; }
   .status-verdict strong { color: var(--text); font-weight: 600; }
   .status-verdict strong.bad { color: var(--fail); }
-  .topology-view-switch { display: inline-flex; align-self: center;
+  .topology-view-switch { display: inline-flex;
                           padding: 2px; border: 1px solid var(--line); border-radius: 7px;
                           background: var(--panel); }
   .topology-view-switch button { min-height: 26px; padding: 3px 9px; border: 0; border-radius: 5px;
@@ -66,7 +66,7 @@
   .topology-view-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .status-note { margin: 8px 0 0; color: var(--faint); font-size: 10.5px; text-align: right; }
   .topology { position: relative; margin-top: 20px; margin-inline: auto; padding: 0; overflow: hidden; }
-  .topology-head { display: flex; align-items: baseline; flex-wrap: wrap;
+  .topology-head { display: flex; align-items: center; flex-wrap: wrap;
                    gap: 10px 18px; padding: 13px 16px 11px; border-bottom: 1px solid var(--line); }
   .topology-head-main { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 18px; min-width: 0; }
   .topology-head .topology-view-switch { flex: none; margin-inline-start: auto; }
@@ -184,8 +184,6 @@
     .dense { grid-template-columns: 1fr; gap: 20px; }
     .status-line { align-items: flex-start; }
     .status-verdict { flex-wrap: wrap; justify-content: flex-end; white-space: normal; }
-    .topology-head { align-items: center; }
-    .topology-head .topology-view-switch { margin-inline-start: auto; }
     .topology svg { min-width: 0; } }
   @media (max-width: 720px) { .status-strip { margin-inline: -12px; padding-inline: 12px; }
     .status-line { display: block; }
@@ -746,9 +744,7 @@ function renderTopology(topology) {
     const body = target.querySelector('.node-body');
     const info = target.querySelector('.node-info');
     const openable = topologyNodeOpenable(node);
-    target.addEventListener('pointerenter', () => showTopologyTooltip(node, target));
     target.addEventListener('pointerleave', scheduleTopologyTooltipClose);
-    target.addEventListener('focusin', () => showTopologyTooltip(node, target));
     target.addEventListener('focusout', event => {
       if (!target.contains(event.relatedTarget) &&
           !$('topology-tooltip').contains(event.relatedTarget)) scheduleTopologyTooltipClose();
@@ -760,6 +756,12 @@ function renderTopology(topology) {
       } else if (node.warn && !window.confirm(node.warn)) {
         event.preventDefault();
       }
+    });
+    info.addEventListener('pointerenter', () => showTopologyTooltip(node, target));
+    info.addEventListener('pointerleave', scheduleTopologyTooltipClose);
+    info.addEventListener('focusin', () => showTopologyTooltip(node, target));
+    info.addEventListener('focusout', event => {
+      if (!$('topology-tooltip').contains(event.relatedTarget)) scheduleTopologyTooltipClose();
     });
     info.addEventListener('click', event => {
       event.preventDefault();

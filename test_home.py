@@ -238,11 +238,15 @@ const num = value => String(value);
         self.assertEqual(30, gap)
         self.assertGreaterEqual((gap - covered) / gap, .6)
 
-    def test_topology_nodes_are_keyboard_reachable_and_share_the_hover_panel(self):
+    def test_only_info_hover_and_focus_open_the_shared_panel(self):
         renderer = HOME[HOME.index('function renderTopology'):HOME.index('function problemsFor')]
         self.assertIn('tabindex="0"', renderer)
-        self.assertIn("target.addEventListener('pointerenter'", renderer)
-        self.assertIn("target.addEventListener('focusin'", renderer)
+        self.assertNotIn("target.addEventListener('pointerenter'", renderer)
+        self.assertNotIn("target.addEventListener('focusin'", renderer)
+        self.assertIn("info.addEventListener('pointerenter'", renderer)
+        self.assertIn("info.addEventListener('pointerleave', scheduleTopologyTooltipClose)", renderer)
+        self.assertIn("info.addEventListener('focusin'", renderer)
+        self.assertIn("info.addEventListener('focusout'", renderer)
         self.assertIn('topology-tooltip', HOME)
 
     def test_node_body_openability_uses_the_resolved_http_link(self):
@@ -266,6 +270,15 @@ const num = value => String(value);
         self.assertGreaterEqual(renderer.count('showTopologyTooltip(node, target)'), 4)
         self.assertIn("event.key !== 'Enter' && event.key !== ' '", renderer)
 
+    def test_inert_body_click_opens_the_panel_while_openable_body_does_not(self):
+        renderer = HOME[HOME.index('function renderTopology'):HOME.index('function problemsFor')]
+        body_click = renderer[renderer.index("body.addEventListener('click'"):
+                              renderer.index("info.addEventListener('pointerenter'")]
+        self.assertIn('if (!openable)', body_click)
+        self.assertIn('showTopologyTooltip(node, target)', body_click)
+        self.assertEqual(1, body_click.count('showTopologyTooltip(node, target)'))
+        self.assertIn('else if (node.warn && !window.confirm(node.warn))', body_click)
+
     def test_warning_is_drawn_and_confirmed_before_its_node_opens(self):
         renderer = HOME[HOME.index('function renderTopology'):HOME.index('function problemsFor')]
         tooltip = HOME[HOME.index('function topologyTooltip'):HOME.index('let topologyCloseTimer')]
@@ -285,6 +298,21 @@ const num = value => String(value);
         self.assertIn('topology-view-switch', header)
         self.assertIn('aria-pressed="true">Simple', header)
         self.assertIn('margin-inline-start: auto', HOME)
+
+    def test_header_centres_its_children_but_keeps_title_and_legend_on_a_baseline(self):
+        head_rule = HOME[HOME.index('.topology-head {'):
+                         HOME.index('.topology-head-main {')]
+        main_rule = HOME[HOME.index('.topology-head-main {'):
+                         HOME.index('.topology-head .topology-view-switch')]
+        switch_rule = HOME[HOME.index('.topology-view-switch {'):
+                           HOME.index('.topology-view-switch button {')]
+        media = HOME[HOME.index('@media (max-width: 900px)'):
+                     HOME.index('@media (max-width: 720px)')]
+        self.assertIn('align-items: center', head_rule)
+        self.assertIn('align-items: baseline', main_rule)
+        self.assertNotIn('align-self', switch_rule)
+        self.assertNotIn('.topology-head {', media)
+        self.assertNotIn('.topology-head .topology-view-switch', media)
 
     def test_service_counts_still_come_from_render_service_summary(self):
         refresh = HOME[HOME.index('async function refreshState'):HOME.index('async function refreshProd')]
