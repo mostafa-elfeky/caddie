@@ -22,12 +22,31 @@ class PackagedPageAssetsTest(unittest.TestCase):
                         source,
                     )
                     for reference in references:
-                        packaged = 'buildcompass/' + reference.lstrip('/')
+                        packaged = 'caddie/' + reference.lstrip('/')
                         self.assertIn(packaged, names, '%s references missing %s' % (page, packaged))
 
                 source_tests = {path.name for path in Path(__file__).parent.glob('test_*.py')}
-                packaged_tests = {Path(name).name for name in names if name.startswith('buildcompass/test_')}
+                packaged_tests = {Path(name).name for name in names if name.startswith('caddie/test_')}
                 self.assertEqual(source_tests, packaged_tests)
+
+    def test_packaged_source_contains_no_legacy_or_project_identity(self):
+        banned = [
+            'build' + 'compass',
+            'cockpit_' + 'project',
+            'rafee' + 'qy',
+            'rafee' + 'ky',
+            'tryn' + 'buy',
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            archive_path = Path(directory) / 'console.zip'
+            public_package.build(archive_path)
+            with zipfile.ZipFile(archive_path) as archive:
+                for name in archive.namelist():
+                    if name.endswith('/') or name.endswith(('.png', '.jpg', '.jpeg', '.gif', '.webp')):
+                        continue
+                    source = archive.read(name).decode('utf-8', 'ignore').casefold()
+                    for old_name in banned:
+                        self.assertNotIn(old_name, source, '%s carries %s' % (name, old_name))
 
 
 if __name__ == '__main__':

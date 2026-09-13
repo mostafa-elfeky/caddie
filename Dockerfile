@@ -10,7 +10,7 @@
 # tools/console/*.py and restarting the container is the whole edit loop, and
 # there is no image to rebuild when a script is added.
 #
-# COCKPIT_PROJECT names the project inside the container. It is the one thing
+# CADDIE_PROJECT names the project inside the container. It is the one thing
 # that has to change to point this image at a different repository — mount it
 # at a different path and set this to match.
 #
@@ -41,13 +41,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     # branch and no commit and gives no clue why.
     && git config --global --add safe.directory /repo
 
-# Compose names a project after the directory it is run from, and in here that
-# directory is /repo. Without this, `docker compose up -d` would not bring up
-# the local stack — it would build a second one called `repo-*` beside it, with
-# a second postgres fighting for 5432. The host runs the same file from
-# .../trynbuy, so this is the name to keep answering to.
-ENV COMPOSE_PROJECT_NAME=trynbuy \
-    COCKPIT_PROJECT=/repo \
+# A project whose scripts invoke Compose supplies COMPOSE_PROJECT_NAME in its
+# own container environment; the engine cannot infer that project-owned name.
+ENV CADDIE_PROJECT=/repo \
     CONSOLE_HOST=0.0.0.0 \
     CONSOLE_PORT=7777 \
     CONSOLE_IN_CONTAINER=1 \

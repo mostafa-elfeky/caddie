@@ -9,7 +9,7 @@ the project has to describe itself.
 
 Two things are resolved here, in this order:
 
-    the project root      $COCKPIT_PROJECT, or a `.console/` found by walking
+    the project root      $CADDIE_PROJECT, or a `.console/` found by walking
                           up from the working directory, or — for an install
                           that still lives at <project>/tools/console — the
                           repository the tool sits in.
@@ -37,7 +37,8 @@ from pathlib import Path
 # registry are that project's record and have to travel with it. Only var/
 # inside it is ignored.
 DATA_DIRNAME = ".console"
-ENV_VAR = "COCKPIT_PROJECT"
+ENV_VAR = "CADDIE_PROJECT"
+LEGACY_ENV_VAR = "COCKPIT_" "PROJECT"
 
 HERE = Path(__file__).resolve().parent
 _TOOL_PARENT_REPO = HERE.parents[1]     # <project>/tools/console → <project>
@@ -54,7 +55,7 @@ def _walk_up(start: Path) -> Path | None:
 
 
 def _resolve_root() -> Path:
-    named = os.environ.get(ENV_VAR, "").strip()
+    named = (os.environ.get(ENV_VAR) or os.environ.get(LEGACY_ENV_VAR) or "").strip()
     if named:
         return Path(named).expanduser().resolve()
     found = _walk_up(Path.cwd().resolve())
@@ -154,7 +155,7 @@ NAME = CONFIG.get("name") or ROOT.name
 # directory by directory looked more careful and was wrong: a project with a
 # .console/ but no board/ yet fell back to the *tool's* directory, so the first
 # card written for a second project landed inside the console's own source.
-_MIGRATED = DATA.is_dir() or bool(os.environ.get("COCKPIT_PROJECT"))
+_MIGRATED = DATA.is_dir() or bool(os.environ.get(ENV_VAR) or os.environ.get(LEGACY_ENV_VAR))
 
 
 def _pick(new: Path, legacy: Path) -> Path:

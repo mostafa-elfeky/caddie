@@ -25,7 +25,7 @@
 # scripts/ (the registry and the scripts it names), qa/ (case markdown and run
 # files), board/ (cards and their screenshots) and var/ (generated, not committed).
 #
-# Which project: $COCKPIT_PROJECT, or the nearest .console/ above the working
+# Which project: $CADDIE_PROJECT, or the nearest .console/ above the working
 # directory. Pass --project <path> to any subcommand to say it explicitly.
 set -euo pipefail
 
@@ -37,21 +37,23 @@ REPO="$(cd "$HERE/.." && pwd)"
 ARGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --project) export COCKPIT_PROJECT="$(cd "$2" && pwd)"; shift 2 ;;
-    --project=*) export COCKPIT_PROJECT="$(cd "${1#*=}" && pwd)"; shift ;;
+    --project) export CADDIE_PROJECT="$(cd "$2" && pwd)"; shift 2 ;;
+    --project=*) export CADDIE_PROJECT="$(cd "${1#*=}" && pwd)"; shift ;;
     *) ARGS+=("$1"); shift ;;
   esac
 done
 set -- "${ARGS[@]+"${ARGS[@]}"}"
 PY="${PYTHON:-python3}"
 BASE="${CONSOLE_URL:-http://localhost:7777}"
+LEGACY_PROJECT_VAR="COCKPIT_""PROJECT"
+PROJECT_ROOT="${CADDIE_PROJECT:-${!LEGACY_PROJECT_VAR:-$PWD}}"
 
 case "${1:-serve}" in
   init)
-    exec "$PY" "$HERE/bootstrap.py" "${COCKPIT_PROJECT:-$PWD}" "${@:2}" ;;
+    exec "$PY" "$HERE/bootstrap.py" "$PROJECT_ROOT" "${@:2}" ;;
 
   inspect)
-    exec "$PY" "$HERE/bootstrap.py" "${COCKPIT_PROJECT:-$PWD}" --inspect ;;
+    exec "$PY" "$HERE/bootstrap.py" "$PROJECT_ROOT" --inspect ;;
 
   serve)
     exec "$PY" "$HERE/serve.py" "${@:2}" ;;

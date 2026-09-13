@@ -218,7 +218,7 @@ def _walk_inbox() -> list[str]:
     """Every log file in the inbox, newest first.
 
     The same globs the pipeline used: `.log`, `.json`, and the rotated logback
-    segments (`rafeeqy-service.log.2026-07-09.0`). `.gz` is skipped — the
+    segments (`api-service.log.2026-07-09.0`). `.gz` is skipped — the
     fetcher already leaves a decompressed copy beside it, so reading both would
     show every rotated line twice.
     """

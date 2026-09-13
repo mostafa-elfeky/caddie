@@ -140,9 +140,9 @@ def mutate(domain, action, args, actor='user'):
 
 def connection(client):
     if client not in {'codex','claude-code'}: raise ValueError('Choose codex or claude-code')
-    root=str(Path(project.ROOT).resolve()); name='buildcompass-'+w.identity()['checkout_id'][:8]
+    root=str(Path(project.ROOT).resolve()); name='caddie-'+w.identity()['checkout_id'][:8]
     adapter=str(Path(__file__).resolve().parent/'mcp_server.py')
-    env={'COCKPIT_PROJECT':root,'CONSOLE_PORT':os.environ.get('CONSOLE_PORT','7777')}
+    env={'CADDIE_PROJECT':root,'CONSOLE_PORT':os.environ.get('CONSOLE_PORT','7777')}
     config={'command':sys.executable,'args':[adapter],'env':env}
     return {'identity':w.identity(),'client':client,'name':name,'entry':config,
             'path':str(Path(root)/('.codex/config.toml' if client=='codex' else '.mcp.json')),
@@ -166,9 +166,9 @@ def install_connection(args,actor):
         owned=json.dumps(entry,sort_keys=True)
     else:
         current=path.read_text() if path.exists() else ''
-        marker=f'# BuildCompass {name}'
+        marker=f'# Caddie {name}'
         if marker in current or f'[mcp_servers.{name}]' in current: raise ValueError('Connection already exists; review it before replacing')
-        owned=marker+'\n'+f'[mcp_servers.{name}]\ncommand = {json.dumps(entry["command"])}\nargs = {json.dumps(entry["args"])}\n'+f'[mcp_servers.{name}.env]\n'+''.join(f'{k} = {json.dumps(v)}\n' for k,v in entry['env'].items())+f'# End BuildCompass {name}\n'
+        owned=marker+'\n'+f'[mcp_servers.{name}]\ncommand = {json.dumps(entry["command"])}\nargs = {json.dumps(entry["args"])}\n'+f'[mcp_servers.{name}.env]\n'+''.join(f'{k} = {json.dumps(v)}\n' for k,v in entry['env'].items())+f'# End Caddie {name}\n'
         path.parent.mkdir(parents=True,exist_ok=True)
         path.write_text(current+('\n' if current else '')+owned)
     with w.database() as conn: w.put(conn,'connection',view['client'],{'path':str(path),'name':name,'owned':owned,'status':'configured_not_tested'})

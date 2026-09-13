@@ -1,5 +1,5 @@
 ---
-name: buildcompass-workflow
+name: caddie-workflow
 description: First-party guidance for project work and evidence.
 license: MIT
 metadata:
@@ -17,4 +17,4 @@ Use `console_workflow` with flat fields `project_id`, `checkout_id`, `action: "c
 
 Use `question.ask` for clarification, `check.propose` with `criterion` and `method` for a pending criterion, and `evidence.add` with `kind: "agent_assertion"` and `summary` for a clearly labeled report. Observed execution evidence requires `kind: "observed_execution"`, a finished task-bound `run_id`, and `summary`; assertions cannot substitute for actual execution. Human answers, approvals, and acceptance belong in the browser.
 
-Finish with `console_workflow`, `action: "handoff.add"`, `goal`, `decisions`, `changed_areas`, `evidence`, `unresolved`, and `next_action`. This records the handoff and releases the lease. These narrow tools write local workflow metadata only. They cannot execute commands, install skills, alter implementation files, approve actions, or accept work. Read bundled skill text with `console_read`, `domain: "skills", section: "content", args: {"skill_id": "buildcompass-workflow"}`.
+Finish with `console_workflow`, `action: "handoff.add"`, `goal`, `decisions`, `changed_areas`, `evidence`, `unresolved`, and `next_action`. This records the handoff and releases the lease. These narrow tools write local workflow metadata only. They cannot execute commands, install skills, alter implementation files, approve actions, or accept work. Read bundled skill text with `console_read`, `domain: "skills", section: "content", args: {"skill_id": "caddie-workflow"}`.

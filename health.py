@@ -4,12 +4,9 @@ The Scripts tab already answers "is the local backend listening" with a TCP
 check per declared port. This module answers the two things that need more than
 a socket:
 
-  prod()  the four read-only HTTP checks `deploy/smoke.sh` makes against
-          askrafeeky.com, minus the ssh container check. They are safe to make
-          as often as you like — the file says so itself: no scrape, no AI call,
-          typeahead reads the catalogue straight out of postgres. Still, this is
-          somebody else's server, so the answer is cached and only ever refreshed
-          in one thread at a time.
+  prod()  the project's declared read-only HTTP checks. They must be safe to
+          repeat. This is still somebody else's server, so the answer is cached
+          and only ever refreshed in one thread at a time.
 
   repo()  branch, last commit, and how much is uncommitted. Cheap, but shelling
           out to git on every 5s poll is not, so it is cached too.

@@ -1,5 +1,5 @@
 ---
-name: buildcompass-data
+name: caddie-data
 description: First-party guidance for data change verification.
 license: MIT
 metadata:

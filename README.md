@@ -1,4 +1,4 @@
-# The console
+# Caddie
 
 One local page for the three things a repository asks every day: **run a
 script**, **say what QA proved**, **say what is being worked on**. Personal
@@ -14,9 +14,9 @@ no login. `pnpm console` from the repo root does the same thing.
 
 ## It is a tool you point at a project
 
-The code here knows nothing about Rafeeqy. Everything about a project lives in
-that project's own `.console/`, and which project that is comes from
-`$COCKPIT_PROJECT`, or `--project`, or — like git finding its root — the
+The code here knows nothing about the project it serves. Everything about a
+project lives in that project's own `.console/`, and which project that is comes from
+`$CADDIE_PROJECT`, or `--project`, or — like git finding its root — the
 nearest `.console/` above the working directory.
 
 | In `<project>/.console/` | What is in it |
@@ -41,9 +41,9 @@ what moved this project's data out of the tool, and is idempotent.
 
 ```jsonc
 {
-  "name": "Rafeeqy",
+  "name": "Example Shop",
   "prod": {
-    "base_url": "https://askrafeeky.com",
+    "base_url": "https://shop.example",
     "checks": [ { "label": "API", "path": "/api/config/settings",
                   "kind": "json", "needle": "rentalMode", "why": "config settings" } ]
   },
@@ -108,11 +108,9 @@ filter — which meant reading the local ports while the bar said Production.
 - **Local** — the TCP check per declared port, the same one the sidebar dots use.
   It tries both loopbacks: vite binds `::1` only, and a v4-only check called the
   backoffice down while it was serving pages.
-- **Production** — the four read-only GETs `deploy/smoke.sh` makes against
-  askrafeeky.com (the app shell, config settings, typeahead through to postgres,
-  the price-drops feed), minus its ssh container check. No scrape, no AI call, so
-  they are safe to repeat; the answer is cached for two minutes and **re-check**
-  forces one. JSON rows are gated on the content type, because Caddy serves
+- **Production** — the read-only GETs declared in `prod.checks`. They must be
+  safe to repeat; the answer is cached for two minutes and **re-check** forces
+  one. JSON rows are gated on the content type, because a reverse proxy may serve
   index.html for anything it does not route — a broken API answers 200 text/html
   and passes a status-code check.
 - **This working copy** — branch, how much is uncommitted, last commit. What is
@@ -172,12 +170,12 @@ request, so a new entry shows up on the next refresh — no restart.
 
 ```json
 {
-  "id": "scraper-deploy",
-  "name": "Deploy scraper to Docker",
+  "id": "worker-deploy",
+  "name": "Deploy worker to Docker",
   "env": "Local",
   "group": "Docker",
-  "cmd": "docker cp services/product-scraper/app trynbuy-product-scraper:/ && docker restart trynbuy-product-scraper",
-  "note": "Editing the 8081 uvicorn does nothing for search"
+  "cmd": "docker cp services/worker/app example-worker:/app && docker restart example-worker",
+  "note": "Copies reviewed worker code into the local container"
 }
 ```
 
@@ -201,9 +199,9 @@ ones. "Deploy to iPhone" uses it to pick the backend:
   "id": "backend", "label": "Backend", "default": "local",
   "choices": [
     {"id": "local", "label": "Local",
-     "env": {"API_BASE_URL": "http://192.168.1.13:8080", "APP_NAME": "Rafeeky Local"}},
+     "env": {"API_BASE_URL": "http://127.0.0.1:8080", "APP_NAME": "Example Local"}},
     {"id": "prod",  "label": "Production",
-     "env": {"API_BASE_URL": "https://askrafeeky.com", "APP_NAME": "Rafeeky"}}
+     "env": {"API_BASE_URL": "https://shop.example", "APP_NAME": "Example"}}
   ]
 }]
 ```
@@ -222,9 +220,8 @@ existing regression command; both selected Spring integration tests declare
 `@MockitoBean SmsSender`, so outbound delivery is impossible:
 
 ```bash
-./gradlew :services:rafeeqy-service:test \
-  --tests 'com.rafeeqy.domain.plan.InviteDeliveryContractIntegrationTest' \
-  --tests 'com.rafeeqy.domain.auth.OtpExposureEnabledIntegrationTest' --console=plain
+./project-test --tests 'invite delivery with mocked SMS' \
+  --tests 'OTP exposure with mocked SMS'
 ```
 
 `OTP_EXPOSE_IN_RESPONSE=true` only controls whether the generated code is echoed
@@ -297,10 +294,6 @@ signed off against a number that means nothing.
 Every verdict also stores the **fingerprint** of the case text it judged. When
 the case is later edited, the board marks that verdict `case edited since`
 rather than letting an old PASS vouch for wording nobody has executed.
-
-The 264 verdicts recorded in Kiwi TCMS in July 2026 were imported once, by
-[`import_kiwi.py`](import_kiwi.py), into sixteen ordinary run files named
-`kiwi-*.json`. That import is read-only against Kiwi and does not need repeating.
 
 ### What `verify` checks
 
@@ -551,7 +544,7 @@ sprints and moves cannot drift between them. `files` is the default, and the
 trade going the other way is worth stating plainly: a database is not in the
 repository, so the board stops arriving in the same diff as the change that
 closes a card, and stops branching with the work. That is the whole reason the
-`Task: T-0286` trailer works, so Rafeeqy itself stays on `files`.
+`Task: T-0286` trailer works, so a project that wants its board in git stays on `files`.
 
 Once something is up, verify it in the real thing rather than by reading code:
 the browser tools against `localhost:5173`, the simulator tools for iOS,

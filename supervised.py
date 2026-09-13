@@ -148,7 +148,7 @@ def _mutate(conn,action,args,actor):
         if runner.port_open(port): raise ValueError('This port is already in use; choose another port or open its existing console')
         ident=bootstrap.identity(root)
         command=[sys.executable,str(Path(__file__).resolve().parent/'serve.py'),'--port',str(port),'--no-open']
-        env={**os.environ,'COCKPIT_PROJECT':str(root),'CONSOLE_HOST':'127.0.0.1','CONSOLE_PORT':str(port)}
+        env={**os.environ,'CADDIE_PROJECT':str(root),'CONSOLE_HOST':'127.0.0.1','CONSOLE_PORT':str(port)}
         log=Path(project.DATA)/'var'/f'project-{ident["checkout_id"]}.log'
         with log.open('ab') as stream: proc=subprocess.Popen(command,env=env,cwd=root,stdout=stream,stderr=stream,start_new_session=True)
         return w.put(conn,'project_connection',ident['checkout_id'],{'identity':ident,'port':port,'url':f'http://localhost:{port}/studio','pid':proc.pid,'status':'starting','log':str(log)})

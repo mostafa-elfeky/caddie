@@ -2,7 +2,7 @@
 
 The console helps you choose technology for your app, run your project, work with a coding assistant, and review what changed. It runs on your computer and keeps project records with your project.
 
-This guide accompanies the implementation in development. Check the release's supported-platform and feature verification notes before distributing it. The working product name is BuildCompass; the license is MIT.
+This guide accompanies the implementation in development. Check the release's supported-platform and feature verification notes before distributing it. The product name is Caddie; the license is MIT.
 
 ## Start with an existing project
 
@@ -10,7 +10,7 @@ Use a terminal in the installed console directory. Replace the example path with
 
 ```sh
 python3 bootstrap.py "/path/to/your app"
-COCKPIT_PROJECT="/path/to/your app" python3 serve.py --no-open
+CADDIE_PROJECT="/path/to/your app" python3 serve.py --no-open
 ```
 
 Open `/studio` at the local address printed by the console. The initializer preserves existing configuration and records. If configuration is invalid, correct the named file and try again; deleting your project is not a recovery step.
@@ -86,7 +86,7 @@ The console's action permissions apply to actions executed through the console. 
 From the console source directory, create a new archive path:
 
 ```sh
-python3 public_package.py build /path/to/buildcompass-dev.zip
+python3 public_package.py build /path/to/caddie-dev.zip
 ```
 
 The development archive includes a file manifest and the MIT license. Extract it into its own directory and follow the startup steps above. Keep project data separate from the installed tool. Do not publish the original repository or copy its project records into a demonstration package.

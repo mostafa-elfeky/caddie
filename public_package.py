@@ -67,19 +67,19 @@ def build(destination):
     destination.parent.mkdir(parents=True,exist_ok=True)
     with zipfile.ZipFile(destination,'x',compression=zipfile.ZIP_DEFLATED) as archive:
         for name,path in sorted(files.items()):
-            info=zipfile.ZipInfo('buildcompass/'+name,(2026,9,12,0,0,0));info.compress_type=zipfile.ZIP_DEFLATED
+            info=zipfile.ZipInfo('caddie/'+name,(2026,9,12,0,0,0));info.compress_type=zipfile.ZIP_DEFLATED
             info.external_attr=(0o755 if name=='console' else 0o644)<<16
             archive.writestr(info,contents[name])
-        info=zipfile.ZipInfo('buildcompass/MANIFEST.json',(2026,9,12,0,0,0))
-        archive.writestr(info,json.dumps({'version':'0.1.0-dev','working_name':'BuildCompass (provisional)','license':'MIT','files':manifest},indent=2))
+        info=zipfile.ZipInfo('caddie/MANIFEST.json',(2026,9,12,0,0,0))
+        archive.writestr(info,json.dumps({'version':'0.1.0-dev','name':'Caddie','license':'MIT','files':manifest},indent=2))
     return {'path':str(destination),'files':len(files)+1,'sha256':hashlib.sha256(destination.read_bytes()).hexdigest(),
-            'qualification':'Development source artifact; publication name/channel and platform/client qualification remain release gates.'}
+            'qualification':'Development source artifact; publication channel and platform/client qualification remain release gates.'}
 
 
 def demo(root):
     root=Path(root).resolve()
     if not root.is_dir() or any(root.iterdir()): raise ValueError('Choose an existing empty directory for the demo')
-    (root/'package.json').write_text(json.dumps({'name':'buildcompass-demo','private':True,'engines':{'node':'>=20'},'buildcompass':{'preview_port':5180,'health_path':'/'},'scripts':{
+    (root/'package.json').write_text(json.dumps({'name':'caddie-demo','private':True,'engines':{'node':'>=20'},'caddie':{'preview_port':5180,'health_path':'/'},'scripts':{
         'dev':'node server.js','test':'node --test app.test.js','demo-failure':'node -e "console.error(\'FAIL: seeded example; open app.test.js to investigate\'); process.exit(1)"'}},indent=2))
     (root/'server.js').write_text("""const http = require('node:http');
 function createServer() {
@@ -87,7 +87,7 @@ function createServer() {
     if (req.url === '/health') { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({status:'ready'})); return; }
     if (req.url !== '/') { res.writeHead(404); res.end('Not found'); return; }
     res.setHeader('Content-Type','text/html; charset=utf-8');
-    res.end('<!doctype html><html><head><title>BuildCompass demo</title></head><body><h1>Your local demo is running</h1><p>This is a local preview.</p></body></html>');
+    res.end('<!doctype html><html><head><title>Caddie demo</title></head><body><h1>Your local demo is running</h1><p>This is a local preview.</p></body></html>');
   });
 }
 module.exports = { createServer };
@@ -107,7 +107,7 @@ test('demo serves the preview, readiness, and a real not-found response', async 
 });
 """)
     import bootstrap
-    result=bootstrap.initialize(root,'BuildCompass demo')
+    result=bootstrap.initialize(root,'Caddie demo')
     return {**result,'next':'Inspect setup in the console, review the declared actions, and run the local preview/test.'}
 
 if __name__=='__main__':

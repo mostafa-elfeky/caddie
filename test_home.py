@@ -781,16 +781,15 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
             found = re.search(r'<title>([^<]*)</title>', page.read_text()[:4000])
             self.assertIsNotNone(found, '%s has no title' % page.name)
             self.assertTrue(
-                found.group(1).startswith('Rafeeqy console \u2014'),
+                found.group(1).startswith('Caddie console \u2014'),
                 '%s title is %r, which serve.py will not rename'
                 % (page.name, found.group(1)))
+        served = Path(__file__).with_name('serve.py').read_text()
+        self.assertIn('body.replace("Caddie console \\u2014", "%s console \\u2014" % project.NAME)', served)
 
-    def test_no_page_ships_another_tool_s_name(self):
-        """A provisional working name from another project was rendering in the
-        Workspace footer, in both languages."""
+    def test_no_page_ships_a_provisional_product_name(self):
         for page in sorted(Path(__file__).parent.glob('*.html')):
-            self.assertNotIn('BuildCompass is a provisional', page.read_text(),
-                             '%s still names another tool' % page.name)
+            self.assertNotIn('Caddie is a provisional', page.read_text(), page.name)
 
     def test_workspace_uses_shared_page_width_and_gutter(self):
         studio = Path(__file__).with_name('studio.html').read_text()

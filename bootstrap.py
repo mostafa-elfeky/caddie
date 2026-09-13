@@ -124,7 +124,7 @@ def inspect(root):
                             "service": action in ("dev", "start"), "role": "preview" if action in ("dev", "start") else "check", "env": "Local", "group": "Project",
                             "source": str(path.relative_to(root)), "declared_command": value["scripts"][action],
                             "confirm": True, "note": "Runs a command declared by this project."})
-        preview = value.get('buildcompass', {})
+        preview = value.get('caddie', {})
         if isinstance(preview, dict) and isinstance(preview.get('preview_port'), int) and 1024 <= preview['preview_port'] <= 65535:
             for recipe in recipes:
                 if recipe['source'] == str(path.relative_to(root)) and recipe['service']:

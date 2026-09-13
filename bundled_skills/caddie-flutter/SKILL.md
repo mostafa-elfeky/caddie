@@ -1,5 +1,5 @@
 ---
-name: buildcompass-flutter
+name: caddie-flutter
 description: First-party guidance for flutter project guidance.
 license: MIT
 metadata:

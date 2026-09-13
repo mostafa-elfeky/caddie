@@ -1,5 +1,5 @@
 ---
-name: buildcompass-accessibility
+name: caddie-accessibility
 description: First-party guidance for accessible interfaces.
 license: MIT
 metadata:

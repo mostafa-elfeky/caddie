@@ -1,15 +1,30 @@
 import concurrent.futures
 import json
+import os
 from pathlib import Path
+import tempfile
 from unittest.mock import patch
 import unittest
 import integrations
 import policy
+import project
 import runner
 import workspace as w
 from test_workspace import WorkspaceCase
 
 class ApplicationCase(WorkspaceCase):
+    def test_project_environment_prefers_caddie_and_accepts_legacy_fallback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            first = Path(directory) / 'first'
+            legacy = Path(directory) / 'legacy'
+            first.mkdir()
+            legacy.mkdir()
+            with patch.dict(os.environ, {project.ENV_VAR: str(first),
+                                         project.LEGACY_ENV_VAR: str(legacy)}, clear=True):
+                self.assertEqual(first.resolve(), project._resolve_root())
+            with patch.dict(os.environ, {project.LEGACY_ENV_VAR: str(legacy)}, clear=True):
+                self.assertEqual(legacy.resolve(), project._resolve_root())
+
     def _record_run(self, run_id, status, exit_code, output=''):
         folder = self.root / '.console/var/runs' / run_id
         folder.mkdir(parents=True)
@@ -93,7 +108,7 @@ class ApplicationCase(WorkspaceCase):
         help=w.read('help',{'task_id':'T-1'})
         self.assertEqual('console_session',help['examples'][0]['tool'])
         import skill_hub
-        self.assertIn('console_session',skill_hub.read('content',{'skill_id':'buildcompass-workflow'})['content'])
+        self.assertIn('console_session',skill_hub.read('content',{'skill_id':'caddie-workflow'})['content'])
     def test_launch_summary_binds_task_role_executable_and_scope(self):
         import console_app
         (self.root/'app.txt').write_text('fixture')

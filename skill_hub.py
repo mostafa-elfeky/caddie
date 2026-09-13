@@ -19,11 +19,11 @@ import workspace as w
 
 BUNDLED = Path(__file__).resolve().parent / "bundled_skills"
 CATALOG = [
-    {"id": "buildcompass-workflow", "name": "Project work and evidence", "category": "testing", "tags": ["workflow", "all"], "purpose": "Claim work, check it, and leave a truthful handoff."},
-    {"id": "buildcompass-accessibility", "name": "Accessible interfaces", "category": "accessibility", "tags": ["ui", "design", "accessibility", "web", "mobile"], "purpose": "Check labels, keyboard use, errors, and language direction."},
-    {"id": "buildcompass-react", "name": "React project guidance", "category": "web", "tags": ["react", "next"], "purpose": "Follow the detected React project's conventions and verify interactions."},
-    {"id": "buildcompass-flutter", "name": "Flutter project guidance", "category": "mobile", "tags": ["flutter"], "purpose": "Check lifecycle, async state, localization, and device behavior."},
-    {"id": "buildcompass-data", "name": "Data change verification", "category": "backend", "tags": ["database", "api", "migration", "reservation", "backend"], "purpose": "Preserve data and test permissions, concurrency, and recovery."},
+    {"id": "caddie-workflow", "name": "Project work and evidence", "category": "testing", "tags": ["workflow", "all"], "purpose": "Claim work, check it, and leave a truthful handoff."},
+    {"id": "caddie-accessibility", "name": "Accessible interfaces", "category": "accessibility", "tags": ["ui", "design", "accessibility", "web", "mobile"], "purpose": "Check labels, keyboard use, errors, and language direction."},
+    {"id": "caddie-react", "name": "React project guidance", "category": "web", "tags": ["react", "next"], "purpose": "Follow the detected React project's conventions and verify interactions."},
+    {"id": "caddie-flutter", "name": "Flutter project guidance", "category": "mobile", "tags": ["flutter"], "purpose": "Check lifecycle, async state, localization, and device behavior."},
+    {"id": "caddie-data", "name": "Data change verification", "category": "backend", "tags": ["database", "api", "migration", "reservation", "backend"], "purpose": "Preserve data and test permissions, concurrency, and recovery."},
 ]
 
 
@@ -31,7 +31,7 @@ def _entry(skill_id):
     entry = next((s for s in CATALOG if s["id"] == skill_id), None)
     if not entry:
         raise ValueError("Skill is not in the reviewed first-party catalogue")
-    return {**entry, "source": f"bundled_skills/{skill_id}/SKILL.md", "maintainer": "BuildCompass contributors",
+    return {**entry, "source": f"bundled_skills/{skill_id}/SKILL.md", "maintainer": "Caddie contributors",
             "version": "1.0.0", "license": "MIT", "review_date": "2026-09-12", "dependencies": [], "scripts": [],
             "external_services": [], "supported_clients": ["codex", "claude-code"], "tested_client_versions": [],
             "compatibility": "instruction format supported; end-to-end client qualification pending",
@@ -164,7 +164,7 @@ def _mutate(conn, action, args, actor):
             if folder.exists():
                 raise ValueError("An existing skill has this name; it will not be overwritten")
             folder.parent.mkdir(parents=True, exist_ok=True)
-            staged = Path(tempfile.mkdtemp(prefix=".buildcompass-", dir=folder.parent))
+            staged = Path(tempfile.mkdtemp(prefix=".caddie-", dir=folder.parent))
             try:
                 (staged / "SKILL.md").write_bytes(content)
                 os.rename(staged, folder)
@@ -224,12 +224,12 @@ def get_state(task_id=None):
     recommendations = []
     for entry in catalogue:
         contextual = any(re.search(r'\b' + re.escape(tag) + r'\b', task_content) for tag in entry['tags'] if tag not in {'all', 'web', 'mobile'})
-        if entry['id'] == 'buildcompass-accessibility':
+        if entry['id'] == 'caddie-accessibility':
             contextual = contextual or any(word in task_content for word in ('polish', 'interface', 'form', 'keyboard'))
         fit = set(entry["tags"]) & frameworks or "all" in entry["tags"] or contextual
         if fit:
             equivalents = [i for i in existing if any(re.search(r'\b' + re.escape(t) + r'\b', (i['id'] + ' ' + i['description']).lower()) for t in entry['tags'] if t not in {'all', 'web', 'mobile'})
-                           and not (entry['id'] == 'buildcompass-react' and 'react-native' in (i['id'] + ' ' + i['description']).lower())]
+                           and not (entry['id'] == 'caddie-react' and 'react-native' in (i['id'] + ' ' + i['description']).lower())]
             recommendations.append({"skill_id": entry["id"], "task_fit": contextual, "reason": "Matches declared project framework" if set(entry["tags"]) & frameworks else "Supports the project evidence workflow",
                                     "equivalent_installed": equivalents[:3], "next_action": "Review existing guidance before adding another skill" if equivalents else "Review the skill before selecting or installing"})
     return {"identity": w.identity(), "catalog": catalogue, "inventory": existing, "installed": installs,

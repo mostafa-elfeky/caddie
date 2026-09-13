@@ -1,5 +1,5 @@
 ---
-name: buildcompass-react
+name: caddie-react
 description: First-party guidance for react project guidance.
 license: MIT
 metadata:

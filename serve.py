@@ -20,7 +20,7 @@ project lives in that project's own `.console/`: `config.json` (what the tool
 cannot guess), `scripts/` (the registry and the scripts it points at), `qa/`
 (the case markdown and the run files), `board/` (the cards and their
 screenshots) and `var/` (everything generated). Which project that is comes
-from $COCKPIT_PROJECT, or from walking up for a `.console/` — see project.py.
+from $CADDIE_PROJECT, or from walking up for a `.console/` — see project.py.
 
 Start it from a terminal so it inherits that shell's PATH — pnpm, flutter,
 gcloud and docker all have to be findable by the scripts it runs.
@@ -269,7 +269,7 @@ class Handler(BaseHTTPRequestHandler):
         body = body.replace("<!--NAV-->", nav.bar(active, REPO_ROOT, env))
         # The tab strip has to tell two projects apart, so the title is the
         # project's name rather than the one this page was authored with.
-        body = body.replace("Rafeeqy console \u2014", "%s console \u2014" % project.NAME)
+        body = body.replace("Caddie console \u2014", "%s console \u2014" % project.NAME)
         head = "<style>%s</style>" % nav.CSS
         # Which environment the address asked for, so the page does not have to
         # parse its own URL and cannot disagree with the lit half of the switch.

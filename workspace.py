@@ -491,7 +491,7 @@ def read(section, args=None):
                     {'tool':'console_workflow','arguments':{**common,'action':'check.propose','criterion':'Describe the observable behavior','method':'manual'}},
                     {'tool':'console_workflow','arguments':{**common,'action':'evidence.add','kind':'agent_assertion','summary':'A reported observation; not execution evidence or human verification.'}},
                     {'tool':'console_workflow','arguments':{**common,'action':'handoff.add','goal':'Review the selected task','evidence':'List actual run IDs or state that no checks ran','unresolved':'List uncertainties','next_action':'User reviews the evidence and decides'}},
-                    {'tool':'console_read','arguments':{'domain':'skills','section':'content','args':{'skill_id':'buildcompass-workflow'}}}],
+                    {'tool':'console_read','arguments':{'domain':'skills','section':'content','args':{'skill_id':'caddie-workflow'}}}],
                 'revision_rule':'For claim.heartbeat, claim.release, session.heartbeat and check.record, pass expected_revision from the record being updated; use id for the check ID.'}
     if section == "briefing":
         key = _required(args, "task_id", 200)
