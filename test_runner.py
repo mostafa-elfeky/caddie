@@ -9,27 +9,34 @@ from unittest.mock import patch
 import runner
 
 
-class BackendOtpOptionTest(unittest.TestCase):
+class OptionResolutionTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.backend = runner.find_script("backend")
+        self.script = {
+            "id": "preview",
+            "cmd": 'serve --feature="${FEATURE_ENABLED:-false}"',
+            "options": [{
+                "id": "feature",
+                "label": "Optional feature",
+                "default": "off",
+                "choices": [
+                    {"id": "off", "label": "Disabled", "env": {"FEATURE_ENABLED": "false"}},
+                    {"id": "on", "label": "Enabled", "env": {"FEATURE_ENABLED": "true"}},
+                ],
+            }],
+        }
 
-    def test_delivered_only_passes_resolved_false_spring_argument(self) -> None:
-        env, _ = runner.resolve_options(
-            self.backend, {"relevance": "on", "otp": "sent"}
-        )
+    def test_default_choice_passes_resolved_false_environment(self) -> None:
+        env, labels = runner.resolve_options(self.script, {})
 
-        self.assertEqual("false", env["OTP_EXPOSE_IN_RESPONSE"])
-        self.assertIn(
-            '--args="--auth.otp.expose-in-response=${OTP_EXPOSE_IN_RESPONSE:-false}"',
-            self.backend["cmd"],
-        )
+        self.assertEqual("false", env["FEATURE_ENABLED"])
+        self.assertEqual([{"label": "Optional feature", "value": "Disabled"}], labels)
+        self.assertIn('${FEATURE_ENABLED:-false}', self.script["cmd"])
 
-    def test_test_login_passes_resolved_true_spring_argument(self) -> None:
-        env, _ = runner.resolve_options(
-            self.backend, {"relevance": "on", "otp": "exposed"}
-        )
+    def test_explicit_choice_passes_resolved_true_environment(self) -> None:
+        env, labels = runner.resolve_options(self.script, {"feature": "on"})
 
-        self.assertEqual("true", env["OTP_EXPOSE_IN_RESPONSE"])
+        self.assertEqual("true", env["FEATURE_ENABLED"])
+        self.assertEqual([{"label": "Optional feature", "value": "Enabled"}], labels)
 
 
 class ServicePresentationContractTest(unittest.TestCase):
