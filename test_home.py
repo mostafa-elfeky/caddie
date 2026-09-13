@@ -57,6 +57,24 @@ class HomePageContractTest(unittest.TestCase):
         self.assertIn("state.state === 'port_answering' && t.port", renderer)
         self.assertIn('rel="noopener"', renderer)
 
+    def test_a_portless_running_service_can_reveal_itself(self):
+        """A simulator has no port to link to, but it has a window.
+
+        It names a script that brings that window forward; the console already
+        knows how to run a script, so this adds no second way to do it.
+        """
+        start = HOME.index('function renderServices')
+        end = HOME.index('function problemsFor', start)
+        renderer = HOME[start:end]
+        self.assertIn("state.state === 'running_unchecked' && t.reveal", renderer)
+        self.assertIn('data-reveal=', renderer)
+        # a service that was never started has nothing to bring forward
+        self.assertNotIn("state.state === 'not_started' && t.reveal", renderer)
+
+    def test_reveal_posts_to_the_existing_run_endpoint(self):
+        self.assertIn("button.service-chip[data-reveal]", HOME)
+        self.assertIn("'/api/scripts/run'", HOME)
+
     def test_the_board_and_qa_are_reported_once(self):
         """Two places holding one number is how this page got its worst bugs."""
         self.assertEqual(HOME.count('<h2>What is being worked on</h2>'), 1)

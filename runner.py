@@ -767,6 +767,10 @@ def state():
             "cwd": script.get("cwd", "."),
             "note": script.get("note", ""),
             "service": bool(script.get("service")),
+            # A service with no port has nowhere for a link to go, but it may
+            # still have a window worth bringing forward. It names the script
+            # that reveals it; the console already knows how to run a script.
+            "reveal": script.get("reveal", ""),
             "role": beginner_role(script),
             "confirm": bool(script.get("confirm")),
             "options": script.get("options", []),

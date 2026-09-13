@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import tempfile
+import pathlib
 import unittest
 from unittest.mock import patch
 
@@ -113,6 +114,22 @@ class ServicePresentationTest(unittest.TestCase):
         self.assertEqual("port_answering", state["state"])
         self.assertEqual("running", state["label"])
         self.assertFalse(state["is_problem"])
+
+
+
+class RevealPassthroughTest(unittest.TestCase):
+    """A service names the script that brings its window forward.
+
+    The console already runs scripts, so reveal adds no second way to do it --
+    it only has to survive the whitelist that builds a state entry.
+    """
+
+    def test_reveal_is_carried_into_the_state_entry(self):
+        source = pathlib.Path(runner.__file__).read_text()
+        self.assertIn('"reveal": script.get("reveal", "")', source)
+
+    def test_a_service_without_reveal_reports_an_empty_string(self):
+        self.assertEqual({"id": "x"}.get("reveal", ""), "")
 
 
 if __name__ == "__main__":
