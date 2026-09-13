@@ -247,6 +247,35 @@ class DockerObservationTest(unittest.TestCase):
         self.assertEqual("port_unavailable", node["presentation"]["state"])
         self.assertNotIn("link", node)
 
+    def test_answering_http_node_is_given_its_declared_link(self) -> None:
+        topology = {
+            "tiers": ["Application"],
+            "nodes": [{"id": "api", "tier": "Application", "kind": "container",
+                       "container": "api", "port": 8000, "url": "http://localhost:8000"}],
+            "edges": [],
+        }
+        docker = {"checked": 100.0, "available": True,
+                  "containers": {"api": {"name": "api", "image": "image", "status": "Up",
+                                          "ports": "0.0.0.0:8000->8000/tcp"}}}
+        with patch.object(runner.project, "CONFIG", {"topology": topology}), \
+                patch.object(runner, "docker_containers", return_value=docker), \
+                patch.object(runner, "port_open", return_value=True):
+            node = runner.topology_state([])["nodes"][0]
+        self.assertEqual("port_answering", node["presentation"]["state"])
+        self.assertEqual("http://localhost:8000", node["link"])
+
+    def test_answering_non_http_port_is_not_given_a_link(self) -> None:
+        topology = {
+            "tiers": ["Data"],
+            "nodes": [{"id": "database", "tier": "Data", "kind": "port", "port": 5432}],
+            "edges": [],
+        }
+        with patch.object(runner.project, "CONFIG", {"topology": topology}), \
+                patch.object(runner, "port_open", return_value=True):
+            node = runner.topology_state([])["nodes"][0]
+        self.assertEqual("port_answering", node["presentation"]["state"])
+        self.assertNotIn("link", node)
+
     def test_normal_absence_port_node_keeps_its_note(self) -> None:
         topology = {
             "tiers": ["Application"],

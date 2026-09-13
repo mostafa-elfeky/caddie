@@ -57,7 +57,7 @@
                     white-space: nowrap; color: var(--muted); font-size: 12px; }
   .status-verdict strong { color: var(--text); font-weight: 600; }
   .status-verdict strong.bad { color: var(--fail); }
-  .topology-view-switch { display: inline-flex; align-self: center; margin-inline-start: 5px;
+  .topology-view-switch { display: inline-flex; align-self: center;
                           padding: 2px; border: 1px solid var(--line); border-radius: 7px;
                           background: var(--panel); }
   .topology-view-switch button { min-height: 26px; padding: 3px 9px; border: 0; border-radius: 5px;
@@ -69,8 +69,10 @@
   body.local-topology .status-verdict { margin-inline-start: 0; }
   body.local-topology .status-line { justify-content: space-between; }
   .topology { position: relative; margin-top: 20px; margin-inline: auto; padding: 0; overflow: hidden; }
-  .topology-head { display: flex; align-items: baseline; justify-content: flex-start;
-                   gap: 18px; padding: 13px 16px 11px; border-bottom: 1px solid var(--line); }
+  .topology-head { display: flex; align-items: baseline; flex-wrap: wrap;
+                   gap: 10px 18px; padding: 13px 16px 11px; border-bottom: 1px solid var(--line); }
+  .topology-head-main { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 18px; min-width: 0; }
+  .topology-head .topology-view-switch { flex: none; margin-inline-start: auto; }
   .topology-head h2 { margin: 0; color: var(--text); font-size: 14px; line-height: 1.3;
                       text-transform: none; letter-spacing: 0; }
   .topology-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--faint); font-size: 10.5px; }
@@ -82,11 +84,17 @@
   .topology .edge { stroke: var(--line); stroke-width: 1.5; fill: none; }
   .topology .edge-label-bg { fill: var(--panel); }
   .topology .edge-label { fill: var(--faint); font: 9.5px/1 var(--mono); text-anchor: middle; }
-  .topology .node { cursor: help; outline: none; }
+  .topology .node, .topology .node-body { cursor: default; outline: none; }
+  .topology .node-openable .node-body { cursor: pointer; }
   .topology .node-box { fill: var(--panel-2); stroke: var(--faint); stroke-width: 1.25; rx: 10; }
   .topology .node-name { fill: var(--text); font: 600 12px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
   .topology .node-kind { fill: var(--muted); font: 9.5px/1 var(--mono); }
   .topology .node-state { fill: var(--faint); font: 10px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .topology .node-warning { fill: var(--warn); font: 600 8.5px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .topology .node-info { cursor: pointer; outline: none; }
+  .topology .node-info-hit { fill: transparent; }
+  .topology .node-info-ring, .topology .node-info-stem { fill: none; stroke: var(--muted); stroke-width: 1.2; }
+  .topology .node-info-dot { fill: var(--muted); }
   .topology .state-dot { r: 4; fill: var(--faint); }
   .topology .state-port_answering .node-box { stroke: var(--ok); }
   .topology .state-port_answering .state-dot { fill: var(--ok); }
@@ -100,8 +108,9 @@
   .topology .state-normal_absence .state-dot { fill: var(--faint); }
   .topology .state-unchecked .node-box { stroke-dasharray: 7 4; stroke: var(--warn); }
   .topology .state-unchecked .state-dot { fill: var(--warn); }
-  .topology .node:hover .node-box, .topology .node:focus .node-box { stroke-width: 2.5; }
-  .topology .node:focus-visible .node-box { filter: drop-shadow(0 0 3px var(--accent)); }
+  .topology .node:hover .node-box, .topology .node:focus-within .node-box { stroke-width: 2.5; }
+  .topology .node-body:focus-visible .node-box { filter: drop-shadow(0 0 3px var(--accent)); }
+  .topology .node-info:focus-visible .node-info-ring { stroke: var(--accent); stroke-width: 2; }
   .topology-tooltip { position: absolute; z-index: 4; width: min(330px, calc(100% - 24px));
                       padding: 13px 14px; border: 1px solid var(--line); border-radius: 10px;
                       background: var(--panel-2); box-shadow: 0 12px 30px rgba(0,0,0,.35); }
@@ -176,6 +185,8 @@
     .dense { grid-template-columns: 1fr; gap: 20px; }
     .status-line { align-items: flex-start; }
     .status-verdict { flex-wrap: wrap; justify-content: flex-end; white-space: normal; }
+    .topology-head { align-items: center; }
+    .topology-head .topology-view-switch { margin-inline-start: auto; }
     .topology svg { min-width: 0; } }
   @media (max-width: 720px) { .status-strip { margin-inline: -12px; padding-inline: 12px; }
     .status-line { display: block; }
@@ -301,10 +312,6 @@
       <div class="status-verdict">
         <strong id="status-sentence">Reading current state…</strong>
         <span id="status-counts"></span>
-        <div class="topology-view-switch" id="topology-view-switch" role="group" aria-label="Service map view" hidden>
-          <button type="button" data-topology-view="simple" aria-pressed="true">Simple</button>
-          <button type="button" data-topology-view="full" aria-pressed="false">Full</button>
-        </div>
         <button class="recheck" id="recheck" hidden>re-check</button>
       </div>
     </div>
@@ -313,14 +320,20 @@
 
   <section class="topology" id="topology" aria-labelledby="topology-title" hidden>
     <header class="topology-head">
-      <h2 id="topology-title">Local service map</h2>
-      <div class="topology-legend" aria-label="Observed states">
-        <span data-state="port_answering"><i class="legend-dot answering"></i>answering</span>
-        <span data-state="running_unchecked"><i class="legend-dot running"></i>running</span>
-        <span data-state="not_started"><i class="legend-dot not-started"></i>not started</span>
-        <span data-state="normal_absence"><i class="legend-dot normal-absence"></i>normally off</span>
-        <span data-state="port_unavailable"><i class="legend-dot failing"></i>failing</span>
-        <span data-state="unchecked"><i class="legend-dot unchecked"></i>unchecked</span>
+      <div class="topology-head-main">
+        <h2 id="topology-title">Local service map</h2>
+        <div class="topology-legend" aria-label="Observed states">
+          <span data-state="port_answering"><i class="legend-dot answering"></i>answering</span>
+          <span data-state="running_unchecked"><i class="legend-dot running"></i>running</span>
+          <span data-state="not_started"><i class="legend-dot not-started"></i>not started</span>
+          <span data-state="normal_absence"><i class="legend-dot normal-absence"></i>normally off</span>
+          <span data-state="port_unavailable"><i class="legend-dot failing"></i>failing</span>
+          <span data-state="unchecked"><i class="legend-dot unchecked"></i>unchecked</span>
+        </div>
+      </div>
+      <div class="topology-view-switch" id="topology-view-switch" role="group" aria-label="Service map view" hidden>
+        <button type="button" data-topology-view="simple" aria-pressed="true">Simple</button>
+        <button type="button" data-topology-view="full" aria-pressed="false">Full</button>
       </div>
     </header>
     <div class="topology-canvas" id="topology-canvas">
@@ -434,6 +447,10 @@ const topologyStateLabel = (state) => ({
 const topologyNodeStateLabel = (state) => state === 'normal_absence'
   ? 'normally off' : topologyStateLabel(state);
 
+function topologyNodeOpenable(node) {
+  return node.kind !== 'group' && Boolean(node.link);
+}
+
 function checkedAgo(checked) {
   if (!checked) return 'not observed';
   const seconds = Math.max(0, Math.round(Date.now() / 1000 - checked));
@@ -497,11 +514,13 @@ const topologyNodeWidth = node => Math.max(132,
 function topologyLayout(topology, compact) {
   const tierNodes = (topology.tiers || []).map(tier => topologyTierNodes(topology, tier))
     .filter(nodes => nodes.length);
-  const gap = 14, left = 80, right = 24;
+  const gap = 14, right = 24;
+  const left = Math.max(80, ...(topology.tiers || []).map(tier => String(tier).length * 7 + 32));
   const widestTier = Math.max(0, ...tierNodes.map(nodes =>
     nodes.reduce((sum, node) => sum + topologyNodeWidth(node), 0) + gap * (nodes.length - 1)));
-  const width = compact ? 620 : Math.min(1100, Math.max(620, left + widestTier + right));
   const widestCount = Math.max(0, ...tierNodes.map(nodes => nodes.length));
+  const minimumWidth = widestCount >= 3 ? 620 : 570;
+  const width = compact ? 620 : Math.min(1120, Math.max(minimumWidth, left + widestTier + right));
   const tierStep = compact ? null : Math.min(142, 94 + Math.max(0, widestCount - 2) * 12);
   const positions = new Map();
   let y = 48;
@@ -536,7 +555,7 @@ function topologyTooltip(node) {
   const address = node.url || (node.port ? `:${node.port}` : '');
   const container = node.container_info;
   const action = node.link
-    ? `<a href="${esc(node.link)}" target="_blank" rel="noopener">Open ${esc(address)}</a>`
+    ? `<a href="${esc(node.link)}" target="_blank" rel="noopener noreferrer"${node.warn ? ` data-topology-warn="${esc(node.warn)}"` : ''}>Open ${esc(address)}</a>`
     : state.state === 'running_unchecked' && node.reveal
       ? `<button type="button" data-reveal="${esc(node.reveal)}">Bring to front</button>`
       : address ? `<p class="meta">${esc(address)}</p>` : '';
@@ -544,7 +563,7 @@ function topologyTooltip(node) {
     const memberState = member.presentation || {state: 'unchecked'};
     const name = esc(member.name || member.id);
     const memberName = member.link
-      ? `<a href="${esc(member.link)}" target="_blank" rel="noopener">${name}</a>` : name;
+      ? `<a href="${esc(member.link)}" target="_blank" rel="noopener noreferrer"${member.warn ? ` data-topology-warn="${esc(member.warn)}"` : ''}>${name}</a>` : name;
     return `<li>${memberName}<span>${esc(memberState.label || topologyStateLabel(memberState.state))}</span></li>`;
   }).join('')}</ul>` : '';
   return `<h3>${esc(node.name || node.id)}</h3>
@@ -580,33 +599,62 @@ function scheduleTopologyTooltipClose() {
   topologyCloseTimer = setTimeout(() => { $('topology-tooltip').hidden = true; }, 90);
 }
 
-function edgeRoutePoints(from, to) {
-  const fromCenter = {x: from.x + from.width / 2, y: from.y + from.height / 2};
-  const toCenter = {x: to.x + to.width / 2, y: to.y + to.height / 2};
-  const dx = toCenter.x - fromCenter.x, dy = toCenter.y - fromCenter.y;
-  const boundaryScale = node => 1 / Math.max(
+function nodeBoundaryPoint(node, toward) {
+  const center = {x: node.x + node.width / 2, y: node.y + node.height / 2};
+  const dx = toward.x - center.x, dy = toward.y - center.y;
+  const scale = 1 / Math.max(
     Math.abs(dx) / (node.width / 2), Math.abs(dy) / (node.height / 2));
-  const fromScale = boundaryScale(from), toScale = boundaryScale(to);
+  return {x: center.x + dx * scale, y: center.y + dy * scale};
+}
+
+function quadraticPoint(route, t) {
+  const u = 1 - t;
   return {
-    x1: fromCenter.x + dx * fromScale,
-    y1: fromCenter.y + dy * fromScale,
-    x2: toCenter.x - dx * toScale,
-    y2: toCenter.y - dy * toScale,
+    x: u * u * route.x1 + 2 * u * t * route.cx + t * t * route.x2,
+    y: u * u * route.y1 + 2 * u * t * route.cy + t * t * route.y2,
   };
 }
 
-function edgeLabelPosition(from, to, label, positions) {
-  const {x1, y1, x2, y2} = edgeRoutePoints(from, to);
-  const dx = x2 - x1, dy = y2 - y1;
+function edgeRoute(from, to, positions) {
+  const fromCenter = {x: from.x + from.width / 2, y: from.y + from.height / 2};
+  const toCenter = {x: to.x + to.width / 2, y: to.y + to.height / 2};
+  const dx = toCenter.x - fromCenter.x, dy = toCenter.y - fromCenter.y;
   const length = Math.hypot(dx, dy) || 1;
   const nx = -dy / length, ny = dx / length;
+  const blockers = Array.from(positions.values()).filter(node => node !== from && node !== to);
+  const candidate = offset => {
+    const control = {
+      x: (fromCenter.x + toCenter.x) / 2 + nx * offset,
+      y: (fromCenter.y + toCenter.y) / 2 + ny * offset,
+    };
+    const start = nodeBoundaryPoint(from, control), end = nodeBoundaryPoint(to, control);
+    return {x1: start.x, y1: start.y, cx: control.x, cy: control.y, x2: end.x, y2: end.y};
+  };
+  const blocked = route => blockers.some(node => {
+    for (let sample = 1; sample < 100; sample++) {
+      const point = quadraticPoint(route, sample / 100);
+      if (point.x > node.x - 2 && point.x < node.x + node.width + 2 &&
+          point.y > node.y - 2 && point.y < node.y + node.height + 2) return true;
+    }
+    return false;
+  });
+  const routes = [0, 40, -40, 80, -80, 120, -120, 160, -160].map(candidate);
+  return routes.find(route => !blocked(route)) || routes.at(-1);
+}
+
+function edgeLabelPosition(route, label, positions) {
   const width = Math.max(44, String(label || '').length * 7 + 12), height = 16;
-  const clearance = Math.abs(nx) * width / 2 + Math.abs(ny) * height / 2 + 6;
   const candidates = [];
   for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+    const point = quadraticPoint(route, t);
+    const dx = 2 * (1 - t) * (route.cx - route.x1) + 2 * t * (route.x2 - route.cx);
+    const dy = 2 * (1 - t) * (route.cy - route.y1) + 2 * t * (route.y2 - route.cy);
+    const length = Math.hypot(dx, dy) || 1;
+    const nx = -dy / length, ny = dx / length;
+    const clearance = Math.abs(nx) * width / 2 + Math.abs(ny) * height / 2 + 6;
     for (const factor of [1, -1, 1.5, -1.5, 2, -2, 3, -3, 4, -4, 5, -5]) {
       const offset = clearance * factor;
-      candidates.push({x: x1 + dx * t + nx * offset, y: y1 + dy * t + ny * offset});
+      candidates.push({x: point.x + nx * offset, y: point.y + ny * offset});
     }
   }
   const overlapsNode = candidate => Array.from(positions.values()).some(node => {
@@ -634,19 +682,22 @@ function renderTopology(topology) {
   topology = topologyForView(topology, topologyView);
   const canvas = $('topology-canvas');
   if ($('topology-tooltip').contains(document.activeElement)) return;
-  const focused = document.activeElement?.closest?.('.topology .node')?.dataset.node;
+  const focusedNode = document.activeElement?.closest?.('.topology .node');
+  const focused = focusedNode && {
+    id: focusedNode.dataset.node,
+    part: document.activeElement.closest('.node-info') ? 'info' : 'body',
+  };
   canvas.querySelector('svg')?.remove();
   const compact = window.matchMedia('(max-width: 900px)').matches;
   const layout = topologyLayout(topology, compact);
   const edgeRoutes = (topology.edges || []).map(edge => {
     const from = layout.positions.get(edge.from), to = layout.positions.get(edge.to);
     if (!from || !to) return null;
-    const {x1, y1, x2, y2} = edgeRoutePoints(from, to);
-    return {edge, x1, y1, x2, y2,
-      label: edgeLabelPosition(from, to, edge.label, layout.positions)};
+    const route = edgeRoute(from, to, layout.positions);
+    return {edge, ...route, label: edgeLabelPosition(route, edge.label, layout.positions)};
   }).filter(Boolean);
   const edgeMarkup = edgeRoutes.map(route =>
-    `<line class="edge" x1="${route.x1}" y1="${route.y1}" x2="${route.x2}" y2="${route.y2}" marker-end="url(#arrow)" />`
+    `<path class="edge" d="M ${route.x1} ${route.y1} Q ${route.cx} ${route.cy} ${route.x2} ${route.y2}" marker-end="url(#arrow)" />`
   ).join('');
   const edgeLabelMarkup = edgeRoutes.map(route => {
     const label = route.label;
@@ -666,13 +717,27 @@ function renderTopology(topology) {
     const state = node.presentation?.state || 'unchecked';
     const name = String(node.name || node.id);
     const kind = node.kind === 'container' ? 'DOCKER' : String(node.kind || 'external').toUpperCase();
-    return `<g class="node state-${esc(state)}" data-node="${esc(node.id)}" data-index="${index}"
-        tabindex="0" role="group" aria-label="${esc(name)}, ${esc(topologyStateLabel(state))}">
-      <rect class="node-box" x="${pos.x}" y="${pos.y}" width="${pos.width}" height="${pos.height}" />
-      <circle class="state-dot" cx="${pos.x + 16}" cy="${pos.y + 18}" />
-      <text class="node-name" x="${pos.x + 28}" y="${pos.y + 22}">${esc(name)}</text>
-      <text class="node-kind" x="${pos.x + 14}" y="${pos.y + 45}">${esc(kind)}</text>
-      <text class="node-state" x="${pos.x + pos.width - 14}" y="${pos.y + 45}" text-anchor="end">${esc(node.kind === 'group' ? node.presentation.label : topologyNodeStateLabel(state))}</text>
+    const openable = topologyNodeOpenable(node);
+    const bodyStart = openable
+      ? `<a class="node-body" href="${esc(node.link)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(name)}">`
+      : '<g class="node-body">';
+    const bodyEnd = openable ? '</a>' : '</g>';
+    const infoX = pos.x + pos.width - 15, infoY = pos.y + 17;
+    return `<g class="node state-${esc(state)}${openable ? ' node-openable' : ''}" data-node="${esc(node.id)}" data-index="${index}">
+      ${bodyStart}
+        <rect class="node-box" x="${pos.x}" y="${pos.y}" width="${pos.width}" height="${pos.height}" />
+        <circle class="state-dot" cx="${pos.x + 16}" cy="${pos.y + 18}" />
+        <text class="node-name" x="${pos.x + 28}" y="${pos.y + 22}">${esc(name)}</text>
+        <text class="node-kind" x="${pos.x + 14}" y="${pos.y + 45}">${esc(kind)}</text>
+        <text class="node-state" x="${pos.x + pos.width - 14}" y="${pos.y + 45}" text-anchor="end">${esc(node.kind === 'group' ? node.presentation.label : topologyNodeStateLabel(state))}</text>
+        ${node.warn ? `<text class="node-warning" x="${pos.x + 14}" y="${pos.y + 59}">${esc(node.warn)}</text>` : ''}
+      ${bodyEnd}
+      <g class="node-info" tabindex="0" role="button" aria-label="More information about ${esc(name)}">
+        <rect class="node-info-hit" x="${infoX - 13}" y="${infoY - 13}" width="26" height="26" />
+        <circle class="node-info-ring" cx="${infoX}" cy="${infoY}" r="6" />
+        <circle class="node-info-dot" cx="${infoX}" cy="${infoY - 2.5}" r=".8" />
+        <line class="node-info-stem" x1="${infoX}" y1="${infoY}" x2="${infoX}" y2="${infoY + 3.5}" />
+      </g>
     </g>`;
   }).join('');
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -684,14 +749,39 @@ function renderTopology(topology) {
   canvas.prepend(svg);
   svg.querySelectorAll('.node').forEach(target => {
     const node = topology.nodes[Number(target.dataset.index)];
+    const body = target.querySelector('.node-body');
+    const info = target.querySelector('.node-info');
+    const openable = topologyNodeOpenable(node);
     target.addEventListener('pointerenter', () => showTopologyTooltip(node, target));
     target.addEventListener('pointerleave', scheduleTopologyTooltipClose);
-    target.addEventListener('focus', () => showTopologyTooltip(node, target));
-    target.addEventListener('blur', event => {
-      if (!$('topology-tooltip').contains(event.relatedTarget)) scheduleTopologyTooltipClose();
+    target.addEventListener('focusin', () => showTopologyTooltip(node, target));
+    target.addEventListener('focusout', event => {
+      if (!target.contains(event.relatedTarget) &&
+          !$('topology-tooltip').contains(event.relatedTarget)) scheduleTopologyTooltipClose();
+    });
+    body.addEventListener('click', event => {
+      if (!openable) {
+        event.preventDefault();
+        showTopologyTooltip(node, target);
+      } else if (node.warn && !window.confirm(node.warn)) {
+        event.preventDefault();
+      }
+    });
+    info.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      showTopologyTooltip(node, target);
+    });
+    info.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      showTopologyTooltip(node, target);
     });
   });
-  if (focused) svg.querySelector(`[data-node="${CSS.escape(focused)}"]`)?.focus();
+  if (focused) {
+    const restored = svg.querySelector(`[data-node="${CSS.escape(focused.id)}"]`);
+    restored?.querySelector(focused.part === 'info' ? '.node-info' : '.node-body')?.focus();
+  }
 }
 
 function problemsFor(scripts) {
@@ -996,6 +1086,10 @@ document.addEventListener('click', async (event) => {
 
 $('topology-tooltip').addEventListener('pointerenter', () => clearTimeout(topologyCloseTimer));
 $('topology-tooltip').addEventListener('pointerleave', scheduleTopologyTooltipClose);
+$('topology-tooltip').addEventListener('click', event => {
+  const link = event.target.closest('a[data-topology-warn]');
+  if (link && !window.confirm(link.dataset.topologyWarn)) event.preventDefault();
+});
 $('topology-tooltip').addEventListener('focusout', event => {
   if (!event.currentTarget.contains(event.relatedTarget)) scheduleTopologyTooltipClose();
 });

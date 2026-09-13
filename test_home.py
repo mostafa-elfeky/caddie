@@ -35,13 +35,77 @@ console.log(JSON.stringify({simple: serialize(topologyLayout(topologyForView(top
 
     @staticmethod
     def edge_geometry(from_box, to_box, label):
-        functions = HOME[HOME.index('function edgeRoutePoints'):HOME.index('function renderTopology')]
+        functions = HOME[HOME.index('function nodeBoundaryPoint'):HOME.index('function renderTopology')]
         script = functions + '\nconst from = ' + json.dumps(from_box) + \
             '; const to = ' + json.dumps(to_box) + ''';
 const positions = new Map([['from', from], ['to', to]]);
-const route = edgeRoutePoints(from, to);
-const plate = edgeLabelPosition(from, to, ''' + json.dumps(label) + ''', positions);
+const route = edgeRoute(from, to, positions);
+const plate = edgeLabelPosition(route, ''' + json.dumps(label) + ''', positions);
 console.log(JSON.stringify({route, plate}));'''
+        result = subprocess.run(
+            ['node', '-e', script], capture_output=True, text=True, check=True)
+        return json.loads(result.stdout)
+
+    @staticmethod
+    def topology_geometry(topology):
+        functions = HOME[HOME.index('function topologyForView'):HOME.index('function topologyTooltip')]
+        routing = HOME[HOME.index('function nodeBoundaryPoint'):HOME.index('function renderTopology')]
+        script = functions + '\n' + routing + '\nconst topology = ' + json.dumps(topology) + ''';
+const metrics = view => {
+  const shown = topologyForView(topology, view);
+  const layout = topologyLayout(shown, false);
+  const nodes = Array.from(layout.positions.values());
+  const routes = shown.edges.map(edge => {
+    const route = edgeRoute(layout.positions.get(edge.from), layout.positions.get(edge.to),
+      layout.positions);
+    return {...route, label: edgeLabelPosition(route, edge.label, layout.positions)};
+  });
+  const inside = (point, box) => point.x > box.x && point.x < box.x + box.width &&
+    point.y > box.y && point.y < box.y + box.height;
+  const plates = routes.map(route => ({x: route.label.x - route.label.width / 2,
+    y: route.label.y - route.label.height / 2,
+    width: route.label.width, height: route.label.height}));
+  const visibility = routes.map(route => {
+    let visible = 0;
+    for (let sample = 0; sample <= 200; sample++) {
+      const point = quadraticPoint(route, sample / 200);
+      if (![...nodes, ...plates].some(box => inside(point, box))) visible++;
+    }
+    return visible / 201;
+  });
+  const intersections = plates.reduce((count, plate) => count + nodes.filter(node =>
+    plate.x < node.x + node.width && plate.x + plate.width > node.x &&
+    plate.y < node.y + node.height && plate.y + plate.height > node.y).length, 0);
+  const bounds = [...nodes, ...plates];
+  for (const route of routes) {
+    for (let sample = 0; sample <= 200; sample++) {
+      const point = quadraticPoint(route, sample / 200);
+      bounds.push({x: point.x, y: point.y, width: 0, height: 0});
+    }
+  }
+  for (const tier of shown.tiers) {
+    const first = topologyTierNodes(shown, tier)[0];
+    const node = first && layout.positions.get(first.id);
+    if (node) bounds.push({x: node.x - 12 - String(tier).length * 7,
+      y: node.y + 2, width: String(tier).length * 7, height: 12});
+  }
+  return {width: layout.width, height: layout.height, visibility, intersections,
+    minX: Math.min(...bounds.map(box => box.x)),
+    minY: Math.min(...bounds.map(box => box.y)),
+    maxX: Math.max(...bounds.map(box => box.x + box.width)),
+    maxY: Math.max(...bounds.map(box => box.y + box.height))};
+};
+console.log(JSON.stringify({simple: metrics('simple'), full: metrics('full')}));'''
+        result = subprocess.run(
+            ['node', '-e', script], capture_output=True, text=True, check=True)
+        return json.loads(result.stdout)
+
+    @staticmethod
+    def node_openability(nodes):
+        function = HOME[HOME.index('function topologyNodeOpenable'):
+                        HOME.index('function checkedAgo')]
+        script = function + '\nconsole.log(JSON.stringify((' + json.dumps(nodes) + \
+            ').map(topologyNodeOpenable)));'
         result = subprocess.run(
             ['node', '-e', script], capture_output=True, text=True, check=True)
         return json.loads(result.stdout)
@@ -146,7 +210,7 @@ console.log(JSON.stringify({route, plate}));'''
         renderer = HOME[HOME.index('function edgeLabelPosition'):HOME.index('function problemsFor')]
         self.assertIn('Array.from(positions.values()).some', renderer)
         self.assertIn('!overlapsNode(candidate)', renderer)
-        self.assertIn('edgeRoutePoints(from, to)', renderer)
+        self.assertIn('edgeRoute(from, to, layout.positions)', renderer)
         self.assertIn('${edgeMarkup}${tierMarkup}${nodeMarkup}${edgeLabelMarkup}', renderer)
 
     def test_vertical_connector_keeps_at_least_sixty_percent_of_its_gap_visible(self):
@@ -170,8 +234,49 @@ console.log(JSON.stringify({route, plate}));'''
         renderer = HOME[HOME.index('function renderTopology'):HOME.index('function problemsFor')]
         self.assertIn('tabindex="0"', renderer)
         self.assertIn("target.addEventListener('pointerenter'", renderer)
-        self.assertIn("target.addEventListener('focus'", renderer)
+        self.assertIn("target.addEventListener('focusin'", renderer)
         self.assertIn('topology-tooltip', HOME)
+
+    def test_node_body_openability_uses_the_resolved_http_link(self):
+        self.assertEqual(
+            [True, False, False, False],
+            self.node_openability([
+                {'kind': 'port', 'link': 'http://example.test'},
+                {'kind': 'port', 'port': 5432},
+                {'kind': 'container', 'link': ''},
+                {'kind': 'group', 'link': 'http://example.test'},
+            ]),
+        )
+        renderer = HOME[HOME.index('function renderTopology'):HOME.index('function problemsFor')]
+        self.assertIn('target="_blank" rel="noopener noreferrer"', renderer)
+        self.assertIn('node-openable', renderer)
+
+    def test_info_affordance_and_existing_triggers_share_one_tooltip(self):
+        renderer = HOME[HOME.index('function renderTopology'):HOME.index('function problemsFor')]
+        self.assertEqual(1, HOME.count('id="topology-tooltip"'))
+        self.assertIn('class="node-info" tabindex="0" role="button"', renderer)
+        self.assertGreaterEqual(renderer.count('showTopologyTooltip(node, target)'), 4)
+        self.assertIn("event.key !== 'Enter' && event.key !== ' '", renderer)
+
+    def test_warning_is_drawn_and_confirmed_before_its_node_opens(self):
+        renderer = HOME[HOME.index('function renderTopology'):HOME.index('function problemsFor')]
+        tooltip = HOME[HOME.index('function topologyTooltip'):HOME.index('let topologyCloseTimer')]
+        self.assertIn('class="node-warning"', renderer)
+        self.assertIn('${esc(node.warn)}</text>', renderer)
+        self.assertIn('node.warn && !window.confirm(node.warn)', renderer)
+        self.assertIn('data-topology-warn="${esc(node.warn)}"', tooltip)
+        self.assertIn('!window.confirm(link.dataset.topologyWarn)', HOME)
+        self.assertNotIn('This is production.', renderer)
+
+    def test_view_switch_lives_in_the_map_header_not_the_verdict(self):
+        status = HOME[HOME.index('<section class="status-strip"'):
+                      HOME.index('</section>', HOME.index('<section class="status-strip"'))]
+        header = HOME[HOME.index('<header class="topology-head"'):
+                      HOME.index('</header>', HOME.index('<header class="topology-head"'))]
+        self.assertNotIn('topology-view-switch', status)
+        self.assertIn('topology-view-switch', header)
+        self.assertIn('aria-pressed="true">Simple', header)
+        self.assertIn('margin-inline-start: auto', HOME)
 
     def test_verdict_sentence_still_comes_from_render_service_summary(self):
         refresh = HOME[HOME.index('async function refreshState'):HOME.index('async function refreshProd')]
@@ -277,6 +382,40 @@ console.log(JSON.stringify({route, plate}));'''
         self.assertLess(left, 200)
         self.assertLess(right, 200)
         self.assertLess(simple['positions']['a1']['x'], simple['positions']['workers']['x'])
+
+    def test_connectors_avoid_every_node_and_plate_and_drawing_stays_in_viewbox(self):
+        nodes = [
+            *({'id': f'c{n}', 'tier': 'Clients', 'name': f'Client {n}'} for n in range(1, 5)),
+            *({'id': f'a{n}', 'tier': 'Application', 'name': f'Worker {n}'} for n in range(1, 7)),
+            *({'id': f'd{n}', 'tier': 'Data', 'name': f'Database {n}'} for n in range(1, 3)),
+        ]
+        for node in nodes:
+            if node['id'] in {'c2', 'a2', 'a3', 'a4', 'a5', 'a6', 'd2'}:
+                node['full_only'] = True
+        topology = {
+            'tiers': ['Clients', 'Application', 'Data'],
+            'nodes': nodes,
+            'groups': [],
+            'edges': [
+                *({'from': source, 'to': 'a1', 'label': 'REST'}
+                  for source in ('c1', 'c2', 'c3', 'c4')),
+                {'from': 'a1', 'to': 'a2', 'label': 'HTTP'},
+                {'from': 'a1', 'to': 'a3', 'label': 'HTTP'},
+                {'from': 'a1', 'to': 'd1', 'label': 'JDBC'},
+                {'from': 'a2', 'to': 'd2', 'label': 'HTTP'},
+                {'from': 'a4', 'to': 'a1', 'label': 'REST'},
+                {'from': 'a5', 'to': 'a4', 'label': 'HTTP'},
+            ],
+        }
+        for view, metrics in self.topology_geometry(topology).items():
+            with self.subTest(view=view):
+                self.assertTrue(metrics['visibility'])
+                self.assertGreaterEqual(min(metrics['visibility']), .6)
+                self.assertEqual(0, metrics['intersections'])
+                self.assertGreaterEqual(metrics['minX'], 0)
+                self.assertGreaterEqual(metrics['minY'], 0)
+                self.assertLessEqual(metrics['maxX'], metrics['width'])
+                self.assertLessEqual(metrics['maxY'], metrics['height'])
 
     def test_map_card_stays_full_width_while_the_drawing_owns_its_width(self):
         renderer = HOME[HOME.index('function renderTopology'):HOME.index('function problemsFor')]
