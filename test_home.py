@@ -247,6 +247,12 @@ console.log(JSON.stringify({simple: serialize(topologyLayout(topologyForView(top
         self.assertLess(right, 200)
         self.assertLess(simple['positions']['a1']['x'], simple['positions']['workers']['x'])
 
+    def test_map_card_stays_full_width_while_the_drawing_owns_its_width(self):
+        renderer = HOME[HOME.index('function renderTopology'):HOME.index('function problemsFor')]
+        self.assertNotIn('root.style.maxWidth', renderer)
+        self.assertIn("svg.style.width = compact ? '100%' : `${layout.width}px`", renderer)
+        self.assertIn('justify-content: flex-start', HOME)
+
     def test_a_map_link_is_received_from_the_resolved_node(self):
         tooltip = HOME[HOME.index('function topologyTooltip'):HOME.index('let topologyCloseTimer')]
         self.assertIn('node.link', tooltip)
