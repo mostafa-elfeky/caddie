@@ -93,6 +93,20 @@
     letter-spacing: .1em; color: var(--faint); font-weight: 600;
   }
   .hint { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+  /* Which project this console is pointed at. Folded away because it does not
+     change, but on the page because "am I looking at the right checkout" is a
+     question the front door should answer. */
+  .project-location { margin: 12px 0 0; }
+  .project-location > summary { font-size: 11.5px; color: var(--muted); cursor: pointer;
+                                list-style: none; display: flex; align-items: center; gap: 6px; }
+  .project-location > summary::-webkit-details-marker { display: none; }
+  .project-location > summary::before { content: "\25B8"; color: var(--faint); font-size: 9px;
+                                        transition: transform .12s ease; }
+  .project-location[open] > summary::before { transform: rotate(90deg); }
+  .project-location > summary:hover { color: var(--text); }
+  .project-location .path { margin: 8px 0 0; font: 11.5px/1.5 var(--mono); color: var(--faint);
+                            overflow-wrap: anywhere; }
+  @media (prefers-reduced-motion: reduce) { .project-location > summary::before { transition: none; } }
 
   .recheck {
     border: 1px solid var(--line); background: var(--panel-2);
@@ -211,6 +225,8 @@
     <section>
       <h2 id="git-title">This working copy</h2>
       <div id="git"><p class="hint">reading git…</p></div>
+      <details class="project-location"><summary>Project location</summary>
+        <p class="path" id="project-root" dir="ltr">reading…</p></details>
       <p class="hint" id="git-note">The branch these pages are served from — not what production
         is running.</p>
     </section>
@@ -508,6 +524,7 @@ async function refreshState() {
     current.scripts = s.scripts || [];
     current.runs = s.runs || [];
     current.problems = problems || [];
+    if (s.repo) $('project-root').textContent = s.repo;
     $('runs').innerHTML = renderRuns(s.runs || [], s.scripts || []);
     if (!IS_PROD) {
       $('services').innerHTML = renderServices(s.scripts || []);
