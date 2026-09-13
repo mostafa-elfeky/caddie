@@ -623,7 +623,9 @@ SERVICE_PRESENTATIONS = {
     "port_answering": {"label": "running", "tone": "positive", "indicator": "up", "is_problem": False},
     "running_unchecked": {"label": "running", "tone": "active", "indicator": "up", "is_problem": False},
     "not_started": {"label": "not started", "tone": "quiet", "indicator": "idle", "is_problem": False},
+    "normal_absence": {"label": "not answering; normally off", "tone": "quiet", "indicator": "idle", "is_problem": False},
     "port_unavailable": {"label": "not running", "tone": "negative", "indicator": "down", "is_problem": True},
+    "unchecked": {"label": "unchecked", "tone": "quiet", "indicator": "unchecked", "is_problem": False},
 }
 
 
@@ -645,13 +647,109 @@ def present_service(script, live_run=None, is_port_open=None):
     live run can establish that the service is running; having no live run is
     an absence, not a failure.
     """
-    if script.get("port"):
-        state = "port_answering" if is_port_open else "port_unavailable"
-    elif live_run is not None:
-        state = "running_unchecked"
+    if live_run is not None:
+        state = "port_answering" if script.get("port") and is_port_open else "running_unchecked"
+    elif script.get("port"):
+        state = ("port_answering" if is_port_open else
+                 "normal_absence" if script.get("absence_is_normal") else
+                 "port_unavailable")
     else:
         state = "not_started"
     return {"state": state, **SERVICE_PRESENTATIONS[state]}
+
+
+DOCKER_TTL = 5.0
+DOCKER_TIMEOUT = 1.0
+_DOCKER_LOCK = threading.Lock()
+_DOCKER_CACHE = {"read": 0.0, "checked": None, "available": False, "containers": {}}
+
+
+def docker_containers(now=None):
+    """Read all running containers once per poll cadence.
+
+    Docker is optional. A missing or slow daemon is an unknown observation,
+    never a reason for the Home page itself to fail.
+    """
+    now = time.time() if now is None else now
+    with _DOCKER_LOCK:
+        if _DOCKER_CACHE["read"] and now - _DOCKER_CACHE["read"] < DOCKER_TTL:
+            return dict(_DOCKER_CACHE, containers=dict(_DOCKER_CACHE["containers"]))
+        containers = {}
+        available = False
+        try:
+            out = subprocess.run(
+                ["docker", "ps", "--format", "{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}"],
+                capture_output=True, text=True, timeout=DOCKER_TIMEOUT, check=False,
+            )
+            available = out.returncode == 0
+            if available:
+                for line in out.stdout.splitlines():
+                    fields = line.split("\t", 3)
+                    if len(fields) == 4 and fields[0]:
+                        name, image, status, ports = fields
+                        containers[name] = {
+                            "name": name, "image": image, "status": status, "ports": ports,
+                        }
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        value = {"read": now, "checked": now, "available": available,
+                 "containers": containers}
+        _DOCKER_CACHE.update(value)
+        return dict(value, containers=dict(containers))
+
+
+def topology_state(scripts):
+    """Enrich the project's declared topology with observations and verdicts."""
+    declared = project.CONFIG.get("topology") or {}
+    nodes = declared.get("nodes") if isinstance(declared.get("nodes"), list) else []
+    tiers = declared.get("tiers") if isinstance(declared.get("tiers"), list) else []
+    edges = declared.get("edges") if isinstance(declared.get("edges"), list) else []
+    by_script = {script["id"]: script for script in scripts}
+    docker = docker_containers() if any(node.get("kind") == "container" for node in nodes) else None
+    checked = time.time()
+    rendered = []
+    for declared_node in nodes:
+        if not isinstance(declared_node, dict) or not declared_node.get("id"):
+            continue
+        node = dict(declared_node)
+        kind = node.get("kind", "external")
+        source = by_script.get(node.get("script")) if kind == "script" else None
+        if source:
+            for key in ("name", "note", "port", "reveal"):
+                if key not in node and source.get(key) not in (None, ""):
+                    node[key] = source[key]
+            node["script_id"] = source["id"]
+            node["presentation"] = dict(
+                source.get("presentation") or SERVICE_PRESENTATIONS["unchecked"])
+            node["presentation"].setdefault("state", "unchecked")
+            node["checked"] = checked
+        elif kind == "container":
+            info = docker["containers"].get(node.get("container")) if docker and docker["available"] else None
+            node["checked"] = docker["checked"] if docker else checked
+            if docker and docker["available"]:
+                node["container_info"] = info
+                if info and node.get("port"):
+                    answering = port_open(node["port"])
+                    node["presentation"] = present_service(node, is_port_open=answering)
+                elif info:
+                    node["presentation"] = dict(SERVICE_PRESENTATIONS["running_unchecked"], state="running_unchecked")
+                else:
+                    node["presentation"] = present_service(node, is_port_open=False)
+            else:
+                node["presentation"] = dict(SERVICE_PRESENTATIONS["unchecked"], state="unchecked")
+        elif kind == "port":
+            node["checked"] = checked
+            node["presentation"] = present_service(node, is_port_open=port_open(node.get("port")))
+        else:
+            node["checked"] = None
+            node["presentation"] = dict(SERVICE_PRESENTATIONS["unchecked"], state="unchecked")
+        if node["presentation"]["state"] == "port_answering":
+            if node.get("url"):
+                node["link"] = node["url"]
+            elif kind == "script" and node.get("port"):
+                node["link"] = "http://localhost:%s" % node["port"]
+        rendered.append(node)
+    return {"tiers": tiers, "nodes": rendered, "edges": edges}
 
 
 def live_run_for(script_id):
@@ -805,6 +903,7 @@ def state():
     merged.update({r.id:presented_run(r.meta()) for r in all_runs})
     recent = sorted(merged.values(),key=lambda r:r.get("started",0),reverse=True)[:25]
     return {"scripts": out, "runs": recent, "repo": REPO_ROOT,
+            "topology": topology_state(out),
             "host": "container" if IN_CONTAINER else "mac"}
 
 

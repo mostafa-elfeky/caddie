@@ -103,6 +103,10 @@ DEFAULTS: dict = {
     # routes, and how a route id appears in them — so it is off unless asked
     # for. `console verify` reports "not configured" rather than failing.
     "verify": {"routes": []},
+    # A project may declare a service map. The engine only supplies layout-
+    # neutral observations for it; names and relationships stay with the
+    # project that knows them.
+    "topology": {"tiers": [], "nodes": [], "edges": []},
 }
 
 

@@ -2,6 +2,8 @@ from pathlib import Path
 import re
 import unittest
 
+import runner
+
 
 HOME = Path(__file__).with_name('home.html').read_text()
 
@@ -15,13 +17,14 @@ class HomePageContractTest(unittest.TestCase):
         self.assertIn('r.status', renderer)
         self.assertNotIn('exit_code === 0', renderer)
 
-    def test_service_dots_and_strip_summary_share_the_resolved_presentation(self):
+    def test_service_map_and_summary_share_the_resolved_presentation(self):
         start = HOME.index('function renderServices')
         end = HOME.index('function problemsFor', start)
         renderer = HOME[start:end]
         self.assertIn('state = t.presentation', renderer)
         self.assertIn('state.indicator', renderer)
         self.assertIn('t.presentation?.is_problem', renderer)
+        self.assertIn('node.presentation?.state', renderer)
         self.assertNotIn('port_open', renderer)
 
     def test_home_never_recomputes_a_service_verdict_from_port_open(self):
@@ -47,9 +50,12 @@ class HomePageContractTest(unittest.TestCase):
         the way into a running service now, so it sits with them — but it has
         to sit somewhere, and it has to be this sentence.
         """
-        start = HOME.index("$('status-note').innerHTML")
+        start = HOME.index("$('status-note').innerHTML", HOME.index("if (IS_PROD)"))
         end = HOME.index('refreshState();', start)
-        self.assertIn('Port responds; feature behavior is unverified', HOME[start:end])
+        self.assertIn(
+            'Ports respond and containers are up; the connections drawn are declared, not observed.',
+            HOME[start:end],
+        )
 
     def test_a_chip_is_a_link_only_when_its_port_answers(self):
         start = HOME.index('function renderServices')
@@ -73,8 +79,53 @@ class HomePageContractTest(unittest.TestCase):
         self.assertNotIn("state.state === 'not_started' && t.reveal", renderer)
 
     def test_reveal_posts_to_the_existing_run_endpoint(self):
-        self.assertIn("button.service-chip[data-reveal]", HOME)
+        self.assertIn("button[data-reveal]", HOME)
         self.assertIn("'/api/scripts/run'", HOME)
+
+    def test_topology_edges_are_neutral_and_never_health_styled(self):
+        edge_css = HOME[HOME.index('.topology .edge {'):HOME.index('.topology .edge-label-bg')]
+        self.assertIn('stroke: var(--line)', edge_css)
+        for health in ('--ok', '--fail', '--warn', 'connected', 'latency'):
+            self.assertNotIn(health, edge_css)
+
+    def test_every_topology_state_has_distinct_rendering(self):
+        for state in runner.SERVICE_PRESENTATIONS:
+            self.assertIn('.state-' + state, HOME)
+
+    def test_legend_names_every_state_in_presentation_order(self):
+        legend = HOME[HOME.index('<div class="topology-legend"'):
+                      HOME.index('</div>', HOME.index('<div class="topology-legend"'))]
+        self.assertEqual(
+            list(runner.SERVICE_PRESENTATIONS),
+            re.findall(r'data-state="([^"]+)"', legend),
+        )
+
+    def test_normal_absence_still_renders_state_and_note(self):
+        renderer = HOME[HOME.index('function topologyTooltip'):HOME.index('let topologyCloseTimer')]
+        self.assertIn("normal_absence: 'not answering, expected off'", HOME)
+        self.assertIn('node.note', renderer)
+
+    def test_edge_labels_are_positioned_away_from_every_node(self):
+        renderer = HOME[HOME.index('function edgeLabelPosition'):HOME.index('function problemsFor')]
+        self.assertIn('Array.from(positions.values()).some', renderer)
+        self.assertIn('!overlapsNode(candidate)', renderer)
+        self.assertIn('${edgeMarkup}${tierMarkup}${nodeMarkup}${edgeLabelMarkup}', renderer)
+
+    def test_topology_nodes_are_keyboard_reachable_and_share_the_hover_panel(self):
+        renderer = HOME[HOME.index('function renderTopology'):HOME.index('function problemsFor')]
+        self.assertIn('tabindex="0"', renderer)
+        self.assertIn("target.addEventListener('pointerenter'", renderer)
+        self.assertIn("target.addEventListener('focus'", renderer)
+        self.assertIn('topology-tooltip', HOME)
+
+    def test_verdict_sentence_still_comes_from_render_service_summary(self):
+        refresh = HOME[HOME.index('async function refreshState'):HOME.index('async function refreshProd')]
+        self.assertIn('renderServiceSummary(s.topology?.nodes || s.scripts || [])', refresh)
+
+    def test_a_map_link_is_received_from_the_resolved_node(self):
+        tooltip = HOME[HOME.index('function topologyTooltip'):HOME.index('let topologyCloseTimer')]
+        self.assertIn('node.link', tooltip)
+        self.assertNotIn('port_open', tooltip)
 
     def test_qa_is_reported_once(self):
         """Two places holding one number is how this page got its worst bugs."""
