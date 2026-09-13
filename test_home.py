@@ -216,14 +216,14 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
         self.assertIn("'/api/scripts/run'", HOME)
 
     def test_topology_edges_are_neutral_and_never_health_styled(self):
-        edge_css = HOME[HOME.index('.topology .edge {'):HOME.index('.topology .edge-label-bg')]
+        edge_css = HOME[HOME.index('.topology-art .edge {'):HOME.index('.topology-art .edge-label-bg')]
         self.assertIn('stroke: var(--line)', edge_css)
         for health in ('--ok', '--fail', '--warn', 'connected', 'latency'):
             self.assertNotIn(health, edge_css)
 
     def test_every_topology_state_has_distinct_rendering(self):
         for state in runner.SERVICE_PRESENTATIONS:
-            self.assertIn('.state-' + state, HOME)
+            self.assertIn('.topology-art .state-' + state, HOME)
 
     def test_legend_names_every_state_in_presentation_order(self):
         legend = HOME[HOME.index('<div class="topology-legend"'):
@@ -343,7 +343,7 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
         self.assertIn('renderServiceSummary(s.topology?.nodes || s.scripts || [])', refresh)
 
     def test_service_counts_are_inside_the_map_below_the_drawing(self):
-        topology_start = HOME.index('<section class="topology"')
+        topology_start = HOME.index('<section class="topology ')
         topology_end = HOME.index('</section>', topology_start)
         canvas = HOME.index('<div class="topology-canvas"', topology_start)
         counts = HOME.index('id="topology-counts"', topology_start)
@@ -369,7 +369,7 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
         self.assertEqual(simple, full)
 
     def test_local_page_starts_with_the_map_and_has_no_visible_strip_above_it(self):
-        topology = HOME.index('<section class="topology"')
+        topology = HOME.index('<section class="topology ')
         production_strip = HOME.index('<section class="status-strip"')
         self.assertLess(topology, production_strip)
         strip_tag = HOME[production_strip:HOME.index('>', production_strip) + 1]

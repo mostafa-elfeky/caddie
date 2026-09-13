@@ -68,6 +68,8 @@ HOME_FILE = os.path.join(HERE, "home.html")
 SCRIPTS_FILE = os.path.join(HERE, "scripts.html")
 LOGS_FILE = os.path.join(HERE, "logs.html")
 DOCS_FILE = os.path.join(HERE, "docs.html")
+DIAGRAM_VIEWER_CSS = os.path.join(HERE, "diagram-viewer.css")
+DIAGRAM_VIEWER_JS = os.path.join(HERE, "diagram-viewer.js")
 PAGES_DIR = runner.PAGES_DIR
 
 # 127.0.0.1 by default: this is a local tool, not something on the network.
@@ -276,9 +278,9 @@ class Handler(BaseHTTPRequestHandler):
         body = body.replace("</head>", head + "</head>", 1)
         return self._send(200, body, "text/html; charset=utf-8")
 
-    def _file(self, path):
+    def _file(self, path, ctype="text/html; charset=utf-8"):
         with open(path, "rb") as fh:
-            return self._send(200, fh.read(), "text/html; charset=utf-8")
+            return self._send(200, fh.read(), ctype)
 
     def _guard(self, mutation=False):
         host = self.headers.get('Host', '')
@@ -340,6 +342,11 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/":
                 return self._page(HOME_FILE, "home", env)
+
+            if path == "/diagram-viewer.css":
+                return self._file(DIAGRAM_VIEWER_CSS, "text/css; charset=utf-8")
+            if path == "/diagram-viewer.js":
+                return self._file(DIAGRAM_VIEWER_JS, "text/javascript; charset=utf-8")
 
             # /scripts/local and /scripts/production were the two runner tabs
             # before the environments moved into the switch, and /console was

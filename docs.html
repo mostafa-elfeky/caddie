@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rafeeqy console — docs</title>
+<link rel="stylesheet" href="/diagram-viewer.css">
 <style>
   :root {
     --bg:#0e1014; --panel:#15181f; --panel-2:#1b1f28; --line:#262b36;
@@ -44,7 +45,7 @@
   .reader-head { min-height:58px; padding:11px 22px; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:16px; }
   .reader-title { margin:0; font-size:15px; line-height:1.3; }
   .reader-path { color:var(--faint); font:10.5px/1.4 var(--mono); }
-  .document { min-height:0; flex:1; overflow:auto; padding:38px clamp(24px,5vw,72px) 80px; scrollbar-width:thin; scrollbar-color:#353c4b transparent; }
+  .document { container-type:inline-size; min-height:0; flex:1; overflow:auto; padding:38px clamp(24px,5vw,72px) 80px; scrollbar-width:thin; scrollbar-color:#353c4b transparent; }
   .markdown { max-width:75ch; margin:0 auto; color:#d8dbe4; font-size:15px; line-height:1.72; }
   .markdown h1,.markdown h2,.markdown h3,.markdown h4,.markdown h5,.markdown h6 { color:var(--text); line-height:1.25; letter-spacing:-.018em; }
   .markdown h1 { margin:0 0 28px; font-size:32px; }
@@ -54,10 +55,16 @@
   .markdown p { margin:0 0 18px; }
   .markdown a { color:#a78bfa; text-underline-offset:3px; }
   .markdown code { border:1px solid var(--line); border-radius:5px; background:var(--panel-2); padding:2px 5px; color:#ddd6fe; font:12.5px/1.5 var(--mono); }
-  .markdown pre { overflow:auto; margin:22px 0; padding:16px 18px; border-radius:10px; background:var(--panel); border:1px solid var(--line); }
+  .markdown > pre, .markdown > table, .markdown > svg, .markdown > img, .markdown > .diagram,
+  .markdown > p:has(> img:only-child) {
+    width:100cqi; margin-inline:calc((100% - 100cqi) / 2); max-width:100cqi;
+  }
+  .markdown img { display:block; max-width:100%; height:auto; margin-inline:auto; }
+  .markdown pre { overflow:auto; margin-block:22px; padding:16px 18px; border-radius:10px; background:var(--panel); border:1px solid var(--line); }
   .markdown pre code { border:0; background:transparent; padding:0; color:#d8dbe4; white-space:pre; }
-  .diagram { margin:22px 0; padding:18px; border:1px solid var(--line); border-radius:10px; background:var(--panel); overflow-x:auto; }
-  .diagram svg { max-width:100%; height:auto; display:block; margin:0 auto; }
+  .diagram { margin-block:22px; padding:18px; border:1px solid var(--line); border-radius:10px; background:var(--panel); overflow-x:auto; }
+  .diagram svg { width:min(100%, var(--diagram-natural-width, 100%)) !important; max-width:none !important; height:auto; display:block; margin:0 auto; }
+  .diagram .diagram-viewer-open { margin:0; }
   .diagram-source { margin-top:14px; }
   .diagram-source > summary { list-style:none; cursor:pointer; color:var(--faint); font-size:11px; text-transform:uppercase; letter-spacing:.08em; font-weight:600; }
   .diagram-source > summary::-webkit-details-marker { display:none; }
@@ -68,7 +75,7 @@
   .markdown ul,.markdown ol { margin:0 0 18px; padding-left:26px; }
   .markdown li { margin:5px 0; }
   .markdown blockquote { margin:22px 0; padding:11px 16px; border-left:1px solid var(--accent); background:var(--panel); color:var(--muted); }
-  .markdown table { display:block; width:max-content; max-width:100%; overflow:auto; border-collapse:collapse; margin:24px 0; }
+  .markdown table { display:block; overflow:auto; border-collapse:collapse; margin-block:24px; }
   .markdown th,.markdown td { border:1px solid var(--line); padding:8px 12px; text-align:left; vertical-align:top; }
   .markdown th { background:var(--panel); color:var(--text); }
   .markdown hr { border:0; border-top:1px solid var(--line); margin:34px 0; }
@@ -111,6 +118,7 @@
     </div>
   </section>
 </main>
+<script src="/diagram-viewer.js"></script>
 <script>
 const byId=id=>document.getElementById(id);
 let state=null, selected='', timer=null, searchTicket=0;
@@ -162,10 +170,17 @@ async function drawDiagrams(root){
     try {
       const {svg}=await mermaid.render('diagram-'+Date.now()+'-'+index, source);
       figure.innerHTML=svg;
+      const drawing=figure.querySelector('svg');
+      const naturalWidth=drawing.viewBox.baseVal.width;
+      drawing.style.setProperty('--diagram-natural-width',naturalWidth+'px');
+      drawing.style.setProperty('width','min(100%, var(--diagram-natural-width))','important');
+      drawing.style.setProperty('max-width','none','important');
+      drawing.style.setProperty('height','auto','important');
       const listing=el('details','diagram-source');
       listing.append(el('summary','','Diagram source'), block.cloneNode(true));
       figure.append(listing);
       block.replaceWith(figure);
+      DiagramViewer.attach(drawing, byId('reader-title').textContent || 'Documentation diagram');
     } catch(error){ note(block, error && error.message ? String(error.message).split('\n')[0] : 'This diagram could not be drawn.'); }
   }
 }

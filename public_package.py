@@ -2,8 +2,10 @@
 from __future__ import annotations
 import argparse
 import hashlib
+from html.parser import HTMLParser
 import json
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 import zipfile
 
 HERE=Path(__file__).resolve().parent
@@ -13,15 +15,52 @@ RUNTIME=['console','bootstrap.py','project.py','runner.py','policy.py','workspac
          'home.html','scripts.html','logs.html','docs.html','studio.html','LICENSE','USER_GUIDE.md']
 
 
+class _PageAssets(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.references = set()
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag == 'script' and attributes.get('src'):
+            self.references.add(attributes['src'])
+        if tag == 'link' and 'stylesheet' in attributes.get('rel', '').split() and attributes.get('href'):
+            self.references.add(attributes['href'])
+
+
+def _page_assets(page):
+    parser = _PageAssets()
+    parser.feed(page.read_text(encoding='utf-8'))
+    assets = set()
+    for reference in parser.references:
+        parsed = urlsplit(reference)
+        if parsed.scheme or parsed.netloc:
+            continue
+        name = unquote(parsed.path).lstrip('/')
+        path = Path(name)
+        if not name or path.is_absolute() or '..' in path.parts or path.suffix not in ('.css', '.js'):
+            continue
+        assets.add(path.as_posix())
+    return assets
+
+
+def _runtime():
+    names = set(RUNTIME)
+    for name in RUNTIME:
+        if name.endswith('.html'):
+            names.update(_page_assets(HERE / name))
+    return sorted(names)
+
+
 def build(destination):
     destination=Path(destination).expanduser().resolve()
     if destination.exists(): raise ValueError('Choose a new archive path; existing artifacts are preserved')
-    missing=[name for name in RUNTIME if not (HERE/name).is_file()]
+    runtime=_runtime()
+    missing=[name for name in runtime if not (HERE/name).is_file()]
     if missing: raise ValueError('Required runtime files are missing: '+', '.join(missing))
-    files={name:HERE/name for name in RUNTIME}
+    files={name:HERE/name for name in runtime}
     for path in sorted((HERE/'bundled_skills').glob('*/SKILL.md')): files[str(path.relative_to(HERE))]=path
-    for name in ('test_workspace.py','test_advisor.py','test_skill_hub.py','test_supervised.py','test_integrations.py','test_console_app.py','test_recipes.py','test_docs.py'):
-        if (HERE/name).is_file(): files[name]=HERE/name
+    for path in sorted(HERE.glob('test_*.py')): files[path.name]=path
     if any(path.is_symlink() or not path.resolve().is_relative_to(HERE.resolve()) or any(p.is_symlink() for p in path.parents if p.is_relative_to(HERE)) for path in files.values()): raise ValueError('Package sources must be owned regular files without symlinks or external paths')
     contents={name:path.read_bytes() for name,path in files.items()}
     manifest={name:hashlib.sha256(content).hexdigest() for name,content in contents.items()}
