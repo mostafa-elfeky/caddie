@@ -33,6 +33,19 @@ console.log(JSON.stringify({simple: serialize(topologyLayout(topologyForView(top
             ['node', '-e', script], capture_output=True, text=True, check=True)
         return json.loads(result.stdout)
 
+    @staticmethod
+    def edge_geometry(from_box, to_box, label):
+        functions = HOME[HOME.index('function edgeRoutePoints'):HOME.index('function renderTopology')]
+        script = functions + '\nconst from = ' + json.dumps(from_box) + \
+            '; const to = ' + json.dumps(to_box) + ''';
+const positions = new Map([['from', from], ['to', to]]);
+const route = edgeRoutePoints(from, to);
+const plate = edgeLabelPosition(from, to, ''' + json.dumps(label) + ''', positions);
+console.log(JSON.stringify({route, plate}));'''
+        result = subprocess.run(
+            ['node', '-e', script], capture_output=True, text=True, check=True)
+        return json.loads(result.stdout)
+
     def test_runs_consume_shared_presentation_without_classifying_exit_codes(self):
         start = HOME.index('function renderRuns')
         end = HOME.index('async function refreshBoard', start)
@@ -133,7 +146,25 @@ console.log(JSON.stringify({simple: serialize(topologyLayout(topologyForView(top
         renderer = HOME[HOME.index('function edgeLabelPosition'):HOME.index('function problemsFor')]
         self.assertIn('Array.from(positions.values()).some', renderer)
         self.assertIn('!overlapsNode(candidate)', renderer)
+        self.assertIn('edgeRoutePoints(from, to)', renderer)
         self.assertIn('${edgeMarkup}${tierMarkup}${nodeMarkup}${edgeLabelMarkup}', renderer)
+
+    def test_vertical_connector_keeps_at_least_sixty_percent_of_its_gap_visible(self):
+        geometry = self.edge_geometry(
+            {'x': 100, 'y': 20, 'width': 140, 'height': 64},
+            {'x': 100, 'y': 114, 'width': 140, 'height': 64},
+            'REST',
+        )
+        route, plate = geometry['route'], geometry['plate']
+        gap = route['y2'] - route['y1']
+        crosses_line = (plate['x'] - plate['width'] / 2 <= route['x1'] <=
+                        plate['x'] + plate['width'] / 2)
+        covered = 0
+        if crosses_line:
+            covered = max(0, min(route['y2'], plate['y'] + plate['height'] / 2) -
+                          max(route['y1'], plate['y'] - plate['height'] / 2))
+        self.assertEqual(30, gap)
+        self.assertGreaterEqual((gap - covered) / gap, .6)
 
     def test_topology_nodes_are_keyboard_reachable_and_share_the_hover_panel(self):
         renderer = HOME[HOME.index('function renderTopology'):HOME.index('function problemsFor')]

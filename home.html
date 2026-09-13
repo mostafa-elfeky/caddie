@@ -580,16 +580,32 @@ function scheduleTopologyTooltipClose() {
   topologyCloseTimer = setTimeout(() => { $('topology-tooltip').hidden = true; }, 90);
 }
 
+function edgeRoutePoints(from, to) {
+  const fromCenter = {x: from.x + from.width / 2, y: from.y + from.height / 2};
+  const toCenter = {x: to.x + to.width / 2, y: to.y + to.height / 2};
+  const dx = toCenter.x - fromCenter.x, dy = toCenter.y - fromCenter.y;
+  const boundaryScale = node => 1 / Math.max(
+    Math.abs(dx) / (node.width / 2), Math.abs(dy) / (node.height / 2));
+  const fromScale = boundaryScale(from), toScale = boundaryScale(to);
+  return {
+    x1: fromCenter.x + dx * fromScale,
+    y1: fromCenter.y + dy * fromScale,
+    x2: toCenter.x - dx * toScale,
+    y2: toCenter.y - dy * toScale,
+  };
+}
+
 function edgeLabelPosition(from, to, label, positions) {
-  const x1 = from.x + from.width / 2, y1 = from.y + from.height / 2;
-  const x2 = to.x + to.width / 2, y2 = to.y + to.height / 2;
+  const {x1, y1, x2, y2} = edgeRoutePoints(from, to);
   const dx = x2 - x1, dy = y2 - y1;
   const length = Math.hypot(dx, dy) || 1;
   const nx = -dy / length, ny = dx / length;
   const width = Math.max(44, String(label || '').length * 7 + 12), height = 16;
+  const clearance = Math.abs(nx) * width / 2 + Math.abs(ny) * height / 2 + 6;
   const candidates = [];
   for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) {
-    for (const offset of [0, -20, 20, -40, 40, -60, 60]) {
+    for (const factor of [1, -1, 1.5, -1.5, 2, -2, 3, -3, 4, -4, 5, -5]) {
+      const offset = clearance * factor;
       candidates.push({x: x1 + dx * t + nx * offset, y: y1 + dy * t + ny * offset});
     }
   }
@@ -625,8 +641,7 @@ function renderTopology(topology) {
   const edgeRoutes = (topology.edges || []).map(edge => {
     const from = layout.positions.get(edge.from), to = layout.positions.get(edge.to);
     if (!from || !to) return null;
-    const x1 = from.x + from.width / 2, y1 = from.y + from.height / 2;
-    const x2 = to.x + to.width / 2, y2 = to.y + to.height / 2;
+    const {x1, y1, x2, y2} = edgeRoutePoints(from, to);
     return {edge, x1, y1, x2, y2,
       label: edgeLabelPosition(from, to, edge.label, layout.positions)};
   }).filter(Boolean);
@@ -641,9 +656,9 @@ function renderTopology(topology) {
     </g>`;
   }).join('');
   const tierMarkup = (topology.tiers || []).map(tier => {
-    const first = (topology.nodes || []).find(node => node.tier === tier);
+    const first = topologyTierNodes(topology, tier)[0];
     const pos = first && layout.positions.get(first.id);
-    return pos ? `<text class="tier-label" x="20" y="${pos.y - 8}">${esc(tier)}</text>` : '';
+    return pos ? `<text class="tier-label" x="${pos.x - 12}" y="${pos.y + 12}" text-anchor="end">${esc(tier)}</text>` : '';
   }).join('');
   const nodeMarkup = (topology.nodes || []).map((node, index) => {
     const pos = layout.positions.get(node.id);
