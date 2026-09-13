@@ -137,6 +137,7 @@ const num = value => String(value);
         }
         script = '''const ENV = 'Local';
 const current = ''' + json.dumps(current) + ''';
+const HOME_READINESS_COPY = {loading: 'Loading current state…'};
 const num = value => String(value ?? 0);
 const esc = value => String(value ?? '');
 const elements = new Map();
@@ -571,14 +572,66 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
         self.assertIn('<a class="action" href="/tasks">Open the board</a>', html)
         self.assertIn('3 cards are open — 2 to do, 1 needs your review.', html)
 
-    def test_board_card_has_distinct_loading_and_empty_states(self):
-        self.assertIn('Reading the board…', self.builder_overview(None))
+    def test_board_card_uses_shared_loading_and_distinct_empty_states(self):
+        self.assertIn('Loading current state…', self.builder_overview(None))
         self.assertIn('Nothing is on the board.', self.builder_overview({
             'total': 0, 'open': 0, 'open_columns': [],
         }))
         self.assertNotIn('0 cards are open', self.builder_overview({
             'total': 0, 'open': 0, 'open_columns': [],
         }))
+
+    def test_home_has_one_readiness_decision_and_one_loading_vocabulary(self):
+        readiness = HOME[HOME.index('const HOME_READINESS_COPY'):
+                         HOME.index('function topologyForView')]
+        self.assertEqual(1, HOME.count('Loading current state…'))
+        self.assertEqual(1, readiness.count('homeReadiness.phase = phase'))
+        for old_copy in ('Reading the board…', 'Reading QA…', 'Reading the working copy…',
+                         'reading git…', 'checking services…', 'Reading current state…'):
+            self.assertNotIn(old_copy, HOME)
+
+    def test_first_load_reserves_every_home_region_before_fetching(self):
+        readiness = HOME[HOME.index('function renderHomeReadiness'):
+                         HOME.index('function topologyForView')]
+        initializer = HOME[HOME.index('async function initializeLocalHome'):
+                           HOME.index('async function refreshBoard')]
+        self.assertIn("root.classList.add('home-awaiting')", readiness)
+        self.assertIn("$('topology-placeholder')", readiness)
+        for title in ('What is being worked on', 'What has been proved', 'Check my changes'):
+            self.assertIn(title, readiness)
+        self.assertIn("$('runs').innerHTML = homePlaceholder()", readiness)
+        self.assertIn("$('git').innerHTML = homePlaceholder()", readiness)
+        self.assertLess(initializer.index("setHomeReadiness('loading')"),
+                        initializer.index('await Promise.all'))
+
+    def test_map_reservation_uses_the_stored_view(self):
+        readiness = HOME[HOME.index('function renderHomeReadiness'):
+                         HOME.index('function setHomeReadiness')]
+        self.assertIn("topologyView === 'full' ? '484px' : '412px'", readiness)
+        self.assertIn('.topology.home-awaiting .topology-canvas', HOME)
+
+    def test_view_switch_is_unavailable_until_the_map_is_ready(self):
+        readiness = HOME[HOME.index('function renderHomeReadiness'):
+                         HOME.index('function setHomeReadiness')]
+        renderer = HOME[HOME.index('function renderTopology'):
+                        HOME.index('function problemsFor')]
+        self.assertIn("$('topology-view-switch').hidden = true", readiness)
+        self.assertIn("$('topology-view-switch').hidden = false", renderer)
+
+    def test_failed_initial_fetch_becomes_an_error_not_an_endless_loader(self):
+        initializer = HOME[HOME.index('async function initializeLocalHome'):
+                           HOME.index('async function refreshBoard')]
+        catch = initializer[initializer.index('} catch (err) {'):]
+        self.assertIn("setHomeReadiness('error')", catch)
+        self.assertIn('HOME_READINESS_COPY.error', catch)
+
+    def test_polls_never_reenter_first_load_readiness(self):
+        polls = HOME[HOME.index('async function refreshBoard'):
+                     HOME.index('// Only the half the switch')]
+        self.assertNotIn('setHomeReadiness(', polls)
+        startup = HOME[HOME.rindex('if (IS_PROD) {'):]
+        self.assertIn('initializeLocalHome().finally', startup)
+        self.assertIn('setInterval(refreshState, 5000)', startup)
 
     def test_board_card_reads_server_summary_without_deriving_card_counts(self):
         renderer = HOME[HOME.index('function renderBuilderOverview'):
