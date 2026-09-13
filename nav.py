@@ -210,7 +210,6 @@ ITEMS = [
     ("/qa", "QA cases", "qa"),
     ("/tasks", "Tasks", "tasks"),
     ("/docs", "Docs", "docs"),
-    ("/info", "Info", "info"),
     ("/logs", "Logs", "logs"),
     ("/scripts", "Scripts", "scripts"),
 ]

@@ -107,5 +107,35 @@ print('x')
         self.assertIn(("/docs", "Docs", "docs"), nav.ITEMS)
 
 
+
+class MermaidTest(unittest.TestCase):
+    """The renderer emits a code listing; the page is what draws it."""
+
+    PAGE = (Path(__file__).with_name('docs.html')).read_text()
+
+    def test_a_mermaid_fence_is_still_labelled_for_the_page_to_find(self):
+        html = docs.render_markdown('```mermaid\nflowchart TD\n  A --> B\n```\n')
+        self.assertIn('data-language="mermaid"', html)
+
+    def test_the_diagram_source_is_escaped_like_any_other_code(self):
+        html = docs.render_markdown(
+            '```mermaid\nflowchart TD\n  A["<script>alert(1)</script>"]\n```\n')
+        self.assertNotIn('<script>', html)
+        self.assertIn('&lt;script&gt;', html)
+
+    def test_the_library_is_pinned_and_loaded_only_when_a_document_needs_it(self):
+        """An unpinned CDN import is a silent upgrade on someone else's
+        schedule, and loading it eagerly costs every reader who opens a
+        document with no diagram in it."""
+        self.assertIn('mermaid@11.6.0', self.PAGE)
+        self.assertIn('if(!blocks.length) return;', self.PAGE)
+
+    def test_the_diagram_source_may_not_inject_html_or_run_anything(self):
+        self.assertIn("securityLevel:'strict'", self.PAGE)
+
+    def test_a_failed_load_leaves_the_listing_it_already_had(self):
+        """Offline, or with the CDN blocked, the block must stay readable."""
+        self.assertIn("catch(error){ blocks.forEach(", self.PAGE)
+
 if __name__ == "__main__":
     unittest.main()

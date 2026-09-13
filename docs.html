@@ -56,6 +56,15 @@
   .markdown code { border:1px solid var(--line); border-radius:5px; background:var(--panel-2); padding:2px 5px; color:#ddd6fe; font:12.5px/1.5 var(--mono); }
   .markdown pre { overflow:auto; margin:22px 0; padding:16px 18px; border-radius:10px; background:var(--panel); border:1px solid var(--line); }
   .markdown pre code { border:0; background:transparent; padding:0; color:#d8dbe4; white-space:pre; }
+  .diagram { margin:22px 0; padding:18px; border:1px solid var(--line); border-radius:10px; background:var(--panel); overflow-x:auto; }
+  .diagram svg { max-width:100%; height:auto; display:block; margin:0 auto; }
+  .diagram-source { margin-top:14px; }
+  .diagram-source > summary { list-style:none; cursor:pointer; color:var(--faint); font-size:11px; text-transform:uppercase; letter-spacing:.08em; font-weight:600; }
+  .diagram-source > summary::-webkit-details-marker { display:none; }
+  .diagram-source > summary::before { content:"\25B8"; display:inline-block; width:14px; transition:transform .12s ease; }
+  .diagram-source[open] > summary::before { transform:rotate(90deg); }
+  .diagram-source pre { margin:10px 0 0; }
+  @media (prefers-reduced-motion:reduce) { .diagram-source > summary::before { transition:none; } }
   .markdown ul,.markdown ol { margin:0 0 18px; padding-left:26px; }
   .markdown li { margin:5px 0; }
   .markdown blockquote { margin:22px 0; padding:11px 16px; border-left:1px solid var(--accent); background:var(--panel); color:var(--muted); }
@@ -115,11 +124,67 @@ function folderNode(name,node){const details=document.createElement('details');d
 function treeFrom(files){const root={folders:{},files:[]};files.forEach(file=>{const parts=file.relative.split('/');let node=root;parts.slice(0,-1).forEach(part=>node=node.folders[part]||(node.folders[part]={folders:{},files:[]}));node.files.push(file);});return root;}
 function renderTree(){const tree=byId('tree');tree.replaceChildren();const pinned=state.files.filter(file=>file.group==='pinned');const docs=state.files.filter(file=>file.group==='docs');if(pinned.length){tree.append(el('div','group','Pinned'));pinned.forEach(file=>tree.append(fileButton(file)));}if(docs.length){tree.append(el('div','group',state.root));const model=treeFrom(docs);Object.keys(model.folders).sort().forEach(key=>tree.append(folderNode(key,model.folders[key])));model.files.sort((a,b)=>a.relative.localeCompare(b.relative)).forEach(file=>tree.append(fileButton(file)));}}
 
-async function openFile(file){selected=file.path;renderTree();document.querySelectorAll('.result').forEach(node=>node.classList.toggle('on',node.dataset.path===selected));byId('reader-head').hidden=false;byId('reader-title').textContent=file.title;byId('reader-path').textContent=file.path+' · changed '+new Date(file.changed).toLocaleString();byId('document').replaceChildren(el('div','empty','Loading…'));try{const response=await fetch('/api/docs/file?path='+encodeURIComponent(file.path),{cache:'no-store'});const data=await response.json();if(!response.ok)throw Error(data.error||'Could not read this document');const content=el('article','markdown');content.innerHTML=data.html;const children=[];if(data.truncated)children.push(el('div','notice','Showing the first '+Math.round(data.limit/1024)+' KiB; this file exceeds the reader limit.'));children.push(content);byId('document').replaceChildren(...children);}catch(error){empty('Could not open this document',error.message);}}
+async function openFile(file){selected=file.path;renderTree();document.querySelectorAll('.result').forEach(node=>node.classList.toggle('on',node.dataset.path===selected));byId('reader-head').hidden=false;byId('reader-title').textContent=file.title;byId('reader-path').textContent=file.path+' · changed '+new Date(file.changed).toLocaleString();byId('document').replaceChildren(el('div','empty','Loading…'));try{const response=await fetch('/api/docs/file?path='+encodeURIComponent(file.path),{cache:'no-store'});const data=await response.json();if(!response.ok)throw Error(data.error||'Could not read this document');const content=el('article','markdown');content.innerHTML=data.html;const children=[];if(data.truncated)children.push(el('div','notice','Showing the first '+Math.round(data.limit/1024)+' KiB; this file exceeds the reader limit.'));children.push(content);byId('document').replaceChildren(...children);drawDiagrams(content);}catch(error){empty('Could not open this document',error.message);}}
 
 async function runSearch(){const query=byId('query').value.trim(),ticket=++searchTicket;if(!query){byId('results').hidden=true;byId('tree').hidden=false;byId('scan').textContent='';return;}byId('tree').hidden=true;byId('results').hidden=false;byId('results').replaceChildren(el('div','empty','Searching…'));try{const response=await fetch('/api/docs/search?q='+encodeURIComponent(query),{cache:'no-store'});const data=await response.json();if(ticket!==searchTicket)return;if(!response.ok)throw Error(data.error||'Search failed');byId('scan').textContent=data.files_scanned+' files scanned';const results=byId('results');results.replaceChildren();if(!data.results.length){const none=el('div','empty');none.append(el('h2','','No matches'),el('p','','Try a filename, heading, or phrase from the document.'));results.append(none);return;}data.results.forEach(hit=>{const button=el('button','result');button.type='button';button.dataset.path=hit.path;button.append(el('span','result-title',hit.title),el('span','result-line',(hit.line?'Line '+hit.line+' · ':'')+hit.match));button.onclick=()=>openFile(hit);results.append(button);});}catch(error){empty('Search unavailable',error.message);}}
 
 async function load(){try{const response=await fetch('/api/docs',{cache:'no-store'});state=await response.json();if(!response.ok)throw Error(state.error||'Could not list documentation');byId('count').textContent=state.count+' Markdown '+(state.count===1?'file':'files');const limits=state.limits;byId('limit').textContent='Limits: '+limits.files+' files · '+Math.round(limits.index_bytes/1048576)+' MiB indexed · '+Math.round(limits.file_bytes/1048576)+' MiB per file'+(state.capped?' · scan capped':'');renderTree();if(!state.exists&&!state.files.length)empty('No documentation folder','The configured folder “'+state.root+'” does not exist in this project.');else if(!state.files.length)empty('No Markdown documentation','The configured folder contains no .md files.');}catch(error){empty('Documentation unavailable',error.message);byId('count').textContent='Could not load';}}
+
+// Mermaid blocks arrive as <pre data-language="mermaid">, which is a readable
+// code listing and nothing more. The library that turns them into diagrams is
+// three megabytes and is not vendored here, so it is fetched from a pinned CDN
+// the first time a document actually contains one — and if that fetch fails,
+// offline or blocked, every block stays exactly the listing it already was.
+const MERMAID = 'https://cdn.jsdelivr.net/npm/mermaid@11.6.0/dist/mermaid.esm.min.mjs';
+let mermaidReady = null;
+
+function loadMermaid(){
+  if(!mermaidReady) mermaidReady = import(MERMAID).then(module=>{
+    const mermaid = module.default;
+    // strict: the diagram source is document text. It may not inject HTML into
+    // its own labels, and click directives may not run anything.
+    mermaid.initialize({startOnLoad:false, securityLevel:'strict', theme:'dark',
+      fontFamily:'-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif'});
+    return mermaid;
+  });
+  return mermaidReady;
+}
+
+async function drawDiagrams(root){
+  const blocks=[...root.querySelectorAll('pre[data-language="mermaid"]')];
+  if(!blocks.length) return;
+  let mermaid;
+  try { mermaid = await loadMermaid(); }
+  catch(error){ blocks.forEach(block=>note(block,'Diagrams need a network connection the first time.')); return; }
+  for(const [index,block] of blocks.entries()){
+    const source=breaks(block.textContent);
+    const figure=el('figure','diagram');
+    try {
+      const {svg}=await mermaid.render('diagram-'+Date.now()+'-'+index, source);
+      figure.innerHTML=svg;
+      const listing=el('details','diagram-source');
+      listing.append(el('summary','','Diagram source'), block.cloneNode(true));
+      figure.append(listing);
+      block.replaceWith(figure);
+    } catch(error){ note(block, error && error.message ? String(error.message).split('\n')[0] : 'This diagram could not be drawn.'); }
+  }
+}
+
+// These documents were written against mermaid 10, which broke a label on a
+// literal \n. Mermaid 11 prints it instead, so every multi-line node in the
+// repo reads "Debounce 300 ms\n(abort previous request)". <br/> is what 11
+// breaks on, and it is honoured even with HTML labels off. Only inside quoted
+// strings: a \n anywhere else is the author's, not a line break.
+function breaks(source){
+  return source.replace(/"([^"]*)"/g, (whole, inner) =>
+    '"' + inner.split('\\n').join('<br/>') + '"');
+}
+
+function note(block,message){
+  if(block.nextElementSibling && block.nextElementSibling.classList.contains('notice')) return;
+  block.after(el('div','notice',message));
+}
+
 byId('query').addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(runSearch,180);});
 load();
 </script>

@@ -13,7 +13,6 @@ Seven pages, one process:
     /logs        what the servers said — production's fetched JSON and the
                  local containers, which is what the ELK stack used to be for
     /docs        the project's configured Markdown documentation, read-only
-    /info        the project's own notes, from .console/home.html
 
 They used to be two servers on two ports, which meant two places to look and
 two answers to "where does this stand". Everything the tool knows about a
@@ -69,7 +68,6 @@ HOME_FILE = os.path.join(HERE, "home.html")
 SCRIPTS_FILE = os.path.join(HERE, "scripts.html")
 LOGS_FILE = os.path.join(HERE, "logs.html")
 DOCS_FILE = os.path.join(HERE, "docs.html")
-INFO_FILE = os.path.join(HERE, "info.html")
 PAGES_DIR = runner.PAGES_DIR
 
 # 127.0.0.1 by default: this is a local tool, not something on the network.
@@ -270,14 +268,6 @@ class Handler(BaseHTTPRequestHandler):
         # The tab strip has to tell two projects apart, so the title is the
         # project's name rather than the one this page was authored with.
         body = body.replace("Rafeeqy console \u2014", "%s console \u2014" % project.NAME)
-        if "<!--PROJECT-NOTES-->" in body:
-            # A project's own front-page notes. It is trusted content — it lives
-            # in the repository the tool was pointed at, beside its config.
-            try:
-                notes = (project.DATA / "home.html").read_text(encoding="utf-8")
-            except OSError:
-                notes = ""
-            body = body.replace("<!--PROJECT-NOTES-->", notes)
         head = "<style>%s</style>" % nav.CSS
         # Which environment the address asked for, so the page does not have to
         # parse its own URL and cannot disagree with the lit half of the switch.
@@ -367,8 +357,6 @@ class Handler(BaseHTTPRequestHandler):
 
             if path in ("/docs", "/docs/"):
                 return self._page(DOCS_FILE, "docs", env)
-            if path in ("/info", "/info/"):
-                return self._page(INFO_FILE, "info", env)
 
             if path in ("/qa", "/qa/", "/tasks", "/tasks/", "/backlog", "/backlog/"):
                 catalogue = build.read()
