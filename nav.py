@@ -104,7 +104,8 @@ CSS = """
   font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--cnav-faint);
   white-space:nowrap;font-variant-numeric:tabular-nums}
 .cnav .tick:empty{display:none}
-.cnav .refresh{box-sizing:border-box;align-self:center;width:30px;height:30px;
+.cnav .refresh{box-sizing:border-box;align-self:center;width:30px;min-width:30px;
+  height:30px;min-height:30px;
   padding:6px;border:1px solid transparent;border-radius:7px;background:transparent;
   color:var(--cnav-dim);cursor:pointer;display:grid;place-items:center}
 .cnav .refresh:hover{background:var(--cnav-raise);color:var(--cnav-ink)}
