@@ -150,8 +150,17 @@ def blocked(script) -> str:
 
 
 def load_scripts():
-    with open(SCRIPTS_FILE, "r", encoding="utf-8") as fh:
-        return json.load(fh)["scripts"]
+    try:
+        with open(SCRIPTS_FILE, "r", encoding="utf-8") as fh:
+            value = json.load(fh)
+    except FileNotFoundError:
+        return []
+    if not isinstance(value, dict) or not isinstance(value.get("scripts"), list):
+        raise ValueError("scripts.json must contain a scripts list. Run console init for a fresh project.")
+    for script in value["scripts"]:
+        if not isinstance(script, dict) or not script.get("id") or not isinstance(script.get("cmd"), str):
+            raise ValueError("Every script needs an id and a command.")
+    return value["scripts"]
 
 
 def find_script(script_id):
@@ -266,13 +275,18 @@ class Run:
     _seq_lock = threading.Lock()
 
     def __init__(self, script, env_extra=None, options=None):
+        self.review_role = script.get("review_role")
+        self.assistant_error = None
+        self.reported_usage = None
+        self.task_id = None
+        self.snapshot = None
         self.env_extra = env_extra or {}
         self.options = options or []
         with Run._seq_lock:
             Run._seq += 1
             seq = Run._seq
         stamp = time.strftime("%Y-%m-%dT%H-%M-%S")
-        self.id = "%s_%s" % (stamp, script["id"])
+        self.id = "%s_%s-%s" % (stamp, script["id"], __import__("uuid").uuid4().hex[:8])
         if os.path.exists(os.path.join(RUNS_DIR, self.id)):
             self.id = "%s-%d" % (self.id, seq)
 
@@ -330,6 +344,7 @@ class Run:
         return "%s bash -c %s" % (prefix, shlex.quote(self.cmd))
 
     def start(self):
+        self._persist_meta()
         self._append("$ cd %s && %s" % (self.rel_cwd, self.full_cmd))
         self._append("")
         threading.Thread(target=self._run, daemon=True).start()
@@ -377,6 +392,9 @@ class Run:
             self._finish(127)
             return
 
+        self._persist_meta()
+        if self.stopped_by_user:
+            self.stop()
         os.close(slave_fd)
         pending = ""
         try:
@@ -451,6 +469,23 @@ class Run:
                 pass
 
     def _finish(self, code):
+        if self.script_id.startswith(('assistant-','explain-')):
+            for line in self.lines[-200:]:
+                try:
+                    event=json.loads(line)
+                except (TypeError,ValueError):
+                    continue
+                if not isinstance(event,dict):
+                    continue
+                if event.get('type')=='result' or event.get('type')=='error':
+                    import workspace
+                    self.assistant_error=workspace.redact(str(event.get('result') or event.get('message') or 'Client returned an error'))[:2000] if event.get('is_error') or event.get('type')=='error' else None
+                usage=event.get('usage')
+                if isinstance(usage,dict):
+                    self.reported_usage={'provenance':'client_reported','tokens':{k:v for k,v in usage.items() if isinstance(v,(int,float)) and not isinstance(v,bool) and v>=0}}
+                cost=event.get('total_cost_usd')
+                if isinstance(cost,(int,float)) and not isinstance(cost,bool) and cost>=0:
+                    self.reported_usage={**(self.reported_usage or {}),'provenance':'client_reported','cost':cost,'currency':'USD'}
         self.exit_code = code
         self.finished = time.time()
         self.done = True
@@ -458,8 +493,12 @@ class Run:
             self._log_fh.close()
         except Exception:
             pass
-        with open(os.path.join(self.dir, "meta.json"), "w", encoding="utf-8") as fh:
-            json.dump(self.meta(), fh, indent=2)
+        self._persist_meta()
+
+    def _persist_meta(self):
+        import bootstrap
+        from pathlib import Path
+        bootstrap.write_json(Path(self.dir) / 'meta.json', self.meta())
 
     @staticmethod
     def _group_alive(pgid):
@@ -470,9 +509,11 @@ class Run:
             return False
 
     def stop(self):
-        if self.done or not self.proc:
+        if self.done:
             return False
         self.stopped_by_user = True
+        if not self.proc or self.proc.poll() is not None:
+            return False
         try:
             pgid = os.getpgid(self.proc.pid)
         except OSError:
@@ -497,11 +538,18 @@ class Run:
             return "running"
         if self.stopped_by_user:
             return "stopped"
-        return "ok" if self.exit_code == 0 else "failed"
+        return "ok" if self.exit_code == 0 and not self.assistant_error else "failed"
 
     def meta(self):
         return {
             "id": self.id,
+            "task_id": self.task_id,
+            "review_role": self.review_role,
+            "assistant_error": self.assistant_error,
+            "reported_usage": self.reported_usage,
+            "snapshot": self.snapshot,
+            "owner_pid": os.getpid(),
+            "pid": self.proc.pid if self.proc else None,
             "script_id": self.script_id,
             "script_name": self.script_name,
             "cmd": self.cmd,
@@ -570,7 +618,15 @@ def live_run_for(script_id):
     return None
 
 
-def start_script(script_id, chosen=None):
+START_LOCK = threading.RLock()
+
+
+def start_script(script_id, chosen=None, approval=None, task_id=None, idempotency_key=None):
+    with START_LOCK:
+        return _start_script(script_id, chosen, approval, task_id, idempotency_key)
+
+
+def _start_script(script_id, chosen=None, approval=None, task_id=None, idempotency_key=None):
     script = find_script(script_id)
     if not script:
         return None, "unknown script: %s" % script_id
@@ -581,15 +637,50 @@ def start_script(script_id, chosen=None):
         return None, "%s runs on the Mac, not in the console container — %s. " \
                      "Run it from a terminal: cd %s && %s" % (
                          script_id, why, host_cwd(script), script["cmd"])
+    import policy
+    import workspace
+    import hashlib
+    request_digest = hashlib.sha256(json.dumps([script, chosen, task_id], sort_keys=True).encode()).hexdigest()
+    if idempotency_key:
+        with workspace.database() as conn:
+            previous = workspace.get(conn, "run_request", str(idempotency_key))
+        if previous:
+            if previous['digest'] != request_digest:
+                raise ValueError('Run request key already used for different options or command')
+            with RUNS_LOCK:
+                previous_run = RUNS.get(previous['run_id'])
+            if previous_run:
+                return previous_run, 'existing request'
+            raise ValueError('This request already started run ' + previous['run_id'] + '; retrieve its durable record')
     existing = live_run_for(script_id)
     if existing:
         return existing, "already running"
     env_extra, options = resolve_options(script, chosen)
+    policy.authorize(script, chosen, approval)
     run = Run(script, env_extra, options)
+    if task_id:
+        workspace.task(task_id)
+        run.task_id = task_id
+        run.snapshot = workspace.snapshot()
+    if idempotency_key:
+        with workspace.database() as conn:
+            workspace.put(conn, 'run_request', str(idempotency_key), {'digest': request_digest, 'run_id': run.id})
     with RUNS_LOCK:
         RUNS[run.id] = run
     run.start()
     return run, None
+
+
+def beginner_role(script):
+    """A discoverability label; execution still uses the registered approval policy."""
+    if script.get('service'):
+        return 'preview'
+    if script.get('role') in {'check','operation'}:
+        return script['role']
+    words=(script.get('id','')+' '+script.get('name','')).lower()
+    if re.search(r'\b(deploy|publish|release|install|delete|remove|down|backup|dump)\b',words):
+        return 'operation'
+    return 'check' if re.search(r'\b(tests?|lint|typecheck|verify|build|checks?|analy[sz]e)\b',words) else 'operation'
 
 
 def state():
@@ -598,6 +689,26 @@ def state():
     latest = {}
     for run in all_runs:
         latest[run.script_id] = run
+    persisted = {}
+    history = []
+    from pathlib import Path
+    for path in sorted(Path(RUNS_DIR).glob('*/meta.json'), reverse=True)[:100]:
+        if path.parent.name == 'latest' or path.is_symlink() or not path.resolve().is_relative_to(Path(RUNS_DIR).resolve()):
+            continue
+        try:
+            if path.stat().st_size > 300000:
+                continue
+            value = json.loads(path.read_text())
+            if not isinstance(value, dict) or not value.get('id') or not value.get('script_id'):
+                continue
+            if value.get('status') in {'running','starting'}:
+                value = {**value, 'status':'disconnected', 'note':'Recorded owner is unavailable; process status is unconfirmed.'}
+            history.append(value)
+            key = value['script_id']
+            if key not in persisted or value.get('started',0) > persisted[key].get('started',0):
+                persisted[key] = value
+        except (OSError, ValueError):
+            continue
     out = []
     for script in load_scripts():
         run = latest.get(script["id"])
@@ -611,9 +722,10 @@ def state():
             "cwd": script.get("cwd", "."),
             "note": script.get("note", ""),
             "service": bool(script.get("service")),
+            "role": beginner_role(script),
             "confirm": bool(script.get("confirm")),
             "options": script.get("options", []),
-            "run": run.meta() if run else None,
+            "run": run.meta() if run else persisted.get(script["id"]),
             # "" when it can run here. The page shows the reason instead of a
             # Run button, so the split is visible before it is discovered.
             "blocked": blocked(script),
@@ -636,7 +748,9 @@ def state():
                     and not (run and not run.done)):
                 entry["foreign"] = listener_on(script["port"])
         out.append(entry)
-    recent = [r.meta() for r in all_runs[-25:]][::-1]
+    merged = {r["id"]:r for r in history}
+    merged.update({r.id:r.meta() for r in all_runs})
+    recent = sorted(merged.values(),key=lambda r:r.get("started",0),reverse=True)[:25]
     return {"scripts": out, "runs": recent, "repo": REPO_ROOT,
             "host": "container" if IN_CONTAINER else "mac"}
 

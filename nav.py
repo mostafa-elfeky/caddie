@@ -206,6 +206,7 @@ html.vt body>:not(.cnav){animation:none}
 # client-side, the runner reloads (it is a static page and a single fetch).
 ITEMS = [
     ("/", "Home", "home"),
+    ("/studio", "Workspace", "studio"),
     ("/qa", "QA cases", "qa"),
     ("/tasks", "Tasks", "tasks"),
     ("/logs", "Logs", "logs"),

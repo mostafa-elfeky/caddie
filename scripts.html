@@ -650,11 +650,22 @@ function select(scriptId) {
 
 async function runScript(scriptId) {
   const script = scriptById(scriptId);
-  if (script.confirm && !confirm(`Run "${script.name}"?\n\n${resolvedCmd(script)}`)) return;
+  let approval;
+  try {
+    const options = picked[scriptId] || {};
+    const preview = await (await fetch('/api/v1/project/action?script='+encodeURIComponent(scriptId)+'&options='+encodeURIComponent(JSON.stringify(options)))).json();
+    if (preview.error) return toast(preview.error);
+    if (preview.requires_approval) {
+      if (!confirm(`Run "${preview.name}" in ${preview.environment}?\n\n${preview.side_effects}\n\n${resolvedCmd(script)}`)) return;
+      const result = await (await fetch('/api/v1/project/action.approve', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...window.CONSOLE_IDENTITY,script:scriptId,options,digest:preview.digest})})).json();
+      if (result.error) return toast(result.error);
+      approval=result.approval;
+    }
+  } catch (err) { return toast('Connection lost. Reconnect before starting an action.'); }
   selected = scriptId;
   const res = await fetch('/api/scripts/run', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ script: scriptId, options: picked[scriptId] || {} }),
+    body: JSON.stringify({ script: scriptId, options: picked[scriptId] || {}, approval }),
   });
   const data = await res.json();
   if (data.error) return toast(data.error);

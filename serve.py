@@ -55,6 +55,10 @@ import runner  # noqa: E402
 import store  # noqa: E402
 import tasks  # noqa: E402
 import verify  # noqa: E402
+import console_app
+import policy
+import secrets
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = runner.REPO_ROOT
@@ -226,12 +230,20 @@ class Handler(BaseHTTPRequestHandler):
     # -- plumbing ----------------------------------------------------------
 
     def _send(self, code, body, ctype="application/json; charset=utf-8"):
+        if 'text/html' in ctype:
+            if isinstance(body, bytes):
+                body = body.decode('utf-8')
+            script = '<script>window.CONSOLE_IDENTITY=' + json.dumps(console_app.w.identity()).replace("<", "\\u003c") + ';window.CONSOLE_TOKEN=' + json.dumps(policy.token('browser')) + ';' + "const consoleFetch=window.fetch.bind(window);window.fetch=(url,opts={})=>{const target=new URL(url,location.href);if(target.origin===location.origin&&opts.method&&opts.method.toUpperCase()!=='GET'){opts.headers={...opts.headers,'X-Console-Token':window.CONSOLE_TOKEN};}return consoleFetch(url,opts);};</script>"
+            body = body.replace('</head>', script + '</head>', 1)
         if isinstance(body, str):
             body = body.encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "same-origin")
+        self.send_header("X-Frame-Options", "DENY")
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -273,14 +285,34 @@ class Handler(BaseHTTPRequestHandler):
         with open(path, "rb") as fh:
             return self._send(200, fh.read(), "text/html; charset=utf-8")
 
+    def _guard(self, mutation=False):
+        host = self.headers.get('Host', '')
+        allowed = {f'localhost:{self.server.server_port}', f'127.0.0.1:{self.server.server_port}', f'[::1]:{self.server.server_port}'}
+        if host not in allowed:
+            raise PermissionError('This console accepts only the selected local host and port')
+        origin = self.headers.get('Origin')
+        if origin and origin not in {'http://' + value for value in allowed}:
+            raise PermissionError('Browser origin does not match this local console')
+        if self.headers.get('X-Console-Client') == 'mcp':
+            ident = console_app.w.identity()
+            if self.headers.get('X-Console-Project') != ident['project_id'] or self.headers.get('X-Console-Checkout') != ident['checkout_id']:
+                raise PermissionError('Assistant project identity does not match this server')
+        if mutation:
+            client = 'mcp' if self.headers.get('X-Console-Client') == 'mcp' else 'browser'
+            supplied = self.headers.get('X-Console-Token', '')
+            if not secrets.compare_digest(supplied, policy.token(client)):
+                raise PermissionError('Reconnect this page or assistant: its local mutation credential is missing or stale')
+
     def _body(self) -> dict:
         length = int(self.headers.get("Content-Length") or 0)
+        if length < 0 or length > 2000000:
+            raise ValueError("Request exceeds the 2 MB limit")
         if not length:
             return {}
         try:
             return json.loads(self.rfile.read(length) or b"{}")
-        except json.JSONDecodeError:
-            return {}
+        except json.JSONDecodeError as exc:
+            raise ValueError("Invalid JSON body") from exc
 
     def _run_param(self, query):
         run_id = (query.get("run") or [""])[0]
@@ -295,6 +327,17 @@ class Handler(BaseHTTPRequestHandler):
         path = url.path
 
         try:
+            self._guard()
+            if path == '/studio':
+                return self._page(os.path.join(HERE, 'studio.html'), 'studio', env='Local')
+            if path.startswith('/api/v1/'):
+                parts = path[len('/api/v1/'):].strip('/').split('/')
+                if len(parts) != 2:
+                    return self._error(404, 'Unknown console read')
+                args = {k: v[0] for k, v in query.items()}
+                if 'options' in args:
+                    args['options'] = json.loads(args['options'])
+                return self._json(console_app.read(parts[0], parts[1], args))
             # The environment every page is being read against. It arrives in
             # the query string because the switch puts it on every link; it is
             # not a path segment any more, since it is no longer a place.
@@ -480,19 +523,31 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(task)
 
             return self._error(404, f"no route for {path}")
+        except (ValueError, PermissionError) as exc:
+            return self._error(403 if isinstance(exc, PermissionError) else 400, str(exc))
         except Exception as exc:  # keep the server up; the message is the point
             return self._error(500, f"{type(exc).__name__}: {exc}")
 
     def do_POST(self):  # noqa: N802
         url = urlparse(self.path)
         path = url.path
-        body = self._body()
-
         try:
+            self._guard(mutation=True)
+            body = self._body()
+            if not isinstance(body, dict):
+                return self._error(400, 'Expected a JSON object')
+            actor = 'agent' if self.headers.get('X-Console-Client') == 'mcp' else 'user'
+            if path.startswith('/api/v1/'):
+                parts = path[len('/api/v1/'):].strip('/').split('/')
+                if len(parts) != 2:
+                    return self._error(404, 'Unknown console action')
+                return self._json(console_app.mutate(parts[0], parts[1], body, actor))
+
             # -- scripts ----------------------------------------------------
             if path == "/api/scripts/run":
                 run, note = runner.start_script(body.get("script") or body.get("task"),
-                                                body.get("options"))
+                                                body.get("options"), approval=body.get("approval"),
+                                                task_id=body.get("task_id"), idempotency_key=body.get("idempotency_key"))
                 if not run:
                     return self._error(400, note)
                 return self._json({"run": run.meta(), "note": note})
@@ -505,7 +560,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": True})
                 # A service this console did not start has no run to stop, and
                 # is stopped through the port it is actually holding instead.
-                script = runner.find_script(body.get("script") or "")
+                script = None  # Never stop an unowned process merely because its port matches.
                 if script and script.get("port"):
                     ok, note = runner.stop_listener(script["port"])
                     if not ok:
@@ -603,6 +658,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error(code, str(exc))
 
             return self._error(404, f"no route for {path}")
+        except (ValueError, PermissionError) as exc:
+            return self._error(403 if isinstance(exc, PermissionError) else 400, str(exc))
         except Exception as exc:
             return self._error(500, f"{type(exc).__name__}: {exc}")
 
@@ -662,12 +719,20 @@ def main():
     parser.add_argument("--no-open", action="store_true", help="don't open a browser")
     args = parser.parse_args()
 
+    if HOST not in {'127.0.0.1', 'localhost', '::1'}:
+        parser.error('Remote binding is disabled until a deployment and trust model is configured and qualified')
+    os.environ['CONSOLE_PORT'] = str(args.port)
+    policy.token('browser')
+    policy.token('mcp')
     os.makedirs(runner.RUNS_DIR, exist_ok=True)
     # Compile the case markdown before the first request, so /qa is never the
     # thing that discovers a broken scenario file.
     build.build()
 
-    server = ThreadingHTTPServer((HOST, args.port), Handler)
+    try:
+        server = ThreadingHTTPServer((HOST, args.port), Handler)
+    except OSError as exc:
+        parser.error(f'Cannot open local port {args.port}: {exc}. Open the existing console or choose another --port.')
     server.daemon_threads = True
     url = "http://localhost:%d" % args.port
     print("console   →  %s   (/scripts · /qa · /tasks · /logs)" % url)
@@ -678,7 +743,7 @@ def main():
     print("run logs  →  %s" % project.relative(runner.RUNS_DIR))
     print("Ctrl-C to quit (running scripts are killed with it).")
     if not args.no_open:
-        threading.Timer(0.4, lambda: webbrowser.open(url)).start()
+        threading.Timer(0.4, lambda: webbrowser.open(url + "/studio")).start()
 
     # Ctrl-C is not the only way this process dies: started as a background job
     # it inherits SIGINT ignored, and a plain `kill` would then leave every

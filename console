@@ -47,6 +47,12 @@ PY="${PYTHON:-python3}"
 BASE="${CONSOLE_URL:-http://localhost:7777}"
 
 case "${1:-serve}" in
+  init)
+    exec "$PY" "$HERE/bootstrap.py" "${COCKPIT_PROJECT:-$PWD}" "${@:2}" ;;
+
+  inspect)
+    exec "$PY" "$HERE/bootstrap.py" "${COCKPIT_PROJECT:-$PWD}" --inspect ;;
+
   serve)
     exec "$PY" "$HERE/serve.py" "${@:2}" ;;
 
@@ -69,11 +75,13 @@ for s in runner.load_scripts():
     print(f\"{s['id']:<22} {where:<24} {port:<7} {s.get('name','')}\")" ;;
 
   run)
-    [ $# -ge 2 ] || { echo "usage: console run <script-id>" >&2; exit 2; }
-    curl -fsS -X POST "$BASE/api/scripts/run" -H 'Content-Type: application/json' \
-      -d "{\"script\":\"$2\"}" || {
-      echo "the console is not answering on $BASE — start it with tools/console/console" >&2
-      exit 1; } ;;
+    exec "$PY" "$HERE/cli_client.py" run "${@:2}" ;;
+
+  package)
+    exec "$PY" "$HERE/public_package.py" build "${@:2}" ;;
+
+  demo)
+    exec "$PY" "$HERE/public_package.py" demo "${@:2}" ;;
 
   build)
     "$PY" -c "

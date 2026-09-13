@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 
 # The folder a project keeps its console data in. Dotted because it is tooling
@@ -122,10 +123,17 @@ def _load_config() -> dict:
     except (OSError, ValueError) as exc:
         # A malformed config should not take the tool down: say so once, on
         # stderr, and carry on with what can be guessed.
-        print("console: ignoring %s — %s" % (CONFIG_FILE, exc))
+        print("console: ignoring %s — %s" % (CONFIG_FILE, exc), file=sys.stderr)
+        return dict(DEFAULTS)
+    if not isinstance(raw, dict):
+        print("console: config.json must contain an object", file=sys.stderr)
         return dict(DEFAULTS)
     # Comment keys, so a config can explain itself the way the registry does.
     raw = {k: v for k, v in raw.items() if not k.startswith("//")}
+    for key, default in DEFAULTS.items():
+        if isinstance(default, dict) and key in raw and not isinstance(raw[key], dict):
+            print(f"console: config section {key} must be an object; using defaults", file=sys.stderr)
+            del raw[key]
     return _merge(DEFAULTS, raw)
 
 
@@ -138,7 +146,7 @@ NAME = CONFIG.get("name") or ROOT.name
 # directory by directory looked more careful and was wrong: a project with a
 # .console/ but no board/ yet fell back to the *tool's* directory, so the first
 # card written for a second project landed inside the console's own source.
-_MIGRATED = DATA.is_dir()
+_MIGRATED = DATA.is_dir() or bool(os.environ.get("COCKPIT_PROJECT"))
 
 
 def _pick(new: Path, legacy: Path) -> Path:
