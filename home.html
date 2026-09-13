@@ -68,7 +68,7 @@
   body.local-topology .status-items { display: none; }
   body.local-topology .status-verdict { margin-inline-start: 0; }
   body.local-topology .status-line { justify-content: space-between; }
-  .topology { position: relative; margin-top: 20px; padding: 0; overflow: hidden; }
+  .topology { position: relative; margin-top: 20px; margin-inline: auto; padding: 0; overflow: hidden; }
   .topology-head { display: flex; align-items: baseline; justify-content: space-between;
                    gap: 18px; padding: 13px 16px 11px; border-bottom: 1px solid var(--line); }
   .topology-head h2 { margin: 0; color: var(--text); font-size: 14px; line-height: 1.3;
@@ -76,7 +76,7 @@
   .topology-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--faint); font-size: 10.5px; }
   .topology-legend span { display: inline-flex; align-items: center; gap: 6px; }
   .topology-canvas { position: relative; overflow-x: auto; overscroll-behavior-inline: contain; }
-  .topology svg { display: block; width: 100%; min-width: 680px; height: auto; background: var(--panel); }
+  .topology svg { display: block; max-width: 100%; height: auto; margin-inline: auto; background: var(--panel); }
   .topology .tier-label { fill: var(--faint); font: 600 10px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
                           letter-spacing: .08em; text-transform: uppercase; }
   .topology .edge { stroke: var(--line); stroke-width: 1.5; fill: none; }
@@ -466,12 +466,47 @@ function topologyForView(topology, view) {
   return {...topology, nodes, edges};
 }
 
+function topologyTierNodes(topology, tier) {
+  const nodes = (topology.nodes || []).filter(node => node.tier === tier);
+  const ids = new Set(nodes.map(node => node.id));
+  const outgoing = new Map(nodes.map(node => [node.id, []]));
+  const indegree = new Map(nodes.map(node => [node.id, 0]));
+  (topology.edges || []).forEach(edge => {
+    if (!ids.has(edge.from) || !ids.has(edge.to)) return;
+    outgoing.get(edge.from).push(edge.to);
+    indegree.set(edge.to, indegree.get(edge.to) + 1);
+  });
+  const remaining = new Set(nodes.map(node => node.id));
+  const ordered = [];
+  while (remaining.size) {
+    const next = nodes.find(node => remaining.has(node.id) && indegree.get(node.id) === 0);
+    if (!next) {
+      ordered.push(...nodes.filter(node => remaining.has(node.id)));
+      break;
+    }
+    ordered.push(next);
+    remaining.delete(next.id);
+    outgoing.get(next.id).forEach(id => indegree.set(id, indegree.get(id) - 1));
+  }
+  return ordered;
+}
+
+const topologyNodeWidth = node => Math.max(132,
+  String(node.name || node.id).length * 6.5 + 42);
+
 function topologyLayout(topology, compact) {
-  const width = compact ? 620 : 1100;
+  const tierNodes = (topology.tiers || []).map(tier => topologyTierNodes(topology, tier))
+    .filter(nodes => nodes.length);
+  const gap = 14, left = 80, right = 24;
+  const widestTier = Math.max(0, ...tierNodes.map(nodes =>
+    nodes.reduce((sum, node) => sum + topologyNodeWidth(node), 0) + gap * (nodes.length - 1)));
+  const width = compact ? 620 : Math.min(1100, Math.max(620, left + widestTier + right));
+  const widestCount = Math.max(0, ...tierNodes.map(nodes => nodes.length));
+  const tierStep = compact ? null : Math.min(142, 94 + Math.max(0, widestCount - 2) * 12);
   const positions = new Map();
   let y = 48;
   for (const tier of topology.tiers || []) {
-    const nodes = (topology.nodes || []).filter(node => node.tier === tier);
+    const nodes = topologyTierNodes(topology, tier);
     if (!nodes.length) continue;
     if (compact) {
       nodes.forEach((node, index) => positions.set(node.id, {
@@ -479,20 +514,18 @@ function topologyLayout(topology, compact) {
       }));
       y += 42 + nodes.length * 76;
     } else {
-      const gap = 14, left = 80;
-      const available = width - left - 24 - gap * (nodes.length - 1);
-      const wanted = nodes.map(node => Math.max(132,
-        String(node.name || node.id).length * 6.5 + 42));
+      const available = width - left - right - gap * (nodes.length - 1);
+      const wanted = nodes.map(topologyNodeWidth);
       const wantedTotal = wanted.reduce((sum, value) => sum + value, 0);
       const widths = wantedTotal <= available ? wanted : wanted.map(value => value * available / wantedTotal);
       const rowWidth = widths.reduce((sum, value) => sum + value, 0) + gap * (nodes.length - 1);
-      const start = left + Math.max(0, (width - left - 24 - rowWidth) / 2);
+      const start = left + Math.max(0, (width - left - right - rowWidth) / 2);
       let x = start;
       nodes.forEach((node, index) => {
         positions.set(node.id, {x, y: y + 22, width: widths[index], height: 64});
         x += widths[index] + gap;
       });
-      y += 142;
+      y += tierStep;
     }
   }
   return { width, height: Math.max(210, y + 10), positions };
@@ -589,6 +622,7 @@ function renderTopology(topology) {
   canvas.querySelector('svg')?.remove();
   const compact = window.matchMedia('(max-width: 900px)').matches;
   const layout = topologyLayout(topology, compact);
+  root.style.maxWidth = compact ? '' : `${layout.width}px`;
   const edgeRoutes = (topology.edges || []).map(edge => {
     const from = layout.positions.get(edge.from), to = layout.positions.get(edge.to);
     if (!from || !to) return null;
@@ -629,6 +663,7 @@ function renderTopology(topology) {
   }).join('');
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', `0 0 ${layout.width} ${layout.height}`);
+  svg.style.width = compact ? '100%' : `${layout.width}px`;
   svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', 'Declared local service architecture with observed node states');
   svg.innerHTML = `<defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 8 4 L 0 8 z" fill="var(--line)" /></marker></defs>${edgeMarkup}${tierMarkup}${nodeMarkup}${edgeLabelMarkup}`;

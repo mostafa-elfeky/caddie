@@ -21,6 +21,18 @@ console.log(JSON.stringify({simple: topologyForView(topology, 'simple'),
             ['node', '-e', script], capture_output=True, text=True, check=True)
         return json.loads(result.stdout)
 
+    @staticmethod
+    def topology_layouts(topology):
+        functions = HOME[HOME.index('function topologyForView'):HOME.index('function topologyTooltip')]
+        script = functions + '\nconst topology = ' + json.dumps(topology) + ''';
+const serialize = layout => ({width: layout.width, height: layout.height,
+  positions: Object.fromEntries(layout.positions)});
+console.log(JSON.stringify({simple: serialize(topologyLayout(topologyForView(topology, 'simple'), false)),
+                            full: serialize(topologyLayout(topologyForView(topology, 'full'), false))}));'''
+        result = subprocess.run(
+            ['node', '-e', script], capture_output=True, text=True, check=True)
+        return json.loads(result.stdout)
+
     def test_runs_consume_shared_presentation_without_classifying_exit_codes(self):
         start = HOME.index('function renderRuns')
         end = HOME.index('async function refreshBoard', start)
@@ -193,6 +205,47 @@ console.log(JSON.stringify({simple: topologyForView(topology, 'simple'),
         self.assertIn('member.presentation', tooltip)
         self.assertIn('member.link', tooltip)
         self.assertIn('group-members', tooltip)
+
+    def test_simple_canvas_is_smaller_with_stable_boxes_and_dependency_order(self):
+        nodes = [
+            *({'id': f'c{n}', 'tier': 'Clients'} for n in range(1, 5)),
+            *({'id': f'a{n}', 'tier': 'Application'} for n in range(1, 7)),
+            *({'id': f'd{n}', 'tier': 'Data'} for n in range(1, 3)),
+        ]
+        for node in nodes:
+            if node['id'] in {'c2', 'a4', 'a5', 'a6'}:
+                node['full_only'] = True
+        topology = {
+            'tiers': ['Clients', 'Application', 'Data'],
+            'nodes': nodes,
+            'groups': [
+                {'id': 'clients', 'tier': 'Clients', 'members': [
+                    {'id': 'c1'}, {'id': 'c3'}, {'id': 'c4'}]},
+                {'id': 'workers', 'tier': 'Application', 'members': [
+                    {'id': 'a2'}, {'id': 'a3'}]},
+            ],
+            'edges': [
+                *({'from': source, 'to': 'a1', 'label': 'REST'}
+                  for source in ('c1', 'c2', 'c3', 'c4')),
+                {'from': 'a1', 'to': 'a2', 'label': 'HTTP'},
+                {'from': 'a1', 'to': 'a3', 'label': 'HTTP'},
+                {'from': 'a1', 'to': 'd1', 'label': 'SQL'},
+                {'from': 'a2', 'to': 'd2', 'label': 'HTTP'},
+                {'from': 'a4', 'to': 'a1', 'label': 'REST'},
+                {'from': 'a5', 'to': 'a4', 'label': 'HTTP'},
+            ],
+        }
+        layouts = self.topology_layouts(topology)
+        simple, full = layouts['simple'], layouts['full']
+        self.assertLess(simple['width'], full['width'])
+        self.assertLessEqual(simple['height'], full['height'] * .75)
+        self.assertEqual(simple['positions']['a1']['width'], full['positions']['a1']['width'])
+        left = min(position['x'] for position in simple['positions'].values())
+        right = simple['width'] - max(
+            position['x'] + position['width'] for position in simple['positions'].values())
+        self.assertLess(left, 200)
+        self.assertLess(right, 200)
+        self.assertLess(simple['positions']['a1']['x'], simple['positions']['workers']['x'])
 
     def test_a_map_link_is_received_from_the_resolved_node(self):
         tooltip = HOME[HOME.index('function topologyTooltip'):HOME.index('let topologyCloseTimer')]
