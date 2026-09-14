@@ -48,6 +48,25 @@ class PackagedPageAssetsTest(unittest.TestCase):
                     for old_name in banned:
                         self.assertNotIn(old_name, source, '%s carries %s' % (name, old_name))
 
+    def test_engine_source_and_docs_do_not_name_an_embedded_checkout_path(self):
+        root = Path(__file__).parent
+        embedded_path = 'tools' + '/console'
+        text_suffixes = {'.css', '.html', '.js', '.md', '.py', '.sh', ''}
+        checked = []
+        for path in root.rglob('*'):
+            if (not path.is_file() or path.name == 'migrate.py'
+                    or '__pycache__' in path.parts or path.suffix not in text_suffixes):
+                continue
+            checked.append(path)
+            self.assertNotIn(
+                embedded_path,
+                path.read_text(encoding='utf-8', errors='ignore'),
+                '%s names the engine as though it were still embedded' % path.relative_to(root),
+            )
+        self.assertTrue(checked)
+        migration = (root / 'migrate.py').read_text(encoding='utf-8')
+        self.assertEqual(2, migration.count(embedded_path + '/scripts/'))
+
 
 if __name__ == '__main__':
     unittest.main()

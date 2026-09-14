@@ -293,7 +293,7 @@ const $ = (id) => document.getElementById(id);
 let state = { scripts: [], runs: [] };
 let env = window.CONSOLE_ENV || 'Local';   // the tab in the bar that is lit
 let selected = null;   // script id
-let pages = [];        // standalone pages under tools/console/pages
+let pages = [];        // standalone pages under pages/
 let viewing = null;    // run id being streamed
 let source = null;     // EventSource
 

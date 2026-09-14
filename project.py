@@ -10,9 +10,8 @@ the project has to describe itself.
 Two things are resolved here, in this order:
 
     the project root      $CADDIE_PROJECT, or a `.console/` found by walking
-                          up from the working directory, or — for an install
-                          that still lives at <project>/tools/console — the
-                          repository the tool sits in.
+                          up from the working directory, or — for a legacy
+                          embedded install — the repository containing it.
 
     the project's config  `.console/config.json`, merged over the defaults
                           below. Absent is fine and means "all defaults": a
@@ -41,7 +40,7 @@ ENV_VAR = "CADDIE_PROJECT"
 LEGACY_ENV_VAR = "COCKPIT_" "PROJECT"
 
 HERE = Path(__file__).resolve().parent
-_TOOL_PARENT_REPO = HERE.parents[1]     # <project>/tools/console → <project>
+_EMBEDDED_PROJECT_ROOT = HERE.parents[1]
 
 
 def _walk_up(start: Path) -> Path | None:
@@ -64,7 +63,7 @@ def _resolve_root() -> Path:
     # An install that still lives inside the project it serves. This is the
     # branch that will go away once the tool is its own repository; until then
     # it is what keeps a checkout with no .console/ working.
-    return _TOOL_PARENT_REPO
+    return _EMBEDDED_PROJECT_ROOT
 
 
 ROOT = _resolve_root()
@@ -160,8 +159,8 @@ _MIGRATED = DATA.is_dir() or bool(os.environ.get(ENV_VAR) or os.environ.get(LEGA
 
 def _pick(new: Path, legacy: Path) -> Path:
     """`new` for a project that keeps a `.console/`, `legacy` for one that
-    does not — an install still living at <project>/tools/console, reading the
-    data where it has always been."""
+    does not — a legacy embedded install reading the data where it has always
+    been."""
     return new if _MIGRATED else legacy
 
 

@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
 # The console's entry point — scripts, QA cases and tasks, one tool.
 #
-#   tools/console/console                     # the console on http://localhost:7777
-#   tools/console/console serve --no-open     # ... without opening a browser
-#   tools/console/console state               # what is up, what QA says, what is open
-#   tools/console/console scripts [where]     # the registry; filter by env or section
-#   tools/console/console run <script>        # start one through the running console
-#   tools/console/console build               # recompile qa/cases.json + cases.csv
-#   tools/console/console verify              # completeness + traceability, exit 1 on a problem
-#   tools/console/console cases [surface]     # list cases, optionally one surface
-#   tools/console/console record <case> <env> <PASS|FAIL|BLOCKED> [note]
-#   tools/console/console report [run]        # the run as a table
-#   tools/console/console history [case]      # every verdict ever recorded
-#   tools/console/console next [run]          # where was I: open cards + unjudged cases
-#   tools/console/console tasks [column]      # the task board, as a list
-#   tools/console/console task add <title> [--bug] [--col c] [--prio P1] [--owner who]
+#   ./console                     # the console on http://localhost:7777
+#   ./console serve --no-open     # ... without opening a browser
+#   ./console state               # what is up, what QA says, what is open
+#   ./console scripts [where]     # the registry; filter by env or section
+#   ./console run <script>        # start one through the running console
+#   ./console build               # recompile qa/cases.json + cases.csv
+#   ./console verify              # completeness + traceability, exit 1 on a problem
+#   ./console cases [surface]     # list cases, optionally one surface
+#   ./console record <case> <env> <PASS|FAIL|BLOCKED> [note]
+#   ./console report [run]        # the run as a table
+#   ./console history [case]      # every verdict ever recorded
+#   ./console next [run]          # where was I: open cards + unjudged cases
+#   ./console tasks [column]      # the task board, as a list
+#   ./console task add <title> [--bug] [--col c] [--prio P1] [--owner who]
 #                                 [--case ID] [--note n] [--shot file.png]
-#   tools/console/console task shot <T-0001> <file.png>   # attach a screenshot
-#   tools/console/console task move <T-0001> <todo|doing|testing|review|done>
-#   tools/console/console task rm <T-0001>
-#   tools/console/console task sprint ["Sprint 4"]   # list rounds, or open the next
+#   ./console task shot <T-0001> <file.png>   # attach a screenshot
+#   ./console task move <T-0001> <todo|doing|testing|review|done>
+#   ./console task rm <T-0001>
+#   ./console task sprint ["Sprint 4"]   # list rounds, or open the next
 #
 # Everything about the project lives in that project's own .console/: config.json,
 # scripts/ (the registry and the scripts it names), qa/ (case markdown and run
@@ -61,7 +61,7 @@ case "${1:-serve}" in
   state)
     # One call, straight from the running console: ports, QA, open cards.
     curl -fsS "$BASE/api/state" || {
-      echo "the console is not answering on $BASE — start it with tools/console/console" >&2
+      echo "the console is not answering on $BASE — start it with ./console" >&2
       exit 1; } ;;
 
   scripts)
@@ -208,7 +208,7 @@ for c in cases[:15]:
     print(f\"  {c['id']:<22} {c['priority']:<3} {c['title'][:52]:<52} {was}\")
 if len(cases) > 15: print(f'  ... and {len(cases)-15} more')
 print()
-print(f'  QA_RUN={run_id} tools/console/console record <case> <environment> <PASS|FAIL|BLOCKED> <note>')" ;;
+print(f'  QA_RUN={run_id} ./console record <case> <environment> <PASS|FAIL|BLOCKED> <note>')" ;;
 
   task)
     exec "$PY" "$HERE/task.py" "${@:2}" ;;

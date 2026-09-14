@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Cockpit — one project's scripts, QA cases and tasks on one port.
 
-    python3 tools/console/serve.py            # http://localhost:7777
-    python3 tools/console/serve.py --port 8888 --no-open
+    python3 serve.py            # http://localhost:7777
+    python3 serve.py --port 8888 --no-open
 
 Seven pages, one process:
 

@@ -55,6 +55,19 @@ class AdvisorCase(WorkspaceCase):
         self.assertIn('db/V1__items.sql', paths)
         self.assertNotIn('src/leak.g.dart', paths)
 
+    def test_embedded_engine_source_is_excluded_by_its_resolved_location(self):
+        engine = self.root / 'vendor' / 'caddie'
+        engine.mkdir(parents=True)
+        engine_source = engine / 'engine.py'
+        project_source = self.root / 'src' / 'app.py'
+        project_source.parent.mkdir()
+        engine_source.write_text('ENGINE = True\n')
+        project_source.write_text('APP = True\n')
+
+        with patch.object(advisor, '__file__', str(engine / 'advisor.py')):
+            self.assertTrue(advisor._engine_source(engine_source, self.root))
+            self.assertFalse(advisor._engine_source(project_source, self.root))
+
     def test_signal_ranking_finds_interesting_file_that_sorts_last(self):
         files = {f'src/a{index:03}.java': 'class Plain {}' for index in range(advisor.AREA_FILE_BUDGET + 20)}
         files['src/zzz/SecurityController.java'] = '@RestController\n@PreAuthorize("hasRole(\'USER\')")\nclass SecurityController {}'

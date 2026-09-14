@@ -876,7 +876,7 @@ function openNext() {
     hint.innerHTML = pend.length
       ? pend.length + " of " + CATALOGUE.count + " cases have no verdict in " +
         esc(RUN.title) + ". Record one with <code>QA_RUN=" + esc(RUN.id) +
-        " tools/console/console record &lt;case&gt; &lt;environment&gt; &lt;PASS|FAIL|BLOCKED&gt; &lt;note&gt;</code>."
+        " ./console record &lt;case&gt; &lt;environment&gt; &lt;PASS|FAIL|BLOCKED&gt; &lt;note&gt;</code>."
       : "";
   } else {
     const open = openCards();

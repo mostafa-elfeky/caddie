@@ -38,7 +38,7 @@ PORT = os.environ.get("CONSOLE_PORT", os.environ.get("OPS_PORT", "7777"))
 BASE = "http://localhost:%s" % PORT
 NOT_RUNNING = (
     "The console is not running on :%s, so there is nothing to query.\n"
-    "Start it with:  python3 tools/console/serve.py\n"
+    "Start it from the Caddie directory with:  python3 serve.py\n"
     "Restarting the owning console can stop its managed services; inspect and plan their restart first." % PORT
 )
 

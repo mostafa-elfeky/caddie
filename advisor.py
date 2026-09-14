@@ -84,6 +84,15 @@ def _generated(name):
             or re.search(r'\.pb\.[^.]+$', lowered) is not None)
 
 
+def _engine_source(path, root):
+    """True when an embedded install puts this engine inside the managed project."""
+    engine = Path(__file__).resolve().parent
+    try:
+        return engine.is_relative_to(root.resolve()) and path.resolve().is_relative_to(engine)
+    except OSError:
+        return False
+
+
 def _candidate_names(root):
     tracked = set()
     try:
@@ -104,7 +113,7 @@ def _candidate_names(root):
     for name in dict.fromkeys(names):
         path = root / name
         if (not name or _generated(name) or path.suffix.lower() not in CODE_SUFFIXES
-                or name.startswith('tools/console/') or not path.is_file()
+                or _engine_source(path, root) or not path.is_file()
                 or not path.resolve().is_relative_to(root)):
             continue
         try:

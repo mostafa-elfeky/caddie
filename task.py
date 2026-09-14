@@ -5,11 +5,11 @@ An agent working on this machine has no browser half the time, and a task it
 raises mid-change is worth exactly as much as one typed into the page. Same
 file, same validation.
 
-    tools/console/console task add "Stop retrying a failed search POST" --bug --prio P1 \
+    ./console task add "Stop retrying a failed search POST" --bug --prio P1 \
         --case QA-WEB-015 --note "429/500/409 all retried once, ~1s later"
-    tools/console/console task shot T-0001 ~/shots/retry.png
-    tools/console/console task move T-0001 testing
-    tools/console/console task rm T-0001
+    ./console task shot T-0001 ~/shots/retry.png
+    ./console task move T-0001 testing
+    ./console task rm T-0001
 """
 
 from __future__ import annotations

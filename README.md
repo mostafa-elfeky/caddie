@@ -5,8 +5,8 @@ script**, **say what QA proved**, **say what is being worked on**. Personal
 tool, one machine, localhost only.
 
 ```bash
-tools/console/console                      # http://localhost:7777
-tools/console/console --project ../other   # ... pointed somewhere else
+./console                      # http://localhost:7777
+./console --project ../other   # ... pointed somewhere else
 ```
 
 Stdlib Python only — the system `python3` is enough, no venv, no dependencies,
@@ -34,7 +34,7 @@ registry are that project's record and have to travel with the repository.
 `var/runs/latest/output.log` is always the newest script output.
 
 **Adding a project** is one directory: create `.console/config.json` with a
-name, and the five pages work. `python3 tools/console/migrate.py --apply` is
+name, and the five pages work. `python3 migrate.py --apply` is
 what moved this project's data out of the tool, and is idempotent.
 
 ### What a project describes about itself
@@ -348,11 +348,11 @@ twelve is a header nobody reads twice.
 From a shell:
 
 ```bash
-tools/console/console task sprint                # the rounds, with what each is carrying
-tools/console/console task sprint "Sprint 4"     # open it, and carry the unfinished work over
-tools/console/console task sprint "Before sprints" --adopt   # once: give the old work a round
-tools/console/console task add "..." --sprint S-03
-tools/console/console task edit T-0001 --sprint S-03         # or "" for none
+./console task sprint                # the rounds, with what each is carrying
+./console task sprint "Sprint 4"     # open it, and carry the unfinished work over
+./console task sprint "Before sprints" --adopt   # once: give the old work a round
+./console task add "..." --sprint S-03
+./console task edit T-0001 --sprint S-03         # or "" for none
 ```
 
 `--adopt` is the other gesture, and it is used once. It claims every card that
@@ -397,23 +397,23 @@ agents happily start the same change. A card costs one command.
 ## The CLI
 
 ```bash
-tools/console/console                                # serve
-tools/console/console state                          # ports, QA, open cards — one call
-tools/console/console scripts [where]                # the registry; filter by env or section
-tools/console/console run <script>                   # start one through the running console
-tools/console/console build                          # recompile qa/cases.json + cases.csv
-tools/console/console verify                         # completeness + traceability; exits 1
-tools/console/console cases store-hub                # list cases, optionally one surface
-tools/console/console record <case> <environment> <status> "evidence"
-tools/console/console report [run]                   # a run as a table
-tools/console/console history [case]                 # every verdict ever, per case
-tools/console/console next [run]                     # where was I
-tools/console/console tasks [column]                 # the board, as a list
-tools/console/console task add "Fix the thing" --bug --prio P1 --case QA-WEB-015 --note "..."
-tools/console/console task shot T-0001 capture.png
-tools/console/console task move T-0001 doing         # then testing, then done
-tools/console/console task edit T-0001 --owner sanad
-tools/console/console task rm T-0001
+./console                                # serve
+./console state                          # ports, QA, open cards — one call
+./console scripts [where]                # the registry; filter by env or section
+./console run <script>                   # start one through the running console
+./console build                          # recompile qa/cases.json + cases.csv
+./console verify                         # completeness + traceability; exits 1
+./console cases store-hub                # list cases, optionally one surface
+./console record <case> <environment> <status> "evidence"
+./console report [run]                   # a run as a table
+./console history [case]                 # every verdict ever, per case
+./console next [run]                     # where was I
+./console tasks [column]                 # the board, as a list
+./console task add "Fix the thing" --bug --prio P1 --case QA-WEB-015 --note "..."
+./console task shot T-0001 capture.png
+./console task move T-0001 doing         # then testing, then done
+./console task edit T-0001 --owner sanad
+./console task rm T-0001
 ```
 
 `QA_RUN` selects the run for `record` and `report` (default `current`).
@@ -560,6 +560,6 @@ the browser tools against `localhost:5173`, the simulator tools for iOS,
 - No container. The QA board used to have one; the merged server runs scripts on
   ptys it owns, which a container cannot do, so it runs on the host like the
   rest of this tool. `docker-compose.yml` no longer has a `qa-board` service.
-- `docs/test-flows/` became `tools/console/qa/` and `docs/tasks/` became
-  `tools/console/tasks/`; both moved again in 2026-09 to `.console/qa/` and
-  `.console/board/` when the console became a tool you point at a project.
+- Legacy QA and task data moved into the engine temporarily; both moved again
+  in 2026-09 to `.console/qa/` and `.console/board/` when Caddie became a tool
+  you point at a project.

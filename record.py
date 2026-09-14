@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Record one verdict from a shell.
 
-    tools/console/record.py <case> <environment> <PASS|FAIL|BLOCKED|IDLE> [note] [by]
+    ./record.py <case> <environment> <PASS|FAIL|BLOCKED|IDLE> [note] [by]
 
 Posts to a running console so that one code path writes the file. If it is not
 up this writes directly, because an agent finishing a long pass should not lose
