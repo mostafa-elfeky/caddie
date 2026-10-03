@@ -1,6 +1,6 @@
 <!-- caddie-team -->
 # Team workflow
-Generated from the saved team (revision 27). Edit roles in Caddie Home.
+Generated from the saved team (revision 28). Edit roles in Caddie Home.
 
 Start with Qaid. Read `.console/AI.md` and the relevant topic references before work.
 In a direct Codex or Claude conversation, Qaid coordinates the configured team using available delegation tools. Delegated sessions keep their assigned roles.
@@ -10,7 +10,7 @@ Create or select a task card. Native delegation can happen in the current conver
 - Qaid (qaid): Start every conversation here. Write the brief and create the task card. Client: any; model: client default; effort: high.
 - Sanad (sanad_senior): Build the change from the brief. Client: claude; model: opus; effort: high.
 - Raqeeb (raqeeb_senior): Independently verify the change and report the evidence. Client: claude; model: sonnet; effort: high.
-- Katib (katib): Update the docs when a documented contract changes. Client: codex; model: gpt-6-astra; effort: model default.
+- Katib (katib): Update the docs when a documented contract changes. Client: claude; model: sonnet; effort: high.
 - Sanad (sanad_junior): Build the change from the brief. Client: claude; model: sonnet; effort: high.
 - Raqeeb (raqeeb_junior): Independently verify the change and report the evidence. Client: claude; model: sonnet; effort: medium.
 
