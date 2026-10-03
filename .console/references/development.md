@@ -14,6 +14,7 @@ After each update, maintain the relevant reference with changed behavior, key fi
 ## Current Caddie repository
 - Standalone source: `/Users/mostafa/IdeaProjects/caddie`. TrynBuy is a managed project, not the engine's source repository.
 - Python standard library backend and plain HTML/CSS/JavaScript frontend. Start the hub with `./console serve --no-open`.
+- `./update-local [branch] [--open]` fetches and fast-forwards the branch, stops this checkout's hub and workers (their launched services stop too) and restarts the hub. Run → Caddie → Update and restart Caddie runs it with `--detach`, so the restart survives the worker. It never stashes, resets or kills a foreign process on the port.
 - Changes to imported Python modules require the affected process to restart. Preserve and restore any services owned by a project worker if it must restart.
 - Preserve concurrent edits. Do not commit or push; leave changes for the user's review.
 

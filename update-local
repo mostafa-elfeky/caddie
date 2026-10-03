@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# Pull the latest of a branch from GitHub and restart your local Caddie to test it.
+#
+#   ./update-local                    # the branch this checkout is on
+#   ./update-local <branch>           # switch to <branch> (tracking origin) and update it
+#   ./update-local --open [<branch>]  # also open the browser once Caddie is up
+#   ./update-local --detach           # for the Run page: update now, restart in the background
+#   ./update-local --restart-only     # internal: just the stop + start half, no git
+#
+# Only ever fast-forwards: nothing is stashed, reset or forced, and git itself refuses
+# if the update would overwrite a local edit. Restarting Caddie stops the project
+# scripts and services it launched (a backend, say): start them again from the Run page.
+# Only the Caddie running from THIS checkout is stopped. Env: CONSOLE_PORT (7777).
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PORT="${CONSOLE_PORT:-7777}"
+URL="http://localhost:$PORT/"
+LOG="$HERE/.console/var/hub.log"
+BRANCH="" OPEN=0 DETACH=0 RESTART_ONLY=0
+
+die() { echo "update-local: $*" >&2; exit 1; }
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --open) OPEN=1 ;;
+    --detach) DETACH=1 ;;
+    --restart-only) RESTART_ONLY=1 ;;
+    -*) die "unknown option $1 (try --help)" ;;
+    *) [ -z "$BRANCH" ] || die "only one branch, got '$BRANCH' and '$1'"; BRANCH="$1" ;;
+  esac
+  shift
+done
+
+cd "$HERE"
+git rev-parse --git-dir >/dev/null 2>&1 || die "$HERE is not a git checkout"
+
+update_git() {
+  git rev-parse --git-dir >/dev/null 2>&1 || die "$HERE is not a git checkout"
+
+  # 1) Caddie itself edits tracked files under .console/, so a dirty tree is normal;
+  #    git refuses on its own if the update would overwrite one of them.
+  if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    echo "Note: tracked files with local changes (kept as they are):"
+    git status --short --untracked-files=no | sed 's/^/  /'
+  fi
+
+  CURRENT="$(git symbolic-ref --short -q HEAD || true)"
+  [ -n "$BRANCH" ] || BRANCH="$CURRENT"
+  [ -n "$BRANCH" ] || die "detached HEAD; name a branch: ./update-local <branch>"
+
+  # 2) fetch, retrying a flaky network
+  echo "Fetching origin/$BRANCH ..."
+  n=1
+  until git fetch origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"; do
+    [ "$n" -lt 3 ] || die "git fetch failed 3 times; check the branch name and your network."
+    n=$((n + 1)); echo "fetch failed, retrying ($n/3) ..."; sleep 2
+  done
+
+  # 3) switch branch if asked
+  if [ "$BRANCH" != "$CURRENT" ]; then
+    if git show-ref --verify --quiet "refs/heads/$BRANCH"; then
+      git checkout -q "$BRANCH" || die "could not switch to $BRANCH (local edits in the way?). Nothing was discarded."
+    else
+      git checkout -q -b "$BRANCH" --track "origin/$BRANCH" || die "could not switch to $BRANCH. Nothing was discarded."
+    fi
+    echo "Switched to $BRANCH"
+  fi
+
+  # 4) fast-forward only
+  OLD="$(git rev-parse HEAD)"
+  git merge --ff-only -q "origin/$BRANCH" ||
+    die "cannot fast-forward $BRANCH to origin/$BRANCH: local commits diverge, or local edits would be overwritten. Resolve by hand; nothing was reset or discarded."
+  NEW="$(git rev-parse HEAD)"
+  if [ "$OLD" = "$NEW" ]; then
+    echo "$BRANCH is already up to date at $(git rev-parse --short HEAD)"
+  else
+    echo "$BRANCH: $(git rev-parse --short "$OLD") -> $(git rev-parse --short "$NEW")"
+    git log --oneline "$OLD..$NEW"
+  fi
+}
+
+restart() {
+  # 5) stop the Caddie that runs from this checkout (hub and its project workers)
+  PIDS=""
+  PSOUT="$(ps -axo pid=,command=)"
+  while read -r pid cmd; do
+    case "$cmd" in
+      *"$HERE/hub.py"*|*"$HERE/serve.py"*) [ "$pid" != "$$" ] && PIDS="$PIDS $pid" ;;
+    esac
+  done <<< "$PSOUT"
+  if [ -n "$PIDS" ]; then
+    echo "Stopping Caddie (pid$PIDS). Project scripts and services it started will stop too;"
+    echo "start them again from the Run page."
+    # shellcheck disable=SC2086
+    kill -TERM $PIDS 2>/dev/null || true
+    for _ in $(seq 1 25); do
+      alive=""
+      for p in $PIDS; do kill -0 "$p" 2>/dev/null && alive="$alive $p"; done
+      [ -n "$alive" ] || break
+      sleep 1
+    done
+    [ -z "$alive" ] || die "still running after 25s (pid$alive); stop it yourself, then re-run."
+    echo "Stopped."
+  fi
+  if command -v lsof >/dev/null 2>&1; then
+    OTHER="$(lsof -nP -iTCP:"$PORT" -sTCP:LISTEN -t 2>/dev/null | head -n 1 || true)"
+    if [ -n "$OTHER" ]; then
+      echo "Port $PORT is held by something that is not this checkout's Caddie:" >&2
+      ps -p "$OTHER" -o pid=,command= >&2 || true
+      die "not touching it. Stop it or set CONSOLE_PORT to another port."
+    fi
+  fi
+
+  # 6) start the hub, detached
+  mkdir -p "$(dirname "$LOG")"
+  echo "Starting Caddie (log: $LOG) ..."
+  ( unset CADDIE_PROJECT COCKPIT_PROJECT; nohup ./console serve --no-open >>"$LOG" 2>&1 </dev/null & )
+
+  # 7) wait until it answers
+  for _ in $(seq 1 40); do
+    if curl -fsS -o /dev/null "http://localhost:${PORT}/api/projects" 2>/dev/null; then
+      echo "Caddie is running at $URL"
+      # 8) optionally open the browser
+      if [ "$OPEN" = 1 ]; then
+        if command -v open >/dev/null 2>&1; then open "$URL"
+        elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$URL" >/dev/null 2>&1 || true
+        fi
+      fi
+      exit 0
+    fi
+    sleep 0.5
+  done
+  die "Caddie did not come up on port $PORT within 20s; see $LOG"
+}
+
+cd "$HERE"
+if [ "$RESTART_ONLY" = 1 ]; then
+  sleep 1   # let the action that launched us report success first
+  restart
+  exit 0
+fi
+update_git
+if [ "$DETACH" = 1 ]; then
+  # The Run page's action lives in the worker's process group, and restarting Caddie stops
+  # the worker (and with it that group), so the restart runs in a session of its own.
+  mkdir -p "$(dirname "$LOG")"
+  python3 -c 'import subprocess, sys
+subprocess.Popen(sys.argv[2:], start_new_session=True, stdin=subprocess.DEVNULL,
+                 stdout=open(sys.argv[1], "ab"), stderr=subprocess.STDOUT)' \
+    "$LOG" "$HERE/update-local" --restart-only $([ "$OPEN" = 1 ] && echo --open)
+  echo "Caddie is restarting; reload this page in a few seconds (log: $LOG)"
+  exit 0
+fi
+restart

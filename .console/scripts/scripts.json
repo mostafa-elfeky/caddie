@@ -1,3 +1,13 @@
 {
-  "scripts": []
+  "scripts": [
+    {
+      "id": "update-local",
+      "name": "Update and restart Caddie",
+      "env": "Local",
+      "group": "Caddie",
+      "cmd": "./update-local --detach",
+      "note": "Fetch this branch from GitHub and restart Caddie",
+      "confirm": true
+    }
+  ]
 }
