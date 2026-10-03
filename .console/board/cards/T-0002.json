@@ -1,0 +1,25 @@
+{
+  "id": "T-0002",
+  "kind": "task",
+  "sprint": "",
+  "title": "Clarify Caddie as a helper for native coding clients",
+  "status": "done",
+  "notes": "Brief: Codex and Claude Code remain the primary coding conversation and execution environment. Remove the manual team-launch and team-instructions shortcut row from Home. Preserve inline team preferences, architecture, tasks, QA, docs, and existing optional Settings controls. Update product/user guidance to explain the helper role. Acceptance: no launch shortcut row on Home; all 18 inline provider/model/effort selectors still work; documentation starts from native client sessions; no backend, permissions, or configuration changes.\n\nDelivered: removed the Home manual-launch/instructions row; clarified native-client-first product/user guidance. Sanad senior (gpt-6-astra/high) implemented the UI change. Katib (gpt-6-astra/default medium) updated guidance. Raqeeb senior (gpt-6-sol/high) independently reviewed: PASS, exact one-line Home change, inline JavaScript syntax OK, documentation matches behavior. Live browser: no shortcut links, all 18 selectors remain, architecture/status present, no errors. All six saved team roles unchanged. No backend or runtime changes; no commits.",
+  "owner": "",
+  "priority": "",
+  "cases": [],
+  "created": "2026-10-02T19:11:13Z",
+  "updated": "2026-10-02T19:15:38Z",
+  "moves": [
+    {
+      "to": "doing",
+      "at": "2026-10-02T19:11:13Z",
+      "by": "Qaid"
+    },
+    {
+      "to": "done",
+      "at": "2026-10-02T19:15:38Z",
+      "by": "Qaid"
+    }
+  ]
+}

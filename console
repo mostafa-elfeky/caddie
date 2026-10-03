@@ -30,7 +30,6 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
 
 # --project <path> anywhere in the arguments picks the project, and is removed
 # before the subcommand sees it. Everything downstream reads the environment.
@@ -48,7 +47,14 @@ BASE="${CONSOLE_URL:-http://localhost:7777}"
 LEGACY_PROJECT_VAR="COCKPIT_""PROJECT"
 PROJECT_ROOT="${CADDIE_PROJECT:-${!LEGACY_PROJECT_VAR:-$PWD}}"
 
+if [[ "${1:-serve}" == "state" && -z "${CONSOLE_URL:-}" ]]; then
+  BASE="$("$PY" "$HERE/project_registry.py" url "$PROJECT_ROOT")"
+fi
+
 case "${1:-serve}" in
+  url)
+    exec "$PY" "$HERE/project_registry.py" url "$PROJECT_ROOT" ;;
+
   init)
     exec "$PY" "$HERE/bootstrap.py" "$PROJECT_ROOT" "${@:2}" ;;
 
@@ -56,12 +62,15 @@ case "${1:-serve}" in
     exec "$PY" "$HERE/bootstrap.py" "$PROJECT_ROOT" --inspect ;;
 
   serve)
-    exec "$PY" "$HERE/serve.py" "${@:2}" ;;
+    if [[ -z "${CADDIE_PROJECT:-${!LEGACY_PROJECT_VAR:-}}" ]]; then
+      exec "$PY" "$HERE/hub.py" "${@:2}"
+    fi
+    exec "$PY" "$HERE/project_registry.py" open "$PROJECT_ROOT" "${@:2}" ;;
 
   state)
     # One call, straight from the running console: ports, QA, open cards.
     curl -fsS "$BASE/api/state" || {
-      echo "the console is not answering on $BASE — start it with ./console" >&2
+      echo "the console is not answering on $BASE — start it with $0" >&2
       exit 1; } ;;
 
   scripts)
@@ -152,7 +161,7 @@ for c in cases:
     if want:
         for e in h['entries']:
             print(f\"      {e['status']:<8} {e['at']}  {e['environment']:<24} {e['by']:<8} {e['note'][:60]}\")
-ever = sum(1 for c in cases if c['id'] in hist)
+ever = sum(1 for c in cases if store.was_executed(hist.get(c['id'])))
 print(f'  {ever} of {len(cases)} have ever been executed')" ;;
 
   tasks)

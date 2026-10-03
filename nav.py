@@ -1,6 +1,6 @@
 """The one navigation bar, shared by every page of the console.
 
-Home, Scripts and QA/Tasks were three pages with three different chromes when
+Home, Run and QA/Tasks were three pages with three different chromes when
 they were two tools. They are one tool now, so the bar across the top is
 written once, here, and injected into all three: the static pages get it at the
 `<!--NAV-->` marker in serve.py, and the board page asks for it directly.
@@ -29,6 +29,7 @@ CSS = """
   --cnav-raise:#242b38;    /* a selected thing that is not a warning */
   --cnav-accent:#8b5cf6;
   --cnav-warn:#e08c26}
+[hidden]{display:none!important}
 /* Every page's content sits in one of these, so the wordmark, the first panel
    on home, the first column of the board, the log toolbar and the runner's
    sidebar all begin on the same vertical line. Pages that fill the window
@@ -74,9 +75,32 @@ CSS = """
 .cnav .brand span{font-weight:400;color:var(--cnav-faint)}
 .cnav .brand:hover{text-decoration:none}
 .cnav .brand:hover span{color:var(--cnav-dim)}
+.cnav .brand-area{display:flex;align-items:center;align-self:center;flex:none;min-width:0;
+  overflow:visible}
+.cnav .brand b{max-width:200px;overflow:hidden;text-overflow:ellipsis}
+.cnav .project-picker{position:relative;margin:0}
+.cnav .project-picker>summary{box-sizing:border-box;display:flex;align-items:center;gap:6px;min-height:36px;padding:7px 10px;
+  margin-inline-start:6px;border:1px solid var(--cnav-line);border-radius:6px;color:var(--cnav-ink);font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;list-style:none}
+.cnav .project-picker>summary::-webkit-details-marker{display:none}
+.cnav .project-picker>summary:hover,.cnav .project-picker[open]>summary{background:var(--cnav-raise);color:var(--cnav-ink)}
+.cnav .project-picker>summary svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.cnav .project-panel{position:absolute;inset-inline-start:0;top:calc(100% + 12px);z-index:75;width:min(390px,calc(100vw - 24px));
+  padding:18px;border:1px solid var(--cnav-line);border-radius:12px;background:#181d26;
+  box-shadow:0 18px 42px -20px rgba(0,0,0,.9);line-height:1.45}
+.cnav .project-panel strong{display:block;margin-bottom:5px;color:var(--cnav-ink)}
+.cnav .project-panel p{margin:0 0 14px;color:var(--cnav-dim);font-size:12.5px}
+.cnav .project-panel button{min-height:38px;margin-top:10px;padding:8px 12px;border:1px solid var(--cnav-accent);border-radius:6px;background:var(--cnav-accent);color:#171025;font:600 13px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer}
+.cnav .project-panel button:disabled{cursor:wait;opacity:.6}
+.cnav .project-panel{max-height:calc(100vh - 100px);overflow:auto}
+.cnav .project-panel .all-projects{display:block;color:#b7a1fb;margin:8px 0 14px}
+.cnav .project-panel .saved-project{display:block;width:100%;text-align:start;background:transparent;border:0;border-top:1px solid var(--cnav-line);border-radius:0;padding:12px 0;margin:0;color:var(--cnav-ink)}
+.cnav .project-panel .saved-project:hover{background:var(--cnav-raise)}
+.cnav .project-panel .saved-project span{display:block;color:#a4adbf;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.cnav .project-panel .saved-project:disabled{cursor:default;opacity:1;color:#b7a1fb}
+.cnav .project-panel .error{color:#ffb4a9}.cnav .project-panel :focus-visible{outline:2px solid #b7a1fb;outline-offset:3px}
 
 /* --- where you are --- */
-.cnav .tabs{display:flex;align-items:stretch;gap:2px}
+.cnav .tabs{display:flex;align-items:stretch;gap:2px;min-width:0}
 .cnav .tabs a{position:relative;display:flex;align-items:center;padding:0 13px;
   font-size:14px;font-weight:500;color:var(--cnav-dim);text-decoration:none;
   white-space:nowrap;transition:color .13s ease}
@@ -108,11 +132,18 @@ CSS = """
   height:30px;min-height:30px;
   padding:6px;border:1px solid transparent;border-radius:7px;background:transparent;
   color:var(--cnav-dim);cursor:pointer;display:grid;place-items:center}
-.cnav .refresh:hover{background:var(--cnav-raise);color:var(--cnav-ink)}
+.cnav .settings{box-sizing:border-box;align-self:center;width:30px;min-width:30px;height:30px;min-height:30px;
+  padding:6px;border:1px solid transparent;border-radius:7px;background:transparent;
+  color:var(--cnav-dim);cursor:pointer;display:grid;place-items:center}
+.cnav .refresh:hover,.cnav .settings:hover{background:var(--cnav-raise);color:var(--cnav-ink);transform:translateY(-1px)}
 .cnav .refresh:disabled{cursor:default;opacity:.45}
 .cnav .refresh[aria-busy=true] svg{animation:cnav-spin .7s linear infinite}
-.cnav .refresh svg{width:16px;height:16px;fill:none;stroke:currentColor;
+.cnav .refresh svg,.cnav .settings svg{width:16px;height:16px;fill:none;stroke:currentColor;
   stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.cnav .settings{transition:background .13s ease,color .13s ease,transform .13s ease;text-decoration:none}
+.cnav .settings.on{background:var(--cnav-raise);color:#fff;box-shadow:inset 0 -2px 0 var(--cnav-accent)}
+.console-icon{display:inline-block;width:18px;height:18px;flex:none;fill:none;stroke:currentColor;
+  stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.2em}
 .cnav .tick:empty+.refresh{margin-inline-start:auto}
 @keyframes cnav-spin{to{transform:rotate(360deg)}}
 
@@ -152,13 +183,49 @@ CSS = """
 .cnav a:focus-visible,.cnav button:focus-visible{outline:2px solid var(--cnav-accent);outline-offset:-3px;
   border-radius:5px}
 
-@media (max-width:900px){
-  .cnav .cnav-in{gap:14px;padding:0 12px}
-  .cnav .brand span{display:none}
-  .cnav .tabs a{padding:0 9px;font-size:13px}
+/* The bar held everything at full size down to 900px and then dropped six
+   things at once — which is 140px after the wordmark had already started
+   printing itself across the tabs. It sheds one thing at a time now, least
+   important first, and nothing overlaps or overflows at any width.
+
+   First to go: the clock. The refresh control beside it stays, and that is the
+   one you act on; the seconds are only ever confirmation. */
+@media (max-width:1340px){
   .cnav .tick{display:none}
+  .cnav .tick+.refresh{margin-inline-start:auto}
+}
+/* Then the two words that are not the name, and the assistant's label. */
+@media (max-width:1150px){
+  .cnav .cnav-in{gap:16px;padding:0 20px}
+  .cnav .brand span{display:none}
+  .cnav .tabs a{padding:0 10px}
+  .cnav .assistant-toggle span{display:none}
+  .cnav .assistant-toggle{width:30px;padding:6px}
+}
+/* Then the environment names. The switch keeps its two lit dots and its colour,
+   which is what carries "you are pointed at production". */
+@media (max-width:940px){
+  .cnav .cnav-in{gap:14px;padding:0 12px}
+  .cnav .tabs a{padding:0 9px;font-size:13px}
   .cnav .envsw a{padding:6px 9px}
   .cnav .envsw a span{display:none}
+}
+@media (max-width:620px){
+  .cnav .cnav-in{gap:6px}
+  .cnav .brand b{max-width:70px;overflow:hidden;text-overflow:ellipsis}
+  .cnav .project-picker>summary{margin-inline-start:0}
+  .cnav .project-panel{position:fixed;inset-inline:12px;top:calc(var(--cnav-h) + 8px);width:auto}
+  .cnav .tabs a{padding:0 7px;font-size:12.5px}
+  .cnav .envsw a{padding:6px}
+  /* Below this the eight tabs do not fit at any padding. They scroll inside
+     their own strip; the page itself never scrolls sideways. */
+  .cnav .tabs{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+    -webkit-overflow-scrolling:touch;overscroll-behavior-inline:contain}
+  .cnav .tabs::-webkit-scrollbar{display:none}
+}
+@media (max-width:520px){
+  .cnav .brand b{display:none}
+  .cnav .tabs a{padding:0 4px;font-size:11.5px}
 }
 
 /* ---------------------------------------------------------------------------
@@ -205,6 +272,38 @@ html.vt body>:not(.cnav){animation:none}
 }
 """
 
+CSS += """
+/* The assistant is shared chrome, not a ninth destination. */
+.cnav .assistant-toggle{box-sizing:border-box;align-self:center;display:flex;align-items:center;gap:7px;
+  min-height:34px;padding:6px 9px;border:1px solid transparent;border-radius:7px;background:transparent;
+  color:var(--cnav-dim);font:600 12px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer}
+.cnav .assistant-toggle:hover,.cnav .assistant-toggle[aria-expanded=true]{background:var(--cnav-raise);color:var(--cnav-ink)}
+.cnav .assistant-toggle svg{width:16px;height:16px}.assistant-dock{position:fixed;z-index:90;inset-inline-end:18px;bottom:18px;
+  width:min(410px,calc(100vw - 24px));height:min(620px,calc(100vh - 92px));display:flex;flex-direction:column;
+  border:1px solid #303847;border-radius:14px;background:#181d26;color:#edf0f6;
+  box-shadow:0 22px 60px -24px rgba(0,0,0,.95);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.assistant-dock[hidden]{display:none}.assistant-dock-head{display:flex;align-items:center;gap:10px;padding:13px 14px;border-bottom:1px solid #303847}
+.assistant-dock-identity{display:grid;min-width:0}.assistant-dock-head strong{font-size:14px}.assistant-dock-head small{max-width:285px;color:#abb5c7;font-size:10.5px;line-height:1.35}.assistant-dock-page{margin-inline-start:auto;color:#abb5c7;font-size:11px}.assistant-dock-close{padding:5px;border:0;background:transparent;color:#abb5c7;cursor:pointer}
+.assistant-dock-messages{flex:1;overflow:auto;padding:15px}.assistant-message{max-width:92%;margin:0 0 14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.assistant-message.user{margin-inline-start:auto;padding:9px 11px;border-radius:12px 12px 3px 12px;background:#29243a}
+.assistant-message.agent{color:#edf0f6}.assistant-message.error{color:#ffb2af}.assistant-empty{color:#abb5c7}
+.assistant-action{margin:0 0 14px;padding:12px;border:1px solid #574a7d;border-radius:10px;background:#211e2d}
+.assistant-action strong{display:block;margin-bottom:8px}.assistant-action-fields{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 10px;margin:0 0 11px}
+.assistant-action-fields dt{color:#abb5c7;font-size:11px}.assistant-action-fields dd{margin:0;overflow-wrap:anywhere;color:#edf0f6;font-size:12px;white-space:pre-wrap}
+.assistant-action-fields dd.command{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.assistant-action-controls{display:flex;gap:7px}.assistant-dock button,.assistant-dock textarea{font:inherit}.assistant-action button,.assistant-dock-cancel{
+  min-height:34px;padding:6px 10px;border:1px solid #3a4252;border-radius:6px;background:transparent;color:#edf0f6;cursor:pointer}
+.assistant-action button.approve{border-color:#a68aff;background:#a68aff;color:#171025;font-weight:650}
+.assistant-action button:disabled{opacity:.55;cursor:wait}.assistant-doc{display:flex;align-items:center;gap:7px;margin:0 0 14px;color:#cbbcff}
+.assistant-dock-state{min-height:25px;padding:0 14px;color:#abb5c7;font-size:11px}.assistant-dock-compose{padding:12px 14px 14px;border-top:1px solid #303847}
+.assistant-dock-compose textarea{box-sizing:border-box;width:100%;min-height:54px;max-height:150px;resize:vertical;padding:9px 10px;
+  border:1px solid #3a4252;border-radius:8px;background:#10151d;color:#edf0f6}.assistant-dock-compose textarea:focus-visible,
+.assistant-dock button:focus-visible,.assistant-dock a:focus-visible,.cnav .assistant-toggle:focus-visible{outline:3px solid #c1adff;outline-offset:2px}
+.assistant-compose-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}.assistant-send{min-height:34px;padding:6px 11px;border:1px solid #a68aff;
+  border-radius:6px;background:#a68aff;color:#171025;font-weight:650;cursor:pointer}.assistant-unavailable{padding:24px;color:#cbd2df}.assistant-unavailable a{color:#cbbcff}
+@media(max-width:980px){.assistant-dock{inset-inline-end:12px;bottom:12px}}
+"""
+
 # href, label, and the id the page knows the destination by.
 #
 # What you read comes first — home, then the boards — and the two
@@ -218,12 +317,12 @@ html.vt body>:not(.cnav){animation:none}
 # client-side, the runner reloads (it is a static page and a single fetch).
 ITEMS = [
     ("/", "Home", "home"),
-    ("/studio", "Workspace", "studio"),
+    ("/scripts", "Run", "scripts"),
+    ("/skills", "Skills", "skills"),
     ("/qa", "QA cases", "qa"),
     ("/tasks", "Tasks", "tasks"),
     ("/docs", "Docs", "docs"),
     ("/logs", "Logs", "logs"),
-    ("/scripts", "Scripts", "scripts"),
 ]
 
 # The pages the switch actually changes. Home shows one environment's services
@@ -253,6 +352,7 @@ def normalise(value: str) -> str:
 
 import html
 
+import icons
 import project
 
 
@@ -290,10 +390,30 @@ def bar(active: str, repo: str = "", env: str = DEFAULT_ENV) -> str:
         swclass = " na"
         swtitle = (' title="This page reads the same in both environments \u2014 a '
                    "case and a card do not belong to a server. The choice still "
-                   'travels with you to Home, Logs and Scripts."')
+                   'travels with you to Home, Logs and Run."')
+    import os
+    picker=(
+        '<div class="brand-area"><a class="brand" href="/"><b>%s</b><span>console</span></a>'
+        '<details class="project-picker" id="project-picker"><summary aria-label="Switch project" title="Switch project"><span>Switch project</span>'
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></summary>'
+        '<div class="project-panel"><strong>Projects</strong>'
+        '<a class="all-projects" href="%s">Add project</a>'
+        '<div id="project-picker-list" aria-label="Saved projects"></div>'
+        '<p id="project-picker-status" role="status"></p>'
+        '</div></details></div>' %
+        (html.escape(project.NAME),html.escape(os.environ.get('CADDIE_HUB_URL','http://localhost:7777/').rstrip('/') + '/projects',quote=True)))
+    dialog=''
+    page_label=next((label for _,label,key in ITEMS if key==active),'Settings' if active=='settings' else active.title())
+    dock=(
+        '<aside class="assistant-dock" id="assistant-dock" hidden aria-label="Assistant">'
+        '<div class="assistant-dock-head"><div class="assistant-dock-identity"><strong id="assistant-name">Assistant</strong>'
+        '<small id="assistant-capability"></small></div>'
+        '<span class="assistant-dock-page">%s</span><button class="assistant-dock-close" type="button">Close</button></div>'
+        '<div class="assistant-dock-messages" id="assistant-messages" role="log" aria-live="polite"></div>'
+        '<div class="assistant-dock-state" id="assistant-state"></div><div id="assistant-entry"></div></aside>' % html.escape(page_label))
     return (
         '<header class="cnav%s"><div class="cnav-in">'
-        '<a class="brand" href="/"><b>%s</b><span>console</span></a>'
+        '%s'
         '<nav class="tabs" aria-label="Console sections">%s</nav>'
         '<span class="tick" id="tick" role="status" aria-live="polite"></span>'
         '<button class="refresh" id="console-refresh" type="button" '
@@ -301,10 +421,15 @@ def bar(active: str, repo: str = "", env: str = DEFAULT_ENV) -> str:
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7a9 9 0 0 0-15-1L2 9"/>'
         '<path d="M2 3v6h6M4 17a9 9 0 0 0 15 1l3-3M22 21v-6h-6"/></svg></button>'
         '<div class="envsw%s" id="envsw"%s>%s</div>'
-        "</div></header>%s" % (
+        '<button class="assistant-toggle" id="assistant-toggle" type="button" aria-expanded="false" aria-controls="assistant-dock">'
+        '<svg viewBox="0 0 24 24" aria-hidden="true">%s</svg><span>Assistant</span></button>'
+        '<a class="settings%s" href="/settings%s" aria-label="Settings" title="Settings">'
+        '<svg viewBox="0 0 24 24" aria-hidden="true">%s</svg></a>'
+        "</div></header>%s%s%s" % (
             " prod" if env == "Production" else "",
-            html.escape(project.NAME),
-            links, swclass, swtitle, switch, SCRIPT)
+            picker, links, swclass, swtitle, switch, icons.GLYPHS["connect"],
+            " on" if active == "settings" else "", suffix, icons.GLYPHS["settings"],
+            dialog, dock, icons.SCRIPT + SCRIPT)
     )
 
 
@@ -314,7 +439,28 @@ def bar(active: str, repo: str = "", env: str = DEFAULT_ENV) -> str:
 SCRIPT = """
 <script>
 (function () {
-  var KEY = 'console.env';
+  var picker=document.getElementById('project-picker');
+  if(!picker)return;
+  var list=document.getElementById('project-picker-list'),status=document.getElementById('project-picker-status');
+  function notice(text,error){status.textContent=text;status.classList.toggle('error',!!error)}
+  async function json(url,body){var response=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({},window.CONSOLE_IDENTITY,body))}:{});var result=await response.json();if(!response.ok)throw new Error(result.error||'Could not load projects.');return result}
+  async function load(){notice('Loading projects…');try{var result=await json('/api/v1/supervised/projects');list.replaceChildren();result.projects.forEach(function(item){var button=document.createElement('button'),name=document.createElement('strong'),path=document.createElement('span');button.type='button';button.className='saved-project';name.textContent=item.name+(item.current?' · Current':'');path.textContent=item.root;button.append(name,path);button.disabled=item.current||item.status==='missing';button.addEventListener('click',function(){openProject({root:item.root},button)});list.append(button)});notice('')}catch(error){notice(error.message,true)}}
+  async function openProject(values,button){button.disabled=true;notice('Opening project…');try{var preview=await json('/api/v1/supervised/project.preview?'+new URLSearchParams(values));var result=await json('/api/v1/supervised/project.open',{root:preview.root,name:preview.name,digest:preview.digest,initialize:!preview.initialized});for(var attempt=0;attempt<40;attempt++){result=await json('/api/v1/supervised/project.status?id='+encodeURIComponent(result.id));if(result.status==='ready'){location.assign(result.url);return}if(result.status!=='starting')throw new Error('Could not open this project. Check its folder and try again.');await new Promise(function(resolve){setTimeout(resolve,300)})}throw new Error('This project is taking longer to start. Try again.')}catch(error){notice(error.message,true);button.disabled=false}}
+  picker.addEventListener('toggle',function(){if(picker.open)load()});
+  document.addEventListener('click',function(event){
+    if(picker.open&&!picker.contains(event.target))picker.open=false;
+  },true);
+  document.addEventListener('keydown',function(event){
+    if(event.key==='Escape'&&picker.open){
+      picker.open=false;
+      picker.querySelector('summary').focus();
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  });
+})();
+(function () {
+  var KEY = (window.CADDIE_PROJECT_PREFIX||'')+'console.env';
   var url = new URL(location.href);
   var here = url.searchParams.get('env');
   if (here) {
@@ -354,10 +500,14 @@ SCRIPT = """
   }
   function registerRefresh(next) {
     if (typeof next !== 'function') throw new TypeError('Refresh handler must be a function');
-    handler = async function () {
-      var result = await next();
-      if (result !== false) updated();
-      return result;
+    var pending = null;
+    handler = function () {
+      if (pending) return pending;
+      pending = Promise.resolve().then(next).then(function (result) {
+        if (result !== false) updated();
+        return result;
+      }).finally(function () { pending = null; });
+      return pending;
     };
     button.disabled = false;
     return handler;
@@ -404,6 +554,57 @@ SCRIPT = """
       if (a && !a.classList.contains('on')) warm(a.href);
     }, {capture: true, passive: true});
   });
+})();
+(function () {
+  var toggle=document.getElementById('assistant-toggle'),dock=document.getElementById('assistant-dock');
+  if(!toggle||!dock)return;
+  var messages=document.getElementById('assistant-messages'),state=document.getElementById('assistant-state'),entry=document.getElementById('assistant-entry');
+  var call=null,source=null,started=0,timer=null,client='',session=null,history=[];
+  var OPEN=((window.CADDIE_PROJECT_PREFIX||'')+'console.assistant.open'),SESSIONS=((window.CADDIE_PROJECT_PREFIX||'')+'console.assistant.sessions'),HISTORY=((window.CADDIE_PROJECT_PREFIX||'')+'console.assistant.history');
+  function load(key,fallback){try{return JSON.parse(localStorage.getItem(key))||fallback}catch(e){return fallback}}
+  function save(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch(e){}}
+  function escapeText(value){var span=document.createElement('span');span.textContent=String(value);return span.innerHTML}
+  function remember(role,text){history.push({role:role,text:String(text).slice(0,12000)});history=history.slice(-30);save(HISTORY,history)}
+  function message(role,text,rememberIt){var node=document.createElement('div');node.className='assistant-message '+role;node.textContent=text;messages.appendChild(node);messages.scrollTop=messages.scrollHeight;if(rememberIt!==false)remember(role,text);return node}
+  function renderHistory(){messages.replaceChildren();history=load(HISTORY,[]);history.forEach(function(item){message(item.role,item.text,false)});if(!history.length){var empty=document.createElement('div');empty.className='assistant-empty';empty.textContent='Ask about this page or tell me what to do.';messages.appendChild(empty)}}
+  function setOpen(open){dock.hidden=!open;toggle.setAttribute('aria-expanded',String(open));save(OPEN,open);if(open)entry.querySelector('textarea')?.focus()}
+  toggle.addEventListener('click',function(){setOpen(dock.hidden)});dock.querySelector('.assistant-dock-close').addEventListener('click',function(){setOpen(false)});
+  function status(text){state.textContent=text||''}
+  function finish(text){if(source)source.close();source=null;call=null;clearInterval(timer);timer=null;entry.querySelector('[data-send]')?.removeAttribute('disabled');var cancel=entry.querySelector('[data-cancel]');if(cancel)cancel.hidden=true;status(text||'')}
+  function reviewFields(review){var fields=[];function add(label,value,kind){if(value===undefined||value===null||value===''||(Array.isArray(value)&&!value.length))return;fields.push({label:label,value:Array.isArray(value)?value.join(', '):String(value),kind:kind||''})}
+    if(review.command){add('Command',review.command,'command');add('Working directory',review.cwd,'command');add('Environment',review.environment);return fields}
+    if(review.card&&typeof review.card==='object'){add('Title',review.card.title);add('Notes',review.card.notes);add('Kind',review.card.kind);add('Priority',review.card.priority);add('Column',review.card.status);add('Cases',review.card.cases);add('Owner',review.card.owner);return fields}
+    if(review.action==='card.move'){add('Card',review.card);add('From',review.from);add('To',review.to);return fields}
+    if(review.action==='qa.record'){add('Case',review.case);add('Run',review.run);add('Environment',review.environment);add('Status',review.status);add('Note',review.note);return fields}
+    Object.keys(review).forEach(function(key){if(!['digest','restore_notice','action','title'].includes(key))add(key.replaceAll('_',' '),review[key])});return fields}
+  function reviewMarkup(review){return '<dl class="assistant-action-fields">'+reviewFields(review).map(function(field){return '<dt>'+escapeText(field.label)+'</dt><dd class="'+field.kind+'">'+escapeText(field.value)+'</dd>'}).join('')+'</dl>'}
+  function actionCard(item){var box=document.createElement('section');box.className='assistant-action';box.dataset.action=item.action;
+    box.innerHTML='<strong>'+escapeText(item.review.title)+'</strong>'+reviewMarkup(item.review)+'<div class="assistant-action-controls"><button class="approve">Approve</button><button>Refuse</button></div>';
+    box.querySelectorAll('button').forEach(function(button,index){
+      button.addEventListener('click',async function(){
+        box.querySelectorAll('button').forEach(function(b){b.disabled=true});status(index?'Refusing…':'Running…');
+        try{var response=await fetch('/api/agent/action/decision',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({},window.CONSOLE_IDENTITY,{call:call,action:item.action,approved:index===0}))});var result=await response.json();if(!response.ok||result.error)throw Error(result.error||response.status);box.querySelector('.assistant-action-controls').textContent=index?'Refused':'Approved';status(index?'Refused':'Action running')}
+        catch(error){box.querySelectorAll('button').forEach(function(b){b.disabled=false});message('error',error.message);status('Action failed')}
+      });
+    });
+    messages.appendChild(box);messages.scrollTop=messages.scrollHeight;
+  }
+  function connect(answer){
+    source=new EventSource('/api/agent/stream?call='+encodeURIComponent(call));
+    source.addEventListener('session',function(event){var item=JSON.parse(event.data),sessions=load(SESSIONS,{});session=item.session_id;sessions[client]=session;save(SESSIONS,sessions)});
+    source.addEventListener('text_delta',function(event){var text=JSON.parse(event.data).text;answer.textContent+=text;messages.scrollTop=messages.scrollHeight;status('Answering · '+Math.floor((Date.now()-started)/1000)+'s')});
+    source.addEventListener('tool_activity',function(event){var item=JSON.parse(event.data),label=String(item.name||'Tool').replace(/^mcp__dock__/,'').replaceAll('_',' ');status(item.status==='started'?label+'…':'Answering…')});
+    source.addEventListener('action_proposal',function(event){actionCard(JSON.parse(event.data));status('Waiting for you')});
+    source.addEventListener('action_result',function(event){var item=JSON.parse(event.data),box=messages.querySelector('[data-action="'+CSS.escape(item.action)+'"]'),value=item.result&&item.result.result;if(box&&item.status==='approved'&&value){var target=value.run||value,link=document.createElement('a');if(target.id){link.className='assistant-doc';link.href=value.run?'/scripts?run='+encodeURIComponent(target.id):'/tasks#'+encodeURIComponent(target.id);link.textContent=(value.run?'Run ':'Card ')+target.id;box.appendChild(link)}}status(item.status==='approved'?'Action complete':item.status==='refused'?'Refused':'Action failed')});
+    source.addEventListener('open_document',function(event){var item=JSON.parse(event.data),link=document.createElement('a');link.className='assistant-doc';link.href=item.href;link.innerHTML=ConsoleIcons.icon('docs')+'<span>Open '+escapeText(item.path)+'</span>';messages.appendChild(link)});
+    source.addEventListener('finished',function(){remember('agent',answer.textContent);finish('Done · '+Math.floor((Date.now()-started)/1000)+'s')});
+    source.addEventListener('error',function(event){if(!event.data){if(call)finish('Connection lost');return}var item=JSON.parse(event.data);message('error',item.message);finish('Could not finish')});
+  }
+  async function send(event){event.preventDefault();var textarea=entry.querySelector('textarea'),prompt=textarea.value.trim();if(!prompt||call)return;messages.querySelector('.assistant-empty')?.remove();message('user',prompt);textarea.value='';entry.querySelector('[data-send]').disabled=true;entry.querySelector('[data-cancel]').hidden=false;started=Date.now();status('Connecting · 0s');timer=setInterval(function(){status('Working · '+Math.floor((Date.now()-started)/1000)+'s')},1000);var answer=message('agent','',false);
+    try{var response=await fetch('/api/agent/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({},window.CONSOLE_IDENTITY,{dock:true,prompt:prompt,client:client,session_id:session,page:{name:document.title,path:location.pathname+location.search}}))});var result=await response.json();if(!response.ok||result.error)throw Error(result.error||response.status);call=result.call;connect(answer)}catch(error){answer.remove();message('error',error.message);finish('Could not start')}}
+  async function cancel(){if(!call)return;var current=call;await fetch('/api/agent/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({},window.CONSOLE_IDENTITY,{call:current}))});finish('Cancelled')}
+  async function setup(){renderHistory();setOpen(load(OPEN,false)===true);try{var response=await fetch('/api/v1/project/settings?check_model=0'),data=await response.json();var capability=data.capability||{};client=data.client;document.getElementById('assistant-name').textContent=data.client_label||'Assistant';document.getElementById('assistant-capability').textContent='Reads console state and proposes listed actions. No file edits or arbitrary commands.';session=load(SESSIONS,{})[client]||null;if(!capability.available||!capability.authenticated){entry.innerHTML='<div class="assistant-unavailable">'+(capability.available?'Sign in to '+escapeText(data.client_label)+'.':'No assistant connected.')+' <a href="/settings">Settings</a></div>';messages.replaceChildren();status('');return}entry.innerHTML='<form class="assistant-dock-compose"><textarea maxlength="22000" required aria-label="Message '+escapeText(data.client_label)+'" placeholder="Ask or act…"></textarea><div class="assistant-compose-actions"><button class="assistant-dock-cancel" type="button" data-cancel hidden>Cancel</button><button class="assistant-send" data-send>Send</button></div></form>';entry.querySelector('form').addEventListener('submit',send);entry.querySelector('[data-cancel]').addEventListener('click',cancel)}catch(error){entry.innerHTML='<div class="assistant-unavailable">Assistant unavailable. <a href="/settings">Settings</a></div>';messages.replaceChildren()}}
+  setup();
 })();
 </script>
 """

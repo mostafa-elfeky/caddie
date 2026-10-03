@@ -275,6 +275,7 @@ class Run:
     _seq_lock = threading.Lock()
 
     def __init__(self, script, env_extra=None, options=None):
+        self.team_config = None
         self.review_role = script.get("review_role")
         self.assistant_error = None
         self.reported_usage = None
@@ -340,7 +341,7 @@ class Run:
         if not self.env_extra:
             return self.cmd
         prefix = " ".join("%s=%s" % (k, shlex.quote(v))
-                          for k, v in sorted(self.env_extra.items()))
+                          for k, v in sorted(self.env_extra.items()) if k != "CADDIE_LAUNCH_TOKEN")
         return "%s bash -c %s" % (prefix, shlex.quote(self.cmd))
 
     def start(self):
@@ -458,6 +459,9 @@ class Run:
         if "\b" in line:
             line = self._backspaces(line)
         line = line.rstrip()
+        if self.team_config:
+            import team_workflow
+            team_workflow.observed(self,line)
         with self._lock:
             self.lines.append(line)
             self.total_lines += 1
@@ -477,15 +481,20 @@ class Run:
                     continue
                 if not isinstance(event,dict):
                     continue
-                if event.get('type')=='result' or event.get('type')=='error':
-                    import workspace
-                    self.assistant_error=workspace.redact(str(event.get('result') or event.get('message') or 'Client returned an error'))[:2000] if event.get('is_error') or event.get('type')=='error' else None
+                failed=(event.get('type') in {'error','turn.failed'} or event.get('is_error') or
+                        (event.get('type')=='item.completed' and isinstance(event.get('item'),dict)
+                         and event['item'].get('type')=='error'))
+                if event.get('type')=='result' or failed:
+                    import agent
+                    self.assistant_error=agent._error_message(event,'Client returned an error')[:2000] if failed else None
                 usage=event.get('usage')
                 if isinstance(usage,dict):
                     self.reported_usage={'provenance':'client_reported','tokens':{k:v for k,v in usage.items() if isinstance(v,(int,float)) and not isinstance(v,bool) and v>=0}}
                 cost=event.get('total_cost_usd')
                 if isinstance(cost,(int,float)) and not isinstance(cost,bool) and cost>=0:
                     self.reported_usage={**(self.reported_usage or {}),'provenance':'client_reported','cost':cost,'currency':'USD'}
+        if self.team_config and self.team_config['status']=='mismatch':
+            self.assistant_error=self.team_config['note']
         self.exit_code = code
         self.finished = time.time()
         self.done = True
@@ -545,6 +554,7 @@ class Run:
             "id": self.id,
             "task_id": self.task_id,
             "review_role": self.review_role,
+            "team_config": self.team_config,
             "assistant_error": self.assistant_error,
             "reported_usage": self.reported_usage,
             "snapshot": self.snapshot,
@@ -621,12 +631,15 @@ RUN_PRESENTATIONS = {
 
 SERVICE_PRESENTATIONS = {
     "port_answering": {"label": "running", "tone": "positive", "indicator": "up", "is_problem": False},
+    "starting": {"label": "starting", "tone": "active", "indicator": "starting", "is_problem": False},
     "running_unchecked": {"label": "running", "tone": "active", "indicator": "up", "is_problem": False},
     "not_started": {"label": "not started", "tone": "quiet", "indicator": "idle", "is_problem": False},
     "normal_absence": {"label": "not answering; normally off", "tone": "quiet", "indicator": "idle", "is_problem": False},
     "port_unavailable": {"label": "not running", "tone": "negative", "indicator": "down", "is_problem": True},
     "unchecked": {"label": "unchecked", "tone": "quiet", "indicator": "unchecked", "is_problem": False},
 }
+
+SERVICE_STARTUP_BUDGET_SECONDS = 60.0
 
 
 def present_run(run):
@@ -648,7 +661,15 @@ def present_service(script, live_run=None, is_port_open=None):
     an absence, not a failure.
     """
     if live_run is not None:
-        state = "port_answering" if script.get("port") and is_port_open else "running_unchecked"
+        if script.get("port") and is_port_open:
+            state = "port_answering"
+        elif script.get("port"):
+            started = (live_run.get("started") if isinstance(live_run, dict)
+                       else getattr(live_run, "started", None))
+            within_budget = started is None or time.time() - started <= SERVICE_STARTUP_BUDGET_SECONDS
+            state = "starting" if within_budget else "port_unavailable"
+        else:
+            state = "running_unchecked"
     elif script.get("port"):
         state = ("port_answering" if is_port_open else
                  "normal_absence" if script.get("absence_is_normal") else
@@ -663,19 +684,23 @@ def present_service_group(members):
     presentations = [member.get("presentation") or {} for member in members]
     running = sum(item.get("state") in ("port_answering", "running_unchecked")
                   for item in presentations)
+    starting = sum(item.get("state") == "starting" for item in presentations)
     if any(item.get("is_problem") for item in presentations):
         state = "port_unavailable"
     elif running == len(presentations) and presentations and all(
             item.get("state") == "port_answering" for item in presentations):
         state = "port_answering"
+    elif starting:
+        state = "starting"
     elif running:
         state = "running_unchecked"
     elif any(item.get("state") == "normal_absence" for item in presentations):
         state = "normal_absence"
     else:
         state = "not_started"
-    return {"state": state, **SERVICE_PRESENTATIONS[state],
-            "label": "%d of %d running" % (running, len(presentations))}
+    label = ("%d of %d starting" % (starting, len(presentations)) if state == "starting"
+             else "%d of %d running" % (running, len(presentations)))
+    return {"state": state, **SERVICE_PRESENTATIONS[state], "label": label}
 
 
 DOCKER_TTL = 5.0
@@ -894,7 +919,8 @@ def state(include_runs=True):
         except (OSError, ValueError):
             continue
     out = []
-    for script in load_scripts():
+    declared_scripts = load_scripts()
+    for script in declared_scripts:
         run = latest.get(script["id"])
         entry = {
             "id": script["id"],
@@ -940,6 +966,14 @@ def state(include_runs=True):
                 script, run if run and not run.done else None,
                 entry.get("port_open"))
         out.append(entry)
+    declared_ids={script['id'] for script in declared_scripts}
+    for run in all_runs:
+        if run.script_id in declared_ids or run.done:
+            continue
+        out.append({'id':run.script_id,'name':run.script_name,'env':'Local','group':'Assistant sessions',
+                    'cmd':run.cmd,'cwd':run.rel_cwd,'note':'Started from Settings. Stop ends the owned client process.',
+                    'service':False,'reveal':'','role':'operation','confirm':True,'options':[],
+                    'run':run.meta(),'blocked':'Start assistant sessions from Settings.'})
     merged = {r["id"]:r for r in history}
     merged.update({r.id:presented_run(r.meta()) for r in all_runs})
     recent = sorted(merged.values(),key=lambda r:r.get("started",0),reverse=True)[:25]

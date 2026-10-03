@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Caddie console — home</title>
 <link rel="stylesheet" href="/diagram-viewer.css">
+<link rel="stylesheet" href="/team.css">
+<script src="/team.js" defer></script>
 <style>
   /* Same tokens as ui.html; the two pages are one surface. */
   :root {
@@ -13,8 +15,12 @@
     --panel-2: #1b1f28;
     --line: #262b36;
     --text: #e6e8ee;
-    --muted: #8b93a7;
-    --faint: #5c6478;
+    /* Measured against --panel: muted 7.11:1, faint 4.87:1. The pair used to
+       be 5.78:1 and 3.00:1, and everything 10.5-11.5px on this page — the
+       map legend, the column key, commit times, card ids — is painted in the
+       faint one, which put it below 4.5:1. */
+    --muted: #9ba4b9;
+    --faint: #7d869b;
     --accent: #8b5cf6;
     --ok: #34d399;
     --fail: #f87171;
@@ -71,15 +77,21 @@
                    gap: 10px 18px; padding: 13px 16px 11px; border-bottom: 1px solid var(--line); }
   .topology-head-main { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 18px; min-width: 0; }
   .topology-head .topology-view-switch { flex: none; margin-inline-start: auto; }
-  .topology-head h2 { margin: 0; color: var(--text); font-size: 14px; line-height: 1.3;
-                      text-transform: none; letter-spacing: 0; }
+  .architecture-action { display: inline-flex; align-items: center; gap: 7px; min-height: 32px;
+                         padding: 5px 9px; border: 1px solid var(--line); border-radius: 6px;
+                         background: var(--panel); color: var(--text); font: inherit; cursor: pointer; }
+  .architecture-action:hover { border-color: var(--accent); }
+  .architecture-action[disabled] { cursor: not-allowed; opacity: .62; }
+  .topology-head h2 { flex: none; margin: 0; color: var(--text); font-size: 14px; line-height: 1.3;
+                      text-transform: none; letter-spacing: 0; white-space: nowrap; }
   .topology-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--faint); font-size: 10.5px; }
   .topology-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .topology-legend span[hidden] { display: none; }
   .topology-canvas { position: relative; overflow-x: auto; overscroll-behavior-inline: contain; }
   .topology.home-awaiting .topology-canvas { height: var(--home-topology-height); }
   .topology-summary { margin: 0; padding: 10px 16px 12px; border-top: 1px solid var(--line);
                       color: var(--muted); font-size: 12px; text-align: center; }
-  .topology svg { display: block; max-width: 100%; height: auto; margin-inline: auto; background: var(--panel); }
+  .topology-canvas > svg { display: block; max-width: 100%; height: auto; margin-inline: auto; background: var(--panel); }
   .topology-art .tier-label { fill: var(--faint); font: 600 10px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
                           letter-spacing: .08em; text-transform: uppercase; }
   .topology-art .edge { stroke: var(--line); stroke-width: 1.5; fill: none; }
@@ -102,6 +114,8 @@
   .topology-art .state-port_answering .state-dot { fill: var(--ok); }
   .topology-art .state-running_unchecked .node-box { stroke: var(--accent); }
   .topology-art .state-running_unchecked .state-dot { fill: var(--accent); }
+  .topology-art .state-starting .node-box { stroke: var(--accent); stroke-dasharray: 5 3; }
+  .topology-art .state-starting .state-dot { fill: transparent; stroke: var(--accent); stroke-width: 2; }
   .topology-art .state-port_unavailable .node-box { stroke: var(--fail); }
   .topology-art .state-port_unavailable .state-dot { fill: var(--fail); }
   .topology-art .state-not_started .node-box { stroke-dasharray: 3 3; }
@@ -136,13 +150,118 @@
   .legend-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
   .legend-dot.answering { background: var(--ok); }
   .legend-dot.running { background: var(--accent); }
+  .legend-dot.starting { background: transparent; border: 2px solid var(--accent); }
   .legend-dot.not-started { background: transparent; border: 1px solid var(--faint); }
   .legend-dot.normal-absence { background: var(--faint); outline: 1px dotted var(--faint); outline-offset: 2px; }
   .legend-dot.failing { background: var(--fail); }
   .legend-dot.unchecked { background: var(--warn); }
   .overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;
               margin-top: 30px; }
-  .overview section { min-height: 367px; }
+  .overview section { min-width: 0; }
+  /* The floor belongs to the placeholder, not to every card forever: a card
+     with nothing more to say used to be padded out to 367px and show a
+     quarter-screen of empty panel above its button. */
+  .overview section.awaiting { min-height: 300px; }
+  .architecture-overview { margin: 24px 0; padding: 20px 0; border-top: 1px solid var(--line); }
+  .architecture-overview-head { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
+  .architecture-overview h2 { font-size: 20px; margin: 0; }
+  .architecture-overview p { color: var(--muted); max-width: 72ch; margin: 12px 0; }
+  .architecture-overview code { overflow-wrap: anywhere; white-space: normal; }
+  .architecture-overview ul { padding-inline-start: 20px; }
+  .architecture-overview li { margin: 8px 0; }
+  .architecture-setup { max-width: 760px; margin: 20px auto 0; }
+  .architecture-setup h1 { display: flex; align-items: center; gap: 9px; margin: 0 0 6px; font-size: 21px; }
+  .architecture-setup h1 .console-icon { width: 20px; height: 20px; color: var(--accent); }
+  .architecture-setup form { margin-top: 18px; }
+  .architecture-assessment { margin: 24px 0; padding: 0; list-style: none; }
+  .architecture-assessment li { padding: 14px 0; border-top: 1px solid var(--line); }
+  .architecture-assessment-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .architecture-assessment h2 { margin: 0; font-size: 15px; text-transform: capitalize; }
+  .architecture-assessment p { max-width: 72ch; margin: 7px 0 0; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
+  .architecture-assessment .architecture-next { color: var(--faint); font-size: 12px; }
+  .architecture-assessment-status { flex: none; padding: 3px 8px; border: 1px solid currentColor;
+    border-radius: 999px; color: var(--warn); font-size: 10.5px; }
+  .architecture-assessment-status.suitable { color: var(--ok); }
+  .architecture-requirements { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 14px; }
+  .architecture-requirements summary { cursor: pointer; color: var(--text); font-weight: 650; }
+  .architecture-answers { margin: 14px 0 22px; }
+  .architecture-answers div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(120px, 1fr);
+    gap: 18px; padding: 9px 0; border-top: 1px solid var(--line); }
+  .architecture-answers dt { color: var(--muted); overflow-wrap: anywhere; }
+  .architecture-answers dd { margin: 0; text-align: end; overflow-wrap: anywhere; }
+  .question-asker { max-width: 700px; }
+  .question-progress { margin: 0 0 10px; color: var(--faint); font-size: 11px; }
+  .question-prompt { max-width: 28ch; margin: 0 0 20px; font-size: clamp(22px, 4vw, 34px); line-height: 1.2; }
+  .question-suggestions { display: flex; flex-wrap: wrap; gap: 9px; }
+  .question-suggestions button { min-height: 42px; padding: 9px 13px; border: 1px solid var(--line);
+    border-radius: 8px; background: var(--panel); color: var(--text); font: inherit; cursor: pointer; }
+  .question-suggestions button:hover, .question-suggestions button[aria-pressed="true"] {
+    border-color: var(--accent); background: #211a33; color: #c7b8ff; }
+  .question-other { display: grid; gap: 7px; margin-top: 18px; color: var(--muted); font-size: 12px; }
+  .question-other textarea { width: 100%; min-height: 90px; padding: 10px 12px; border: 1px solid var(--line);
+    border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; resize: vertical; }
+  .question-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  .question-actions button { min-height: 38px; padding: 7px 11px; border: 1px solid var(--line);
+    border-radius: 6px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+  .question-actions .primary { border-color: var(--accent); background: var(--accent); color: #171025; font-weight: 650; }
+  .architecture-fields { display: grid; gap: 14px; }
+  .architecture-fields label { display: grid; gap: 6px; color: var(--muted); font-size: 12px; }
+  .architecture-fields textarea, .architecture-fields input, .architecture-fields select {
+    width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--line);
+    border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+  .architecture-fields textarea { min-height: 76px; resize: vertical; }
+  .architecture-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .architecture-form-actions button, .architecture-dialog button { min-height: 38px; padding: 7px 11px;
+    border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--text);
+    font: inherit; cursor: pointer; }
+  .architecture-form-actions .primary { border-color: var(--accent); background: var(--accent); color: #171025; font-weight: 650; }
+  .architecture-error { color: var(--fail); }
+  .architecture-dialog { width: min(880px, calc(100% - 28px)); max-height: calc(100vh - 40px);
+    padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); }
+  .architecture-dialog::backdrop { background: #0009; }
+  .architecture-dialog .dialog-frame { padding: 22px; }
+  .architecture-dialog h2 { margin: 0 0 6px; font-size: 20px; }
+  .architecture-dialog h3 { margin: 20px 0 8px; font-size: 15px; }
+  .architecture-dialog .dialog-head { display: flex; align-items: center; gap: 14px; }
+  .architecture-dialog .dialog-head button { margin-inline-start: auto; }
+  .architecture-inventory { margin: 18px 0 0; padding: 0; list-style: none; }
+  .architecture-inventory li { display: flex; align-items: baseline; justify-content: space-between;
+    gap: 18px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .architecture-inventory b { font-weight: 600; }
+  .architecture-inventory code { overflow-wrap: anywhere; text-align: end; }
+  .architecture-notice { padding: 10px 12px; border: 1px solid var(--warn); border-radius: 7px; color: var(--warn); }
+  .architecture-result-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px;
+    margin: 14px 0 4px; color: var(--muted); font-size: 12px; }
+  .architecture-freshness { display: inline-flex; align-items: center; gap: 7px; color: var(--ok); }
+  .architecture-freshness::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .architecture-freshness.stale { color: var(--warn); }
+  .architecture-summary { max-width: 72ch; color: var(--muted); line-height: 1.55; }
+  .architecture-components, .architecture-problems { margin: 0; padding: 0; list-style: none; }
+  .architecture-components li { padding: 10px 0; border-top: 1px solid var(--line); }
+  .architecture-components b { display: block; margin-bottom: 3px; }
+  .architecture-components span { color: var(--muted); }
+  .architecture-problem { padding: 16px 0; border-top: 1px solid var(--line); }
+  .architecture-problem-head { display: flex; align-items: flex-start; gap: 9px; }
+  .architecture-problem-head h4 { margin: 0; font-size: 14px; }
+  .architecture-rank { flex: none; min-width: 24px; color: var(--faint); font: 12px var(--mono); }
+  .architecture-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 7px 0; }
+  .architecture-tag { padding: 2px 7px; border-radius: 999px; border: 1px solid currentColor;
+    color: var(--muted); font-size: 10.5px; text-transform: capitalize; }
+  .architecture-tag.critical, .architecture-tag.high { color: var(--fail); }
+  .architecture-tag.medium { color: var(--warn); }
+  .architecture-problem p { margin: 7px 0; color: var(--muted); line-height: 1.45; }
+  .architecture-evidence { display: grid; gap: 5px; margin: 8px 0 12px; }
+  .architecture-evidence code { width: fit-content; max-width: 100%; overflow-wrap: anywhere; }
+  .architecture-task-link { color: var(--ok); }
+  .architecture-disclosure { margin-top: 18px; color: var(--muted); }
+  .architecture-disclosure ul { max-height: 170px; overflow: auto; padding-inline-start: 20px; }
+  .architecture-loading { display: flex; align-items: center; gap: 9px; min-height: 80px; color: var(--muted); }
+  .architecture-loading::before { content: ''; width: 14px; height: 14px; border: 2px solid var(--line);
+    border-top-color: var(--accent); border-radius: 50%; animation: architecture-spin .8s linear infinite; }
+  @keyframes architecture-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .architecture-loading::before { animation: none; border-top-color: var(--ok); } }
+  .architecture-progress { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .architecture-elapsed { color: var(--faint); font: 12px var(--mono); font-variant-numeric: tabular-nums; }
   .areas { display: flex; flex-wrap: wrap; gap: 5px 8px; margin: 2px 0 10px; }
   .areas > span { display: inline-flex; align-items: baseline; gap: 5px;
                   padding: 3px 7px; border: 1px solid var(--line); border-radius: 5px;
@@ -195,19 +314,26 @@
   .card-action .summary-state { margin: 0; }
   .summary-state { color: var(--muted); font-size: 12px; }
   .summary-state.good { color: var(--ok); }
-  .summary-state.bad { color: var(--fail); }
+  .summary-state.bad, .summary-state b.bad { color: var(--fail); font-weight: 500; }
+  /* A case nobody has run is a gap in the proof, not a failure: it stops
+     borrowing the failure red, which is the card's only red. */
+  .summary-state.unproved { color: var(--warn); }
+  .summary-state.quiet { color: var(--faint); font-size: 11px; }
+  .areas .area-more { color: var(--faint); }
   .dense { display: grid; gap: 28px; grid-template-columns: repeat(2, minmax(0, 1fr));
            margin-top: 28px; align-items: start; }
   .dense section { min-width: 0; background: transparent; border: 0; border-top: 1px solid var(--line);
                    border-radius: 0; padding: 14px 0 0; }
   .dense section h2 { margin-bottom: 10px; }
-  @media (max-width: 1180px) { .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 1180px) { .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    /* Three cards into two columns left the last one beside a hole; it takes
+       the whole row instead, and its commit rows use the width. */
+    .overview > section:last-child { grid-column: 1 / -1; } }
   @media (max-width: 900px) { .overview { grid-template-columns: 1fr; }
-    .overview section { min-height: 0; }
     .dense { grid-template-columns: 1fr; gap: 20px; }
     .status-line { align-items: flex-start; }
     .status-verdict { flex-wrap: wrap; justify-content: flex-end; white-space: normal; }
-    .topology svg { min-width: 0; } }
+    .topology-canvas > svg { min-width: 0; } }
   @media (max-width: 720px) { .status-strip { margin-inline: -12px; padding-inline: 12px; }
     .status-line { display: block; }
     .status-verdict { justify-content: flex-start; margin-top: 8px; }
@@ -285,6 +411,8 @@
   .bar > span { display: block; height: 100%; background: var(--accent); }
   .bar .bar-pass { background: var(--ok); }
   .bar .bar-fail { background: var(--fail); }
+  /* Blocked is neither proof nor failure; it reads as the absence of both. */
+  .bar .bar-blocked { background: var(--faint); }
   .fact-note { margin: 6px 0 0; font-size: 11.5px; color: var(--muted); }
 
   /* ---------- services ---------- */
@@ -292,6 +420,7 @@
   .svc:first-of-type { border-top: 0; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
   .dot.up { background: var(--ok); box-shadow: 0 0 0 3px rgba(52,211,153,.15); }
+  .dot.starting { background: transparent; border: 2px solid var(--accent); }
   .dot.down { background: var(--fail); }
   .dot.idle { background: transparent; border: 1px solid var(--faint); }
   .dot.unchecked { background: var(--warn); }
@@ -334,13 +463,48 @@
 <!--NAV-->
 
 <main class="panels cshell">
+  <!-- Builder language is created only for Local. Production receives a
+       separate operator summary, so changing the switch changes the actions as
+       well as the data. -->
+  <div class="overview" id="overview"></div>
 
+  <section class="project-team" id="project-team" aria-labelledby="team-title">
+    <header class="team-heading"><h2 id="team-title">Team</h2><div class="team-instructions" id="team-instructions" hidden><p id="team-instructions-state"></p><button type="button" id="team-instructions-sync">Update team instructions</button></div></header>
+    <p id="team-status" role="status" aria-live="polite">Loading team…</p>
+    <button type="button" id="team-retry" hidden>Reload team</button>
+    <div class="team-layout" id="team-layout">
+      <div id="team-roster"></div>
+      <form id="team-form" hidden aria-labelledby="team-editor-title">
+        <header class="team-editor-heading"><h3 id="team-editor-title">Edit role</h3><span id="team-editor-level"></span></header>
+        <label for="team-name">Name<input id="team-name" required maxlength="80"></label>
+        <label for="team-responsibility">Responsibility<textarea id="team-responsibility" required maxlength="600" rows="4"></textarea></label>
+        <label for="team-agent">Client<select id="team-agent"><option value="any">Any client</option><option value="claude">Claude</option><option value="codex">Codex</option><option value="other">Other</option></select></label>
+        <label for="team-custom" id="team-custom-label" hidden>Custom agent<input id="team-custom" maxlength="100" disabled></label>
+        <label for="team-model">Model<select id="team-model"></select></label>
+        <label for="team-model-custom" id="team-model-custom-label" hidden>Custom model ID<input id="team-model-custom" maxlength="160" disabled placeholder="Exact model ID or alias"></label>
+        <label for="team-effort">Effort<select id="team-effort"></select></label>
+        <p class="team-model-hint" id="team-model-hint">Model defaults use the client's configured settings.</p>
+        <div class="team-actions"><button type="submit" id="team-save">Save role</button><button type="button" id="team-cancel">Cancel</button></div>
+      </form>
+    </div>
+  </section>
+
+  <section class="architecture-overview" id="architecture-overview" aria-labelledby="architecture-title" hidden>
+    <p id="architecture-load-status" role="status" hidden></p>
+    <header class="architecture-overview-head"><h2 id="architecture-title">Architecture</h2>
+      <div class="architecture-overview-actions">
+        <button class="architecture-action" id="analyse-architecture" type="button" hidden>
+          <span data-console-icon="search"></span>Analyse architecture</button>
+        <span id="architecture-diagram-control"></span>
+      </div>
+    </header>
   <section class="topology topology-art" id="topology" aria-labelledby="topology-title" hidden>
     <header class="topology-head">
       <div class="topology-head-main">
-        <h2 id="topology-title">Local service map</h2>
-        <div class="topology-legend" aria-label="Observed states">
+        <h2 id="topology-title"><span data-console-icon="home"></span> Local service map</h2>
+        <div class="topology-legend" role="group" aria-label="Observed states">
           <span data-state="port_answering"><i class="legend-dot answering"></i>answering</span>
+          <span data-state="starting"><i class="legend-dot starting"></i>starting</span>
           <span data-state="running_unchecked"><i class="legend-dot running"></i>running</span>
           <span data-state="not_started"><i class="legend-dot not-started"></i>not started</span>
           <span data-state="normal_absence"><i class="legend-dot normal-absence"></i>normally off</span>
@@ -352,6 +516,7 @@
         <button type="button" data-topology-view="simple" aria-pressed="true">Simple</button>
         <button type="button" data-topology-view="full" aria-pressed="false">Full</button>
       </div>
+
     </header>
     <div class="topology-canvas" id="topology-canvas">
       <div class="home-placeholder home-map-placeholder" id="topology-placeholder" role="status" aria-live="polite"></div>
@@ -359,6 +524,9 @@
     </div>
     <p class="topology-summary" id="topology-counts" aria-live="polite"></p>
   </section>
+  </section>
+
+  <section class="architecture-setup" id="architecture-setup" hidden></section>
 
   <section class="status-strip" id="status-strip" aria-label="System status" hidden>
     <div class="status-line">
@@ -372,20 +540,15 @@
     <p class="status-note" id="status-note">TCP checks against this machine, every 5s.</p>
   </section>
 
-  <!-- Builder language is created only for Local. Production receives a
-       separate operator summary, so changing the switch changes the actions as
-       well as the data. -->
-  <div class="overview" id="overview"></div>
-
   <div class="dense" id="home-details" hidden>
     <section>
-      <h2 id="runs-title">Recent runs</h2>
+      <h2 id="runs-title"><span data-console-icon="play"></span> Recent runs</h2>
       <div id="runs"></div>
       <p class="hint" id="runs-note"></p>
     </section>
 
     <section>
-      <h2 id="git-title">This working copy</h2>
+      <h2 id="git-title"><span data-console-icon="folder"></span> This working copy</h2>
       <div id="project-location">
         <dl class="where">
           <dt>Project root</dt><dd class="path" id="project-root" dir="ltr"></dd>
@@ -405,7 +568,29 @@
 
 </main>
 
+<dialog class="architecture-dialog" id="architecture-dialog" aria-labelledby="architecture-dialog-title">
+  <div class="dialog-frame">
+    <div class="dialog-head"><h2 id="architecture-dialog-title">Detected architecture</h2>
+      <button type="button" id="architecture-dialog-close">Close</button></div>
+    <div id="architecture-dialog-body"></div>
+  </div>
+</dialog>
+
+<dialog class="architecture-dialog" id="architecture-task-dialog" aria-labelledby="architecture-task-title">
+  <div class="dialog-frame">
+    <div class="dialog-head"><h2 id="architecture-task-title">Review task</h2>
+      <button type="button" id="architecture-task-close">Close</button></div>
+    <form id="architecture-task-form" class="architecture-fields">
+      <label>Title<input name="title" maxlength="300" required></label>
+      <label>Problem notes<textarea name="notes" maxlength="6000" required></textarea></label>
+      <label>How will you know it works?<textarea name="outcome" maxlength="3000" required></textarea></label>
+      <div class="architecture-form-actions"><button class="primary" type="submit"><span data-console-icon="save"></span>Save to To do</button></div>
+    </form>
+  </div>
+</dialog>
+
 <script src="/diagram-viewer.js"></script>
+<script src="/question-asker.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 // Which world this page is reading — the same value the switch in the bar has
@@ -415,8 +600,19 @@ const $ = (id) => document.getElementById(id);
 const ENV = window.CONSOLE_ENV || 'Local';
 const IS_PROD = ENV === 'Production';
 const num = (n) => (n ?? 0).toLocaleString();
+// "9 days ago" answers "is this proof current?"; a bare date does not, and an
+// ISO stamp answers neither. Days only — a QA round is not a stopwatch.
+const qaWhen = (stamp) => {
+  const at = new Date(stamp);
+  if (isNaN(at)) return '';
+  const days = Math.floor((Date.now() - at.getTime()) / 86400000);
+  if (days <= 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 30) return days + ' days ago';
+  return at.toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'});
+};
 const current = { scripts: [], runs: [], topology: null, git: null, qa: null, board: null,
-  boardCards: [], problems: [], prod: null, repo: '' };
+  boardCards: [], problems: [], architecture: null, prod: null, repo: '' };
 const HOME_READINESS_COPY = Object.freeze({
   loading: 'Loading current state…',
   error: 'server unreachable',
@@ -433,7 +629,7 @@ const homeDetails = IS_PROD ? {
 } : null;
 let topologyView = 'simple';
 try {
-  const savedTopologyView = localStorage.getItem('console-topology-view');
+  const savedTopologyView = localStorage.getItem(((window.CADDIE_PROJECT_PREFIX||'')+'console-topology-view'));
   if (savedTopologyView === 'simple' || savedTopologyView === 'full') topologyView = savedTopologyView;
 } catch (e) { /* storage is optional; Simple remains the default */ }
 
@@ -447,6 +643,7 @@ function homePlaceholder() {
 // that flashes back to loading every five seconds.
 function renderHomeReadiness() {
   if (IS_PROD || homeReadiness.phase === 'ready') return;
+  $('architecture-overview').hidden = false;
   const root = $('topology');
   root.hidden = false;
   root.classList.add('home-awaiting');
@@ -459,7 +656,7 @@ function renderHomeReadiness() {
   $('topology-counts').textContent = '\u00a0';
   $('overview').innerHTML = [
     'What is being worked on', 'What has been proved', 'Check my changes',
-  ].map(title => `<section><h2>${title}</h2>${homePlaceholder()}</section>`).join('');
+  ].map(title => `<section class="awaiting"><h2>${title}</h2>${homePlaceholder()}</section>`).join('');
 }
 
 function setHomeReadiness(phase) {
@@ -483,6 +680,141 @@ function setHomeReadiness(phase) {
 // the attribute they sit in and spill the rest of the script onto the page.
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESCAPES[c]);
+
+let architectureDraft = {};
+let architectureAsker = null;
+let architectureProblemDraft = null;
+let architectureCall = null;
+let architectureSource = null;
+let architectureTimer = null;
+let architectureStarted = 0;
+function architectureElapsed(){const seconds=Math.max(0,Math.floor((Date.now()-architectureStarted)/1000));return `${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;}
+function stopArchitectureProgress(){architectureSource?.close();architectureSource=null;architectureCall=null;clearInterval(architectureTimer);architectureTimer=null;$('architecture-dialog-close').disabled=false;}
+function showArchitectureProgress(){architectureStarted=Date.now();$('architecture-dialog-close').disabled=true;$('architecture-dialog-body').innerHTML=`<div class="architecture-progress"><div class="architecture-loading" role="status"><span>Analysing this working copy</span><time class="architecture-elapsed" id="architecture-elapsed">0:00</time></div><button type="button" id="architecture-analysis-cancel" disabled>${ConsoleIcons.icon('stop')}<span>Cancel</span></button></div>`;architectureTimer=setInterval(()=>{const elapsed=$('architecture-elapsed');if(elapsed)elapsed.textContent=architectureElapsed();},1000);}
+async function startArchitectureAnalysis(){showArchitectureProgress();try{const response=await fetch('/api/agent/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...window.CONSOLE_IDENTITY,purpose:'architecture_analysis'})});const result=await response.json();if(!response.ok||result.error)throw new Error(result.error||String(response.status));architectureCall=result.call;$('architecture-dialog-close').disabled=false;$('architecture-analysis-cancel').disabled=false;architectureSource=new EventSource('/api/agent/stream?call='+encodeURIComponent(result.call));architectureSource.addEventListener('analysis',event=>{const item=JSON.parse(event.data);stopArchitectureProgress();current.architecture.analysis=item.analysis;$('architecture-dialog-body').innerHTML=architectureAnalysis(current.architecture);renderArchitecture(current.architecture);});architectureSource.addEventListener('error',event=>{if(!event.data)return;const item=JSON.parse(event.data);stopArchitectureProgress();$('architecture-dialog-body').innerHTML=`<p class="architecture-error">${esc(item.message)}</p><button type="button" id="architecture-analysis-retry">${ConsoleIcons.icon('play')}<span>Retry</span></button>`;});}catch(err){stopArchitectureProgress();$('architecture-dialog-body').innerHTML=`<p class="architecture-error">${esc(err.message)}</p><button type="button" id="architecture-analysis-retry">${ConsoleIcons.icon('play')}<span>Retry</span></button>`;}}
+function architectureState(a){return a.has_application?'current':!a.requirements?'setup':a.needs_reassessment?'reassess':'assessed';}
+
+function architectureQuestions(a) {
+  return a.questions.filter(question => !(architectureDraft.shared_data === 'no' && question.id === 'conflicting_writes'));
+}
+
+function architectureChoiceLabel(value) {
+  return ({yes: 'Yes', no: 'No', unknown: 'I don’t know yet', web: 'Web', mobile: 'Mobile', desktop: 'Desktop'})[value] || value;
+}
+
+function architectureWizard(a) {
+  return '<h1>What does your app need to do?</h1><div id="architecture-question"></div>';
+}
+
+function mountArchitectureAsker(a) {
+  const questions = architectureQuestions(a);
+  const current = questions.find(question => architectureDraft[question.id] == null) || questions.at(-1);
+  architectureAsker = new ConsoleQuestionAsker({
+    root: $('architecture-question'), answers: architectureDraft,
+    questions: () => architectureQuestions(a).map(question => ({
+      id: question.id, question: question.question,
+      suggestions: (question.choices || []).map(choice => ({value: choice, label: architectureChoiceLabel(choice)})),
+      placeholder: question.type === 'number' ? 'Enter a number' : 'Write your answer'
+    })),
+    currentId: current?.id, onChange: () => {}, completeLabel: 'Save requirements',
+    onComplete: saveArchitectureRequirements,
+  });
+}
+
+function architectureAssessment(a) {
+  const labels = {suitable:'Suitable', suitable_with_changes:'Changes needed', mismatch:'Mismatch', insufficient_evidence:'Needs evidence'};
+  const rows = (a.assessment?.matrix || []).map(item => `<li><div class="architecture-assessment-head"><h2>${esc(item.area.replaceAll('_', ' '))}</h2><span class="architecture-assessment-status ${esc(item.proposal_status)}">${esc(labels[item.proposal_status] || item.proposal_status)}</span></div><p>${esc(item.recommendation)}</p><p class="architecture-next"><b>Check:</b> ${esc(item.validation)}</p></li>`).join('');
+  return rows ? `<ul class="architecture-assessment">${rows}</ul>` : '<p>No setup recommendations were produced.</p>';
+}
+
+function architectureRequirements(a, open) {
+  const values = a.requirements?.values || {};
+  const answers = architectureQuestions(a).filter(question => values[question.id] != null).map(question => `<div><dt>${esc(question.question)}</dt><dd>${esc(architectureChoiceLabel(values[question.id]))}</dd></div>`).join('');
+  return `<details class="architecture-requirements" ${open?'open':''}><summary>Requirements · revision ${esc(a.requirements.revision)}</summary><dl class="architecture-answers">${answers}</dl><div id="architecture-question"></div></details>`;
+}
+
+function architectureSetupResult(a, state) {
+  return `${state === 'reassess' ? `<p class="architecture-notice">${esc(reassessmentReason(a))}</p>` : ''}<h1>${ConsoleIcons.icon('architecture')}Your architecture starting point</h1><p>Based on requirements revision ${esc(a.requirements.revision)}.</p>${architectureAssessment(a)}${architectureRequirements(a, state === 'reassess')}`;
+}
+
+function architectureInventory(a) {
+  const rows = (a.findings || []).filter(item => (item.frameworks || []).length || item.category).map(item => {
+    const names = (item.frameworks || []).map(architectureChoiceLabel);
+    if (!names.length && item.category) names.push(item.category.replaceAll('_', ' '));
+    return `<li><b>${esc(names.map(name => name.charAt(0).toUpperCase() + name.slice(1)).join(' · '))}</b><code>${esc(item.path || item.file)}</code></li>`;
+  });
+  const review = a.needs_reassessment && a.decision ? `<h3>Review decision</h3>
+    <form id="architecture-decision"><div class="architecture-fields">
+      <label>Approach<select name="approach"><option value="preserve" ${a.decision.approach === 'preserve' ? 'selected' : ''}>Keep the existing stack</option><option value="manual" ${a.decision.approach === 'manual' ? 'selected' : ''}>Use another documented stack</option></select></label>
+      <label>Selected stack<textarea name="stack" required>${esc(a.decision.stack || '')}</textarea></label>
+      <label>Why it fits<textarea name="rationale" required>${esc(a.decision.rationale || '')}</textarea></label>
+    </div><div class="architecture-form-actions"><button class="primary" type="submit">Save decision</button></div></form>` : '';
+  return `${a.needs_reassessment ? `<p class="architecture-notice">${esc(reassessmentReason(a))}</p>` : ''}
+    ${rows.length ? `<ul class="architecture-inventory">${rows.join('')}</ul>` : '<p>No application declarations were found.</p>'}${review}`;
+}
+
+function architectureAnalysis(a) {
+  const analysis = a.analysis;
+  if (!analysis) return architectureInventory(a);
+  const result = analysis.result;
+  const sha = (analysis.computed_at_sha || 'unknown').slice(0, 12);
+  const stale = analysis.freshness === 'stale';
+  const unknown = analysis.freshness === 'stale_or_unknown';
+  const changed = analysis.files_changed_since == null ? 'files changed' : `${num(analysis.files_changed_since)} files changed`;
+  const components = result.proposed_architecture.components.map(item => `<li><b>${esc(item.name)}</b><span>${esc(item.responsibility)}</span>${item.repository_paths.length ? `<div class="architecture-evidence">${item.repository_paths.map(path => `<code>${esc(path)}</code>`).join('')}</div>` : ''}</li>`).join('');
+  const problems = result.problems.map(problem => {
+    const evidence = problem.where.map(item => `<div><code>${esc(item.path)}</code> <span>${esc(item.evidence)}</span></div>`).join('');
+    const action = problem.task
+      ? `<a class="architecture-task-link" href="/tasks?column=todo#${encodeURIComponent(problem.task.id)}">${ConsoleIcons.icon('check')}${esc(problem.task.id)} on board</a>`
+      : `<button type="button" data-architecture-task="${esc(problem.id)}">${ConsoleIcons.icon('plus')}Create task</button>`;
+    return `<li class="architecture-problem"><div class="architecture-problem-head"><span class="architecture-rank">#${esc(problem.rank)}</span><div><h4>${esc(problem.title)}</h4><div class="architecture-tags"><span class="architecture-tag ${esc(problem.severity)}">${esc(problem.severity)}</span><span class="architecture-tag">${esc(problem.confidence)} confidence</span></div></div></div><p>${esc(problem.what)}</p><div class="architecture-evidence">${evidence}</div><p><b>Why:</b> ${esc(problem.why_it_matters)}</p><p><b>Confidence:</b> ${esc(problem.confidence_reason)}</p>${action}</li>`;
+  }).join('');
+  const read = analysis.input;
+  const files = [...read.manifests, ...read.representative_files];
+  const freshness = unknown ? 'Freshness unknown' : stale ? 'Stale' : 'Current';
+  const since = unknown ? `computed at <code>${esc(sha)}</code>` : `computed at <code>${esc(sha)}</code> · ${stale?changed:'0 files changed'} since`;
+  return `<div class="architecture-result-head"><span class="architecture-freshness ${stale||unknown?'stale':''}">${freshness}</span><span>${since}</span><button type="button" id="architecture-analysis-again">${ConsoleIcons.icon('play')}<span>Re-analyse · uses your assistant subscription</span></button></div>
+    <h3>Proposed architecture</h3><p class="architecture-summary">${esc(result.proposed_architecture.summary)}</p>
+    <ul class="architecture-components">${components}</ul>
+    <h3>Problems</h3>${problems ? `<ol class="architecture-problems">${problems}</ol>` : '<p>No evidence-backed problems returned.</p>'}
+    <details class="architecture-disclosure"><summary>What the analysis read</summary><p>${num(read.advisor_inspected_files)} of ${num(read.repository_candidate_files)} candidate files inspected by the advisor · ${read.declared_topology.nodes} declared nodes · ${read.declared_topology.edges} declared edges · ${files.length} files sent</p><ul>${files.map(path=>`<li><code>${esc(path)}</code></li>`).join('')}</ul><p>Budget: ${num(read.budget.prompt_characters)} characters, ${read.budget.manifests} manifests, ${read.budget.representative_files} representative files.</p></details>`;
+}
+
+function reassessmentReason(a) {
+  const before = a.decision?.requirements_revision;
+  const now = a.requirements?.revision;
+  return before !== now
+    ? `Recorded requirements changed from revision ${before ?? 'none'} to ${now}. Review the architecture decision.`
+    : 'The observed application declarations changed after the architecture decision. Review the decision.';
+}
+
+function renderArchitecture(a) {
+  current.architecture = a;
+  renderTopology(current.topology);
+  $('architecture-overview').hidden = false;
+  const state = architectureState(a);
+  const setup = $('architecture-setup');
+  const analyse = $('analyse-architecture');
+  if (state !== 'current') {
+    $('topology').hidden = true;
+    $('architecture-diagram-control').replaceChildren();
+    $('overview').hidden = true;
+    analyse.hidden = true;
+    setup.hidden = false;
+    architectureDraft = {...(a.requirements?.values || {}), ...architectureDraft};
+    setup.innerHTML = state === 'setup' ? architectureWizard(a) : architectureSetupResult(a, state);
+    mountArchitectureAsker(a);
+    return;
+  }
+  setup.hidden = true;
+  $('overview').hidden = false;
+  analyse.hidden = false;
+  const ready = a.assistant?.available && a.assistant?.authenticated;
+  analyse.disabled = false;
+  analyse.innerHTML = `${ConsoleIcons.icon(a.analysis?'architecture':ready?'search':'connect')}${a.analysis?'View analysis':ready?'Analyse architecture':'Connect an assistant in Settings'}`;
+  analyse.title = ready || a.analysis ? '' : 'Install or sign in to the selected CLI, then return here.';
+  $('architecture-dialog-body').innerHTML = architectureAnalysis(a);
+}
 
 function renderServices(scripts) {
   const svc = scripts.filter(t => t.service && (t.env || 'Local') === ENV);
@@ -513,7 +845,10 @@ function renderServices(scripts) {
   }).join('');
 }
 
-function renderServiceSummary(scripts) {
+// `hidden` is how many declared services this view is not drawing. The line
+// used to count every node whatever the map showed, so Simple claimed "1
+// normally off · 1 unchecked" about two boxes that were not on the screen.
+function renderServiceSummary(scripts, hidden = 0) {
   const svc = scripts.filter(t => t.presentation &&
     (t.kind || (t.service && (t.env || 'Local') === ENV)));
   const count = state => svc.filter(t => t.presentation?.state === state).length;
@@ -522,17 +857,20 @@ function renderServiceSummary(scripts) {
     ? 'simulator up' : 'service up without a port';
   const parts = [
     [count('port_answering'), 'port answering', 'ports answering'],
+    [count('starting'), 'service starting', 'services starting'],
     [unchecked.length, uncheckedOne, 'services up without a port'],
     [count('not_started'), 'never started', 'never started'],
     [count('normal_absence'), 'normally off', 'normally off'],
     [count('port_unavailable'), 'service failing', 'services failing'],
     [count('unchecked'), 'unchecked', 'unchecked'],
   ].filter(([n]) => n).map(([n, one, many]) => `${num(n)} ${n === 1 ? one : many}`);
+  // Naming the remainder is also the only place the Full view is advertised.
+  if (hidden) parts.push(`${num(hidden)} more in Full view`);
   $('topology-counts').textContent = parts.join(' · ');
 }
 
 const topologyStateLabel = (state) => ({
-  port_answering: 'answering', running_unchecked: 'running', not_started: 'not started',
+  port_answering: 'answering', starting: 'starting', running_unchecked: 'running', not_started: 'not started',
   normal_absence: 'not answering, expected off', port_unavailable: 'not running', unchecked: 'unchecked',
 }[state] || 'unchecked');
 
@@ -660,7 +998,7 @@ function topologyTooltip(node) {
   }).join('')}</ul>` : '';
   return `<h3>${esc(node.name || node.id)}</h3>
     <p>${esc(node.description || 'Declared service.')}</p>
-    <p class="observed">${esc(state.label || topologyStateLabel(state.state))}, ${esc(checkedAgo(node.checked))}</p>
+    ${node.source_files ? '' : `<p class="observed">${esc(state.label || topologyStateLabel(state.state))}, ${esc(checkedAgo(node.checked))}</p>`}
     ${members}
     ${node.script_id ? `<p class="meta">script · ${esc(node.script_id)}</p>` : ''}
     ${container ? `<p class="meta">image · ${esc(container.image)}</p>
@@ -760,17 +1098,37 @@ function edgeLabelPosition(route, label, positions) {
 
 function renderTopology(topology) {
   const root = $('topology');
-  if (!topology || !(topology.nodes || []).length) {
+  if (!topology?.nodes?.length) topology = current.architecture?.graph || null;
+  const sourceMap = topology?.mode === 'source';
+  root.classList.toggle('source-map',sourceMap);
+  if (!topology || !(topology.nodes || []).length ||
+      (current.architecture && architectureState(current.architecture) !== 'current')) {
     root.hidden = true;
+    $('architecture-diagram-control').replaceChildren();
     $('topology-view-switch').hidden = true;
     return;
   }
   root.hidden = false;
-  $('topology-view-switch').hidden = false;
+  $('topology-view-switch').hidden = sourceMap;
+  $('topology-title').textContent = sourceMap ? 'Component map' : 'Local service map';
   document.querySelectorAll('[data-topology-view]').forEach(button => {
     button.setAttribute('aria-pressed', String(button.dataset.topologyView === topologyView));
   });
+  const full = topology;
   topology = topologyForView(topology, topologyView);
+  // Both the count under the map and the legend above it describe the drawing
+  // in front of you, which is the only place that knows which view is on.
+  const drawn = topology.nodes || [];
+  const represented = new Set(drawn.flatMap(node => [node.id, ...(node.members || []).map(m => m.id)]));
+  $('topology-counts').hidden = sourceMap;
+  if (sourceMap) $('topology-counts').textContent = '';
+  else renderServiceSummary(drawn, (full.nodes || []).filter(node => !represented.has(node.id)).length);
+  // The legend is labelled "Observed states" and used to list all seven of them
+  // whatever the map drew, so five of its rows described nothing on screen.
+  const present = new Set(drawn.map(node => node.presentation?.state || 'unchecked'));
+  document.querySelectorAll('.topology-legend span[data-state]').forEach(item => {
+    item.hidden = sourceMap || !present.has(item.dataset.state);
+  });
   const canvas = $('topology-canvas');
   if ($('topology-tooltip').contains(document.activeElement)) return;
   const focusedNode = document.activeElement?.closest?.('.topology .node');
@@ -791,6 +1149,7 @@ function renderTopology(topology) {
     `<path class="edge" d="M ${route.x1} ${route.y1} Q ${route.cx} ${route.cy} ${route.x2} ${route.y2}" marker-end="url(#arrow)" />`
   ).join('');
   const edgeLabelMarkup = edgeRoutes.map(route => {
+    if (sourceMap && route.edge.from === 'workflows' && route.edge.to === 'data') return '';
     const label = route.label;
     return `<g class="edge-label-group">
       <rect class="edge-label-bg" x="${label.x - label.width / 2}" y="${label.y - label.height / 2}" width="${label.width}" height="${label.height}" rx="4" />
@@ -820,7 +1179,7 @@ function renderTopology(topology) {
         <circle class="state-dot" cx="${pos.x + 16}" cy="${pos.y + 18}" />
         <text class="node-name" x="${pos.x + 28}" y="${pos.y + 22}">${esc(name)}</text>
         <text class="node-kind" x="${pos.x + 14}" y="${pos.y + 45}">${esc(kind)}</text>
-        <text class="node-state" x="${pos.x + pos.width - 14}" y="${pos.y + 45}" text-anchor="end">${esc(node.kind === 'group' ? node.presentation.label : topologyNodeStateLabel(state))}</text>
+        <text class="node-state" x="${pos.x + pos.width - 14}" y="${pos.y + 45}" text-anchor="end">${esc(sourceMap ? '' : node.kind === 'group' ? node.presentation.label : topologyNodeStateLabel(state))}</text>
         ${node.warn ? `<text class="node-warning" x="${pos.x + 14}" y="${pos.y + 59}">${esc(node.warn)}</text>` : ''}
       ${bodyEnd}
       <g class="node-info" tabindex="0" role="button" aria-label="More information about ${esc(name)}">
@@ -835,10 +1194,17 @@ function renderTopology(topology) {
   svg.setAttribute('viewBox', `0 0 ${layout.width} ${layout.height}`);
   svg.style.width = compact ? '100%' : `${layout.width}px`;
   svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'Declared local service architecture with observed node states');
+  svg.setAttribute('aria-label', sourceMap ? 'Project architecture components and connections' : 'Declared local service architecture with observed node states');
   svg.innerHTML = `<defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 8 4 L 0 8 z" fill="var(--line)" /></marker></defs>${edgeMarkup}${tierMarkup}${nodeMarkup}${edgeLabelMarkup}`;
   canvas.prepend(svg);
-  DiagramViewer.attach(svg, 'Local service map', {scopeClass: 'topology-art'});
+  const controlSlot = $('architecture-diagram-control');
+  const previousControl = controlSlot.firstElementChild;
+  const controlFocused = previousControl === document.activeElement;
+  // Reuse the opener so a refresh preserves the viewer's return-focus target.
+  if (previousControl) canvas.append(previousControl);
+  const control = DiagramViewer.attach(svg, sourceMap ? 'Architecture component map' : 'Local service map', {scopeClass: 'topology-art'});
+  controlSlot.replaceChildren(control);
+  if (controlFocused) control.focus();
   svg.querySelectorAll('.node').forEach(target => {
     const node = topology.nodes[Number(target.dataset.index)];
     const body = target.querySelector('.node-body');
@@ -893,18 +1259,23 @@ function renderBuilderOverview() {
   const changeText = !git ? HOME_READINESS_COPY.loading
     : `${num(git.dirty)} files changed and ${num(git.untracked)} untracked on ${esc(git.branch)}.`;
   const cases = qa?.cases || 0, everRun = qa?.ever_executed || 0;
-  const pass = verdicts.PASS || 0, fail = verdicts.FAIL || 0, judged = pass + fail;
+  const pass = verdicts.PASS || 0, fail = verdicts.FAIL || 0, blocked = verdicts.BLOCKED || 0;
+  // Every result the round recorded, blocked ones included. A bar drawn over
+  // pass+fail alone called this project's round 68% green while 70% of its
+  // results were blocked, and a blocked case has proved nothing.
+  const judged = pass + fail + blocked;
   const pct = (n, d) => (d ? (n / d) * 100 : 0).toFixed(1);
   const provedText = qa
-    ? `${num(everRun)} of ${num(cases)} cases have ever been run.`
+    ? cases
+      ? `${num(everRun)} of ${num(cases)} cases have ever been run.`
+      : 'There is nothing to prove yet. Write the first case on the QA board.'
     : HOME_READINESS_COPY.loading;
   const openColumns = (current.board?.open_columns || []).filter(column => column.count);
-  const progressColumn = (current.board?.open_columns || []).find(column =>
-    String(column.title || '').toLocaleLowerCase() === 'in progress');
+  const progressColumn = (current.board?.open_columns || []).find(column => column.id === 'doing');
   const progressCards = [...current.boardCards]
-    .filter(card => progressColumn && card.status === progressColumn.id)
+    .filter(card => progressColumn && card.status === progressColumn.id && !card.archived)
     .sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')))
-    .slice(0, 3);
+    .slice(0, 5);
   const workList = !current.board
     ? `<div class="work-list"><p class="work-empty">${HOME_READINESS_COPY.loading}</p></div>`
     : current.board.total === 0
@@ -916,38 +1287,49 @@ function renderBuilderOverview() {
           </li>`).join('')}</ol>`
         : '<div class="work-list"><p class="work-empty">No cards are in progress.</p></div>';
   const boardBar = openColumns.length
-    ? `<div class="board-column-bar" aria-label="Open cards by column">${openColumns.map(column =>
-        `<span style="flex-grow:${column.count}" title="${esc(column.title)}: ${num(column.count)}" aria-label="${esc(column.title)}: ${num(column.count)}"></span>`
+    ? `<div class="board-column-bar" role="img" aria-label="Open cards by column: ${esc(openColumns.map(column =>
+        `${column.title} ${column.count}`).join(', '))}">${openColumns.map(column =>
+        `<span style="flex-grow:${column.count}" title="${esc(column.title)}: ${num(column.count)}" aria-hidden="true"></span>`
       ).join('')}</div>
       <div class="board-column-key">${openColumns.map(column =>
         `<span>${esc(column.title)} <b>${num(column.count)}</b></span>`).join('')}</div>`
     : '';
-  const reviewColumn = openColumns.find(column =>
-    String(column.title || '').toLocaleLowerCase() === 'needs your review');
+  const reviewColumn = openColumns.find(column => column.id === 'review');
   const boardCounts = current.board && current.board.total !== 0
     ? `<p class="board-counts">${num(current.board.open)} open${reviewColumn
       ? ` · ${num(reviewColumn.count)} ${esc(reviewColumn.count === 1 ? reviewColumn.one : reviewColumn.many)}`
-      : ''}</p>`
+      : ''}${current.board.parked ? ` · ${num(current.board.parked)} parked` : ''}</p>`
     : '';
   const recent = (git?.recent || []).slice(0, 4);
   const areas = git?.areas || [];
   const areaText = areas.length
-    ? areas.map(area => `<span>${esc(area.path)}<span class="area-n">${num(area.files)}</span></span>`).join('')
+    ? areas.map(area => `<span>${esc(area.path)}<span class="area-n">${num(area.files)}</span></span>`).join('') +
+      (git?.areas_more ? `<span class="area-more">+${num(git.areas_more)} more</span>` : '')
     : '';
   return `<section><h2>What is being worked on</h2>${workList}${boardBar}${boardCounts}
       <div class="card-action"><a class="action" href="/tasks">Open the board</a></div></section>
     <section><h2>What has been proved</h2><p class="overview-copy">${provedText}</p>
       <div class="card-bars">
-        <div class="bar"><span style="width:${pct(everRun, cases)}%"></span></div>
-        <p class="summary-state${qa && qa.never_executed ? ' bad' : ''}">${qa
-          ? (qa.never_executed
+        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${cases}" aria-valuenow="${everRun}"
+             aria-label="Cases ever run"><span style="width:${pct(everRun, cases)}%"></span></div>
+        <p class="summary-state${qa && cases && qa.never_executed ? ' unproved' : ''}">${qa
+          ? (!cases
+              ? 'No QA cases exist yet.'
+              : qa.never_executed
               ? esc(num(qa.never_executed) + (qa.never_executed === 1 ? ' case has' : ' cases have') + ' never been run')
               : 'Every case has been executed at least once.')
           : ''}</p>
-        <div class="bar"><span class="bar-pass" style="width:${pct(pass, judged)}%"></span><span class="bar-fail" style="width:${pct(fail, judged)}%"></span></div>
-        <p class="summary-state">${num(pass)} passed · ${num(fail)} failed${qa?.run && qa.run !== 'current' ? ' in ' + esc(qa.run) : ' in this round'}</p>
+        <div class="bar" role="img" aria-label="This round: ${num(pass)} passed, ${num(fail)} failed, ${num(blocked)} blocked"><span class="bar-pass" style="width:${pct(pass, judged)}%"></span><span class="bar-fail" style="width:${pct(fail, judged)}%"></span><span class="bar-blocked" style="width:${pct(blocked, judged)}%"></span></div>
+        <p class="summary-state">${num(pass)} passed · <b class="${fail ? 'bad' : ''}">${num(fail)} failed</b>${blocked ? ' · ' + num(blocked) + ' blocked' : ''}${qa?.run && qa.run !== 'current' ? ' in ' + esc(qa.run) : ' in this round'}</p>
+        ${!qa ? '' : qa.problems?.length
+          ? `<p class="summary-state unproved">${num(qa.problems.length)} shipped ${qa.problems.length === 1 ? 'route has' : 'routes have'} no case to prove ${qa.problems.length === 1 ? 'it' : 'them'}</p>`
+          : qa.verified && qa.traced
+          ? '<p class="summary-state good">Every shipped route has a case behind it</p>'
+          : ''}
       </div>
-      <div class="card-action"><a class="action" href="/qa">Open QA cases</a></div></section>
+      <div class="card-action"><a class="action" href="/qa">Open QA cases</a>${qa?.last_execution_at
+        ? `<p class="summary-state quiet">Last result ${esc(qaWhen(qa.last_execution_at))} · ${num(qa.runs || 0)} ${qa.runs === 1 ? 'run' : 'runs'} on record</p>`
+        : ''}</div></section>
     <section><h2>Check my changes</h2>
       <p class="overview-copy">${changeText}</p>
       ${areaText ? `<div class="areas">${areaText}</div>` : ''}
@@ -955,14 +1337,17 @@ function renderBuilderOverview() {
         <span class="sha">${esc(commit.commit)}</span>
         <span class="commit-subject">${esc(commit.subject)}</span>
         <span class="commit-when">${esc(commit.when)}</span></li>`).join('')}</ol>` : ''}
-      <div class="card-action"><a class="action" href="/studio">Review in Workspace</a></div></section>`;
+      <div class="card-action"><a class="action" href="/tasks?column=review">Open Needs your review</a></div></section>`;
 }
 
 function renderProductionOverview() {
   const p = current.prod;
+  const checks = p?.checks || [];
   const failures = problemsFor(current.scripts);
   const git = current.git;
-  const health = !p || !p.checked ? 'No production check has been recorded this session.'
+  const health = !p ? HOME_READINESS_COPY.loading
+    : !checks.length ? 'No production checks are configured.'
+    : !p.checked ? 'No production check has been recorded this session.'
     : p.ok ? 'All read-only production checks responded successfully.'
     : `${(p.checks || []).filter(check => !check.ok).length} production check(s) are failing.`;
   const candidate = !git ? 'Reading the local release candidate…'
@@ -993,6 +1378,12 @@ function renderProd(p) {
     $('status-sentence').textContent = 'Production has not been checked this session.';
     $('status-counts').textContent = '';
     return '<span class="hint">not checked yet</span>';
+  }
+  if (!(p.checks || []).length) {
+    $('status-sentence').className = '';
+    $('status-sentence').textContent = 'No production checks are configured.';
+    $('status-counts').textContent = '';
+    return '<span class="hint">no checks configured</span>';
   }
   const failed = (p.checks || []).filter(c => !c.ok);
   $('status-sentence').className = failed.length ? 'bad' : '';
@@ -1087,12 +1478,13 @@ async function fetchJson(url) {
 
 async function initializeLocalHome() {
   setHomeReadiness('loading');
+  refreshArchitecture();
   try {
     const [s, problems, qa, tasks, git] = await Promise.all([
       fetchJson('/api/scripts/state?runs=0'),
       fetchJson('/api/v1/project/problems'),
       fetchJson('/api/qa/state'),
-      fetchJson('/api/tasks'),
+      fetchJson('/api/tasks?view=home'),
       fetchJson('/api/health/repo'),
     ]);
     current.scripts = s.scripts || [];
@@ -1105,8 +1497,9 @@ async function initializeLocalHome() {
     current.git = git;
     if (s.repo) current.repo = s.repo;
     renderTopology(current.topology);
-    renderServiceSummary(current.topology?.nodes || current.scripts);
+    if (!current.topology && !current.architecture?.graph) renderServiceSummary(current.scripts || []);
     refreshOverview();
+    if (current.architecture) renderArchitecture(current.architecture);
     setHomeReadiness('ready');
     return true;
   } catch (err) {
@@ -1116,11 +1509,26 @@ async function initializeLocalHome() {
   }
 }
 
+async function refreshArchitecture() {
+  const message = $('architecture-load-status');
+  if (!current.architecture) { message.hidden = false; message.textContent = 'Inspecting architecture…'; }
+  try {
+    const architecture = await fetchJson('/api/v1/architecture/state');
+    renderArchitecture(architecture);
+    message.hidden = true;
+    return true;
+  } catch (err) {
+    message.hidden = false; message.textContent = 'Could not load architecture. Use Refresh to retry.';
+    ConsoleNav.status('Could not inspect architecture');
+    return false;
+  }
+}
+
 async function refreshBoard() {
   try {
     const [qa, t] = await Promise.all([
       fetchJson('/api/qa/state'),
-      fetchJson('/api/tasks'),
+      fetchJson('/api/tasks?view=home'),
     ]);
     current.qa = qa;
     current.board = t.summary || null;
@@ -1134,7 +1542,15 @@ async function refreshBoard() {
   }
 }
 
+let homeStatePending = null;
 async function refreshState() {
+  if (homeStatePending) return homeStatePending;
+  homeStatePending = refreshStateNow();
+  try { return await homeStatePending; }
+  finally { homeStatePending = null; }
+}
+
+async function refreshStateNow() {
   try {
     const [s, problems] = await Promise.all([
       fetchJson('/api/scripts/state' + (homeDetails ? '' : '?runs=0')),
@@ -1150,7 +1566,7 @@ async function refreshState() {
       homeDetails.runs.innerHTML = renderRuns(s.runs || [], s.scripts || []);
     } else {
       renderTopology(s.topology);
-      renderServiceSummary(s.topology?.nodes || s.scripts || []);
+      if (!s.topology && !current.architecture?.graph) renderServiceSummary(s.scripts || []);
     }
     refreshOverview();
     return true;
@@ -1205,7 +1621,7 @@ if (homeDetails) {
   homeDetails.root.hidden = false;
   homeDetails.runsTitle.textContent = 'Recent production runs';
   homeDetails.runsNote.textContent =
-    'Deploys, smoke checks and log pulls — what the Scripts page lists under Production.';
+    'Deploys, smoke checks and log pulls — what Run lists under Production.';
   $('services').innerHTML = `<span class="hint">${HOME_READINESS_COPY.loading}</span>`;
   $('status-sentence').textContent = HOME_READINESS_COPY.loading;
   $('overview').innerHTML = `<section><h2>${HOME_READINESS_COPY.loading}</h2></section>`;
@@ -1220,6 +1636,47 @@ if (homeDetails) {
 // The strip is rebuilt every five seconds, so the handler lives on the
 // container it is rebuilt inside rather than on the chips themselves.
 document.addEventListener('click', async (event) => {
+  if (event.target.closest('#analyse-architecture')) {
+    if (!current.architecture.analysis && !(current.architecture.assistant?.available && current.architecture.assistant?.authenticated)) {
+      location.href = window.caddieURL ? window.caddieURL('/settings') : '/settings';
+      return;
+    }
+    $('architecture-dialog').showModal();
+    if (current.architecture.analysis) {
+      $('architecture-dialog-body').innerHTML = architectureAnalysis(current.architecture);
+      return;
+    }
+    await startArchitectureAnalysis();
+    return;
+  }
+  if (event.target.closest('#architecture-analysis-cancel')) {
+    const call = architectureCall;
+    event.target.closest('button').disabled = true;
+    if (call) await fetch('/api/agent/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...window.CONSOLE_IDENTITY,call})});
+    stopArchitectureProgress();
+    $('architecture-dialog-body').innerHTML = '<p>Analysis cancelled.</p>';
+    return;
+  }
+  if (event.target.closest('#architecture-analysis-retry')) { $('architecture-dialog').close(); $('analyse-architecture').click(); return; }
+  if (event.target.closest('#architecture-analysis-again')) { await startArchitectureAnalysis(); return; }
+  if (event.target.closest('#architecture-dialog-close')) {
+    if (architectureCall) await fetch('/api/agent/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...window.CONSOLE_IDENTITY,call:architectureCall})});
+    stopArchitectureProgress();
+    $('architecture-dialog').close();
+    return;
+  }
+  if (event.target.closest('#architecture-task-close')) { $('architecture-task-dialog').close(); return; }
+  const taskButton = event.target.closest('[data-architecture-task]');
+  if (taskButton) {
+    const problem = current.architecture.analysis.result.problems.find(item => item.id === taskButton.dataset.architectureTask);
+    architectureProblemDraft = problem;
+    const form = $('architecture-task-form');
+    form.elements.title.value = problem.title;
+    form.elements.notes.value = `${problem.what}\n\nWhere:\n${problem.where.map(item=>`${item.path} — ${item.evidence}`).join('\n')}\n\nWhy it matters:\n${problem.why_it_matters}\n\nConfidence: ${problem.confidence} — ${problem.confidence_reason}`;
+    form.elements.outcome.value = problem.how_to_verify;
+    $('architecture-task-dialog').showModal();
+    return;
+  }
   const chip = event.target.closest('button[data-reveal]');
   if (!chip) return;
   const script = chip.dataset.reveal;
@@ -1241,6 +1698,69 @@ document.addEventListener('click', async (event) => {
   }
 });
 
+async function saveArchitectureRequirements() {
+  const values = {...(current.architecture.requirements?.values || {}), ...architectureDraft};
+  for (const question of current.architecture.questions) {
+    if (question.type === 'number' && values[question.id] !== 'unknown') {
+      values[question.id] = values[question.id] === '' || values[question.id] == null
+        ? null : Number(values[question.id]);
+    }
+  }
+  try {
+    const response = await fetch('/api/v1/architecture/requirements.save', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({...window.CONSOLE_IDENTITY, requirements: values,
+        expected_revision: current.architecture.requirements?.revision || 0}),
+    });
+    const result = await response.json();
+    if (!response.ok || result.error) throw new Error(result.error || String(response.status));
+    architectureDraft = {};
+    await refreshArchitecture();
+    ConsoleNav.status('Requirements saved');
+  } catch (err) {
+    ConsoleNav.status('Could not save requirements: ' + err.message);
+  }
+}
+
+document.addEventListener('submit', async (event) => {
+  if (event.target.id === 'architecture-task-form') {
+    event.preventDefault();
+    const submit = event.target.querySelector('[type="submit"]'); submit.disabled = true;
+    try {
+      const values = Object.fromEntries(new FormData(event.target));
+      const response = await fetch('/api/v1/architecture/problem.task.create', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...window.CONSOLE_IDENTITY,...values,problem_id:architectureProblemDraft.id,analysis_revision:current.architecture.analysis.revision})});
+      const result = await response.json();
+      if (!response.ok || result.error) throw new Error(result.error || String(response.status));
+      $('architecture-task-dialog').close();
+      await refreshArchitecture();
+      $('architecture-dialog-body').innerHTML = architectureAnalysis(current.architecture);
+      ConsoleNav.status(`${result.id} added to To do`);
+    } catch (err) { ConsoleNav.status('Could not create task: '+err.message); }
+    finally { submit.disabled = false; }
+    return;
+  }
+  if (event.target.id !== 'architecture-decision') return;
+  event.preventDefault();
+  const submit = event.target.querySelector('[type="submit"]');
+  if (submit) submit.disabled = true;
+  try {
+    const values = Object.fromEntries(new FormData(event.target));
+    const response = await fetch('/api/v1/architecture/decision.select', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({...window.CONSOLE_IDENTITY, ...values,
+        requirements_revision: current.architecture.requirements.revision,
+        expected_revision: current.architecture.decision?.revision || 0}),
+    });
+    const result = await response.json();
+    if (!response.ok || result.error) throw new Error(result.error || String(response.status));
+    await refreshArchitecture();
+    ConsoleNav.status('Architecture decision saved');
+  } catch (err) {
+    ConsoleNav.status('Could not save architecture decision: ' + err.message);
+    if (submit) submit.disabled = false;
+  }
+});
+
 $('topology-tooltip').addEventListener('pointerenter', () => clearTimeout(topologyCloseTimer));
 $('topology-tooltip').addEventListener('pointerleave', scheduleTopologyTooltipClose);
 $('topology-tooltip').addEventListener('click', event => {
@@ -1255,7 +1775,7 @@ $('topology-view-switch').addEventListener('click', event => {
   const button = event.target.closest('button[data-topology-view]');
   if (!button || button.dataset.topologyView === topologyView) return;
   topologyView = button.dataset.topologyView;
-  try { localStorage.setItem('console-topology-view', topologyView); } catch (e) {}
+  try { localStorage.setItem(((window.CADDIE_PROJECT_PREFIX||'')+'console-topology-view'), topologyView); } catch (e) {}
   renderTopology(current.topology);
 });
 
@@ -1286,7 +1806,7 @@ async function refreshHome() {
   if (!IS_PROD && homeReadiness.phase !== 'ready') return initializeLocalHome();
   const results = IS_PROD
     ? await Promise.all([refreshState(), refreshProd(!firstHomeRefresh), refreshGit(), refreshBoard()])
-    : await Promise.all([refreshState(), refreshBoard()]);
+    : await Promise.all([refreshState(), refreshBoard(), refreshArchitecture()]);
   firstHomeRefresh = false;
   return results.every(Boolean);
 }
@@ -1295,16 +1815,16 @@ const refreshHomeNow = ConsoleNav.registerRefresh(refreshHome);
 if (IS_PROD) {
   renderProjectLocation();
   refreshHomeNow().finally(() => {
-    setInterval(refreshState, 5000);
+    setInterval(() => { if (!document.hidden) refreshState(); }, 5000);
     setInterval(() => refreshProd(false), 120000);
     setInterval(refreshGit, 30000);
-    setInterval(refreshBoard, 60000);
+    setInterval(() => { if (!document.hidden) refreshBoard(); }, 60000);
   });
   $('recheck').onclick = () => refreshProd(true);
 } else {
   refreshHomeNow().finally(() => {
-    setInterval(refreshState, 5000);
-    setInterval(refreshBoard, 60000);
+    setInterval(() => { if (!document.hidden) refreshState(); }, 5000);
+    setInterval(() => { if (!document.hidden) refreshBoard(); }, 60000);
   });
 }
 </script>

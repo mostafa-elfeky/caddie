@@ -67,6 +67,10 @@ class PackagedPageAssetsTest(unittest.TestCase):
         migration = (root / 'migrate.py').read_text(encoding='utf-8')
         self.assertEqual(2, migration.count(embedded_path + '/scripts/'))
 
+    def test_next_case_picker_has_no_silent_cap(self):
+        board = Path(__file__).with_name('board.py').read_text(encoding='utf-8')
+        self.assertNotIn('pend.slice(', board)
+
 
 if __name__ == '__main__':
     unittest.main()

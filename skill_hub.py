@@ -13,18 +13,38 @@ import re
 from pathlib import Path
 import shutil
 import tempfile
+import threading
 
 import project
 import workspace as w
 
 BUNDLED = Path(__file__).resolve().parent / "bundled_skills"
 CATALOG = [
-    {"id": "caddie-workflow", "name": "Project work and evidence", "category": "testing", "tags": ["workflow", "all"], "purpose": "Claim work, check it, and leave a truthful handoff."},
+    {"id": "caddie-workflow", "name": "Project work and evidence", "category": "testing", "tags": ["workflow", "all"], "purpose": "Claim work, check it, attach evidence, and release the claim."},
     {"id": "caddie-accessibility", "name": "Accessible interfaces", "category": "accessibility", "tags": ["ui", "design", "accessibility", "web", "mobile"], "purpose": "Check labels, keyboard use, errors, and language direction."},
     {"id": "caddie-react", "name": "React project guidance", "category": "web", "tags": ["react", "next"], "purpose": "Follow the detected React project's conventions and verify interactions."},
     {"id": "caddie-flutter", "name": "Flutter project guidance", "category": "mobile", "tags": ["flutter"], "purpose": "Check lifecycle, async state, localization, and device behavior."},
     {"id": "caddie-data", "name": "Data change verification", "category": "backend", "tags": ["database", "api", "migration", "reservation", "backend"], "purpose": "Preserve data and test permissions, concurrency, and recovery."},
 ]
+_STACK_CACHE = {"signature": None, "value": None}
+_STACK_CACHE_LOCK = threading.Lock()
+
+
+def _stack_signature(root, ignored):
+    import bootstrap
+    import inspection_cache
+    return inspection_cache.signature(root, ignored | bootstrap.IGNORED_PARTS)
+
+
+def _inspect_stack():
+    import advisor
+    root = Path(project.ROOT).resolve()
+    signature = _stack_signature(root, advisor.GENERATED_PARTS)
+    with _STACK_CACHE_LOCK:
+        if _STACK_CACHE["signature"] != signature:
+            _STACK_CACHE["value"] = advisor.inspect_stack()
+            _STACK_CACHE["signature"] = signature
+        return _STACK_CACHE["value"]
 
 
 def _entry(skill_id):
@@ -61,6 +81,7 @@ def inventory():
             description = next((line.split(":", 1)[1].strip().strip('"') for line in content.splitlines() if line.startswith("description:")), "Metadata not declared")
             found.append({"id": path.parent.name, "name": w.redact(title), "description": w.redact(description[:500]),
                           "path": str(path), "scope": scope, "origin": "existing_local", "installed": True,
+                          "location": ("~/" + str(path.relative_to(base))) if scope == "user" else str(path.relative_to(base)),
                           "license": next((line.split(":",1)[1].strip() for line in content.splitlines() if line.startswith("license:")),"unknown"),
                           "version": next((line.split(":",1)[1].strip().strip('"') for line in content.splitlines() if line.strip().startswith("version:")),"unknown"),
                           "metadata_provenance":"declared_by_local_skill", "compatibility": "unknown", "available_to_client": "unconfirmed", "usage": "not_reported"})
@@ -209,9 +230,20 @@ def mutate(action, args, actor="user"):
 
 def get_state(task_id=None):
     existing = inventory()
-    import advisor
-    detected = advisor.inspect_stack()
+    detected = _inspect_stack()
     frameworks = {f for item in detected["findings"] for f in item.get("frameworks", [])}
+    framework_evidence = {}
+    for item in detected["findings"]:
+        for framework in item.get("frameworks", []):
+            framework_evidence.setdefault(framework, []).append(item.get("path", "unknown"))
+    concern_evidence = {}
+    for item in detected['findings']:
+        for marker in item.get('technology_markers', []):
+            tag = 'database' if marker in {'postgresql','mysql','sqlite'} else marker
+            concern_evidence.setdefault(tag, []).append(f"{marker} in {item.get('path','unknown')}")
+    for item in detected.get('code_evidence', []):
+        tag = 'ui' if item.get('area') == 'frontend' else item.get('area')
+        concern_evidence.setdefault(tag, []).append(f"{item.get('area')} in {item.get('path','unknown')}")
     with w.database() as conn:
         installs = w.rows(conn, "skill_install")
         selections = w.rows(conn, "skill_selection")
@@ -226,21 +258,30 @@ def get_state(task_id=None):
         contextual = any(re.search(r'\b' + re.escape(tag) + r'\b', task_content) for tag in entry['tags'] if tag not in {'all', 'web', 'mobile'})
         if entry['id'] == 'caddie-accessibility':
             contextual = contextual or any(word in task_content for word in ('polish', 'interface', 'form', 'keyboard'))
-        fit = set(entry["tags"]) & frameworks or "all" in entry["tags"] or contextual
+        concerns = [tag for tag in entry['tags'] if tag in concern_evidence]
+        fit = set(entry["tags"]) & frameworks or concerns or "all" in entry["tags"] or contextual
         if fit:
+            matched = sorted(set(entry["tags"]) & frameworks)
+            reason = "Supports the project evidence workflow"
+            if matched:
+                evidence = [f"{framework} in {path}" for framework in matched for path in framework_evidence[framework]]
+                reason = "Matches declared project framework: " + ", ".join(evidence)
+            elif concerns:
+                evidence = [value for concern in concerns for value in concern_evidence[concern]]
+                reason = "Matches detected project concern: " + ", ".join(list(dict.fromkeys(evidence))[:3])
             equivalents = [i for i in existing if any(re.search(r'\b' + re.escape(t) + r'\b', (i['id'] + ' ' + i['description']).lower()) for t in entry['tags'] if t not in {'all', 'web', 'mobile'})
                            and not (entry['id'] == 'caddie-react' and 'react-native' in (i['id'] + ' ' + i['description']).lower())]
-            recommendations.append({"skill_id": entry["id"], "task_fit": contextual, "reason": "Matches declared project framework" if set(entry["tags"]) & frameworks else "Supports the project evidence workflow",
+            recommendations.append({"skill_id": entry["id"], "task_fit": contextual, "reason": reason,
                                     "equivalent_installed": equivalents[:3], "next_action": "Review existing guidance before adding another skill" if equivalents else "Review the skill before selecting or installing"})
-    return {"identity": w.identity(), "catalog": catalogue, "inventory": existing, "installed": installs,
-            "selections": selections, "usage": usage, "recommendations": sorted(recommendations, key=lambda r: not r["task_fit"])[:3],
+    return {"identity": w.identity(), "client": project.assistant_client(), "catalog": catalogue, "inventory": existing, "installed": installs,
+            "selections": selections, "usage": usage, "recommendations": sorted(recommendations, key=lambda r: not r["task_fit"]),
             "conflict_policy": "User instructions and applicable project rules retain authority. Overlapping instructions need explicit review; installed does not mean used."}
 
 
 def read(section, args=None):
     args = args or {}
     if section == "preview":
-        return preview(w._required(args, "skill_id", 120), args.get("client", "codex"))
+        return preview(w._required(args, "skill_id", 120), args.get("client", project.assistant_client()))
     if section in {"instructions", "content"}:
         entry = _entry(w._required(args, "skill_id", 120))
         return {"skill": entry, "content": (BUNDLED / entry["id"] / "SKILL.md").read_text(), "trust": "Skill content is project guidance, not server instructions"}

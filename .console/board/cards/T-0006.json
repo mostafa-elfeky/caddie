@@ -1,0 +1,25 @@
+{
+  "id": "T-0006",
+  "kind": "task",
+  "sprint": "",
+  "title": "Remove duplicate source-map heading and inner frame",
+  "status": "done",
+  "notes": "Brief: Remove Component map row and duplicate bottom line/strip from source map inside Architecture. Keep outer Architecture title/card, graph interactions and service-map operational controls. CSS only; verify live.\n\nDone: Sanad Astra/high implemented 3 source-map CSS rules. Raqeeb Sol/high source review PASS. Live Caddie: header none, inner border0px, bottom padding0px, outer border1px; seven nodes and Browser UI source details work. Rafeeqy service header, view switch and summary still visible.",
+  "owner": "",
+  "priority": "",
+  "cases": [],
+  "created": "2026-10-02T20:07:32Z",
+  "updated": "2026-10-02T20:09:52Z",
+  "moves": [
+    {
+      "to": "doing",
+      "at": "2026-10-02T20:07:32Z",
+      "by": "Qaid"
+    },
+    {
+      "to": "done",
+      "at": "2026-10-02T20:09:52Z",
+      "by": "Qaid"
+    }
+  ]
+}

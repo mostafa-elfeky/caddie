@@ -26,7 +26,7 @@ class AdvisorCase(WorkspaceCase):
         advisor.mutate('decision.select',{**self.ident,'requirements_revision':req['revision'],'approach':'manual','stack':'SQLite desktop app','rationale':'offline single device'})
         self.assertFalse(advisor.get_state()['needs_reassessment'])
         self.save({'offline':'yes','shared_data':'yes'},expected_revision=1)
-        state=advisor.get_state(); self.assertTrue(state['needs_reassessment']); self.assertTrue(state['setup']['manual']); self.assertEqual([],state['setup']['recipes'])
+        state=advisor.get_state(); self.assertTrue(state['needs_reassessment']); self.assertIsNone(state['setup'])
     def test_source_less_agent_proposal_stays_assertion(self):
         self.save({'actions':'share files'})
         result=advisor.mutate('assessment.propose',{**self.ident,'requirements_revision':1,'findings':[{'area':'files','status':'insufficient_evidence','requirement_ids':['actions'],'rationale':'Need file storage limits'}]},actor='codex')
@@ -54,6 +54,16 @@ class AdvisorCase(WorkspaceCase):
         self.assertIn('src/ZController.java', paths)
         self.assertIn('db/V1__items.sql', paths)
         self.assertNotIn('src/leak.g.dart', paths)
+
+    def test_stack_manifest_findings_come_only_from_bootstrap(self):
+        (self.root / 'requirements.txt').write_text('flask==3\n')
+        declared = {'path': 'nested/pubspec.yaml', 'frameworks': ['flutter'],
+                    'provenance': 'observed_declaration'}
+        with patch.object(advisor.bootstrap, 'inspect', return_value={'findings': [declared], 'recipes': []}):
+            result = advisor.inspect_stack()
+        self.assertEqual(['nested/pubspec.yaml'], [item['path'] for item in result['findings']])
+        self.assertIn('does not prove that the application works correctly',
+                      result['findings'][0]['why_it_matters'])
 
     def test_embedded_engine_source_is_excluded_by_its_resolved_location(self):
         engine = self.root / 'vendor' / 'caddie'
@@ -179,33 +189,23 @@ class AdvisorCase(WorkspaceCase):
         self.assertTrue(any(row['status'] == 'observed_not_runtime_verified' for row in state['assessment']['matrix']))
         self.assertEqual(state['code_evidence'], state['assessment']['observed']['code_evidence'])
 
-if __name__=='__main__': unittest.main()
+    def test_browser_state_omits_prompt_only_evidence(self):
+        state = advisor.browser_state()
+        for key in ('code_evidence', 'clean_code_findings', 'interface_findings', 'recipes'):
+            self.assertNotIn(key, state)
+        self.assertNotIn('observed', state['assessment'])
 
-class ArchitectureSetupCase(WorkspaceCase):
-    def test_selected_decision_generates_real_pending_board_work(self):
-        from unittest.mock import patch
-        advisor.mutate('requirements.save',{**self.ident,'requirements':{'actions':'reserve','shared_data':'yes','conflicting_writes':'yes'}})
-        advisor.mutate('decision.select',{**self.ident,'requirements_revision':1,'approach':'manual','stack':'React + PostgreSQL','rationale':'Shared reservations'})
-        preview=advisor.read('setup')
-        self.assertTrue(any(t['id']=='database' for t in preview['tasks']))
-        self.assertFalse(any(key.endswith('_ar') for item in preview['tasks'] for key in item))
-        created=[]
-        def create(title,**kwargs):
-            card={'id':'NEW-'+str(len(created)+1),'title':title,**kwargs};created.append(card);return card
-        with patch.object(w.tasks,'create',side_effect=create),patch.object(w.tasks,'read',side_effect=lambda:{'tasks':created}):
-            result=advisor.mutate('setup.apply',{**self.ident,'task_ids':['database'],'digest':preview['digest'],'locale':'ar'})
-            repeated=advisor.mutate('setup.apply',{**self.ident,'task_ids':['database'],'digest':preview['digest'],'locale':'ar'})
-        self.assertEqual(result['task_ids'],repeated['task_ids']);self.assertEqual(1,len(created))
-        self.assertTrue(created[0]['title'].startswith('Implement or verify'))
-        self.assertEqual('pending',w.get_state()['checks'][0]['verdict'])
-        self.assertIn('React + PostgreSQL',created[0]['notes'])
-    def test_invalid_later_setup_item_mutates_nothing(self):
-        from unittest.mock import patch
-        advisor.mutate('requirements.save',{**self.ident,'requirements':{'actions':'share data'}})
-        advisor.mutate('decision.select',{**self.ident,'requirements_revision':1,'approach':'manual','stack':'Selected stack','rationale':'Recorded requirements'})
-        preview=advisor.read('setup')
-        with patch.object(w.tasks,'create') as create:
-            with self.assertRaisesRegex(ValueError,'title and criterion'):
-                advisor.mutate('setup.apply',{**self.ident,'task_ids':['database','backend'],'edits':{'backend':{'title':''}},'digest':preview['digest']})
-            create.assert_not_called()
-        self.assertEqual([],w.get_state()['checks'])
+    def test_poll_state_carries_analysis_freshness_without_results(self):
+        with patch.object(advisor.agent, 'ask', return_value={
+            'proposed_architecture': {'summary':'A sufficiently long architecture summary.',
+                'components':[{'name':'App','responsibility':'Serve people','repository_paths':[]}],
+                'data_flow':[], 'boundaries':[]}, 'problems':[]}):
+            advisor.mutate('analysis.run', {}, 'user')
+        state = advisor.poll_state()
+        self.assertTrue(state['has_analysis'])
+        self.assertEqual('current', state['analysis']['freshness'])
+        self.assertIn('computed_at_sha', state['analysis'])
+        self.assertNotIn('result', state['analysis'])
+        self.assertNotIn('assessment', state)
+
+if __name__=='__main__': unittest.main()

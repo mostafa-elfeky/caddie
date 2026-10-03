@@ -25,6 +25,15 @@ class ApplicationCase(WorkspaceCase):
             with patch.dict(os.environ, {project.LEGACY_ENV_VAR: str(legacy)}, clear=True):
                 self.assertEqual(legacy.resolve(), project._resolve_root())
 
+    def test_engine_root_is_derived_for_embedded_and_standalone_checkouts(self):
+        import project
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)/'repo'; embedded=root/'tools'/'console'; embedded.mkdir(parents=True)
+            (root/'.git').mkdir()
+            self.assertEqual(root,project._repository_root(embedded))
+            standalone=Path(directory)/'standalone'; standalone.mkdir()
+            self.assertEqual(standalone,project._repository_root(standalone))
+
     def _record_run(self, run_id, status, exit_code, output=''):
         folder = self.root / '.console/var/runs' / run_id
         folder.mkdir(parents=True)
@@ -78,7 +87,7 @@ class ApplicationCase(WorkspaceCase):
                                                         'actual':'It failed','locale':'ar'})
         notes=create.call_args.kwargs['notes']
         self.assertEqual('Expected outcome: It works\nActual behavior: It failed',notes)
-    def test_narrow_mcp_session_claim_handoff_and_guards(self):
+    def test_narrow_mcp_session_claim_evidence_release_and_guards(self):
         import mcp_server as m
         def http(path,payload=None):
             return True,json.dumps(w.mutate(path.rsplit('/',1)[-1],payload,actor='agent'))
@@ -95,7 +104,8 @@ class ApplicationCase(WorkspaceCase):
             self.assertFalse(registered['isError'])
             session=registered['structuredContent'];self.assertTrue(session['session_token'])
             args={**self.ident,'task_id':'T-1','session_id':session['id'],'session_token':session['session_token']}
-            self.assertFalse(call('console_workflow',{**args,'action':'claim.acquire'})['isError'])
+            claim=call('console_workflow',{**args,'action':'claim.acquire'})
+            self.assertFalse(claim['isError'])
             self.assertFalse(call('console_workflow',{**args,'action':'event.add','status':'investigating','summary':'Scoped review'})['isError'])
             evidence=call('console_workflow',{**args,'action':'evidence.add','kind':'agent_assertion','summary':'password=SyntheticPrivateFixtureOnly'})
             self.assertNotIn('SyntheticPrivateFixtureOnly',json.dumps(evidence))
@@ -103,8 +113,8 @@ class ApplicationCase(WorkspaceCase):
             self.assertTrue(call('console_workflow',{**args,'action':'session.launch'})['isError'])
             self.assertTrue(call('console_session',{**self.ident,'client':'codex','role':'reviewer','command':'touch bad'})['isError'])
             self.assertTrue(call('console_workflow',{**args,'session_token':'invalid','action':'claim.acquire'})['isError'])
-            self.assertTrue(call('console_workflow',{**args,'session_token':'invalid','action':'check.propose','criterion':'Invalid session'})['isError'])
-            self.assertFalse(call('console_workflow',{**args,'action':'handoff.add','goal':'Independent review','next_action':'User reviews findings'})['isError'])
+            self.assertTrue(call('console_workflow',{**args,'action':'check.propose','criterion':'Removed'})['isError'])
+            self.assertFalse(call('console_workflow',{**args,'action':'claim.release','expected_revision':claim['structuredContent']['revision']})['isError'])
         help=w.read('help',{'task_id':'T-1'})
         self.assertEqual('console_session',help['examples'][0]['tool'])
         import skill_hub
@@ -113,14 +123,58 @@ class ApplicationCase(WorkspaceCase):
         import console_app
         (self.root/'app.txt').write_text('fixture')
         preview=console_app.launch({'client':'codex','role':'reviewer','task_id':'T-1',
-                                    'executable':'/usr/bin/true','snapshot_paths':['app.txt']},'user')
+                                    'executable':'/usr/bin/true'},'user')
         summary=preview['summary']
         self.assertEqual({'id':'T-1','title':'Fixture'},summary['task'])
         self.assertEqual(str(self.root.resolve()),summary['project']['root'])
         self.assertEqual('reviewer',summary['role'])
         self.assertEqual('/usr/bin/true',summary['executable'])
-        self.assertEqual(['app.txt'],summary['scope'])
+        self.assertEqual(['.'],summary['scope'])
         self.assertIn('--sandbox read-only',preview['review']['command'])
+        self.assertIn('--ignore-user-config',preview['review']['command'])
+
+    def test_launch_preview_passes_an_explicit_model(self):
+        import console_app
+        (self.root/'app.txt').write_text('fixture')
+        preview=console_app.launch({'client':'codex','role':'reviewer','task_id':'T-1',
+                                    'executable':'/usr/bin/true',
+                                    'model':'gpt-test'},'user')
+        self.assertEqual('gpt-test',preview['summary']['model'])
+        self.assertIn('--model gpt-test',preview['review']['command'])
+    def test_blank_launch_scope_accepts_a_bounded_whole_project_fingerprint(self):
+        import console_app
+        briefing={'task':{'id':'T-1','title':'Fixture'},'snapshot':{'complete':False,'paths':None,
+                  'revision':'one','fingerprint':'bounded','file_count':10000}}
+        with patch.object(console_app.w,'read',return_value=briefing):
+            preview=console_app.launch({'client':'codex','role':'reviewer','task_id':'T-1',
+                                       'executable':'/usr/bin/true'},'user')
+        self.assertEqual(['.'],preview['summary']['scope'])
+    def test_settings_task_picker_payload_contains_only_open_unarchived_work(self):
+        import console_app
+        cards=[{'id':'T-1','title':'Open','status':'todo'},{'id':'T-2','title':'Done','status':'done'},
+               {'id':'T-3','title':'Hidden','status':'todo','archived':True}]
+        clients=[{'id':'codex','available':True,'authenticated':True,'label':'Codex','version':'test'}]
+        with patch.object(console_app.tasks,'read',return_value={'tasks':cards}), \
+             patch.object(console_app,'capabilities',return_value={'clients':clients}), \
+             patch.object(console_app.supervised,'restore_points_state',return_value={'available':False,'points':[]}):
+            value=console_app.settings(False)
+        self.assertEqual([{'id':'T-1','title':'Open'}],value['tasks'])
+    def test_project_state_carries_task_references_not_board_records(self):
+        import console_app
+        cards=[{'id':'T-1','title':'Open','notes':'large','moves':[{'to':'todo'}]}]
+        with patch.object(console_app.runner,'state',return_value={}), \
+             patch.object(console_app.tasks,'read',return_value={'tasks':cards}), \
+             patch.object(console_app.w,'identity',return_value={}), \
+             patch.object(console_app.w,'get_state',return_value={}), \
+             patch.object(console_app.advisor,'poll_state',return_value={}), \
+             patch.object(console_app.skill_hub,'get_state',return_value={}), \
+             patch.object(console_app,'capabilities',return_value={}), \
+             patch.object(console_app,'settings',return_value={}), \
+             patch.object(console_app,'problems',return_value=[]), \
+             patch.object(console_app.supervised,'state',return_value={}), \
+             patch.object(console_app.integrations,'state',return_value={}):
+            value=console_app.state()
+        self.assertEqual([{'id':'T-1','title':'Open'}],value['tasks'])
     def test_durable_history_survives_owner_restart(self):
         folder=self.root/'.console/var/runs/fixture';folder.mkdir(parents=True)
         (folder/'meta.json').write_text(json.dumps({'id':'fixture','script_id':'check','script_name':'Check','status':'running','started':123,'exit_code':None}))
@@ -142,15 +196,9 @@ class ApplicationCase(WorkspaceCase):
         with patch.object(integrations.runner,'Run',FakeRun),patch.object(integrations.runner,'RUNS',{}):
             with concurrent.futures.ThreadPoolExecutor(2) as pool:results=list(pool.map(launch,approvals))
         self.assertEqual(1,sum(r is not None for r in results));self.assertEqual(['fixture-run'],started)
-    def test_recovery_parent_symlink_is_rejected(self):
+    def test_restore_point_api_plainly_rejects_a_non_git_project(self):
         import supervised
-        import tempfile
-        file=self.root/'app';file.write_text('original')
-        point=supervised.mutate('checkpoint.capture',{**self.ident,'title':'before','paths':['app']});file.write_text('changed')
-        preview=supervised.read('checkpoint.preview',{'id':point['id']})
-        with tempfile.TemporaryDirectory() as outside:
-            (self.root/'.console/var/checkpoint-recovery').symlink_to(outside,target_is_directory=True)
-            with self.assertRaisesRegex(ValueError,'Recovery'):supervised.mutate('checkpoint.restore',{**self.ident,'id':point['id'],'digest':preview['digest']})
-            self.assertEqual([],list(Path(outside).iterdir()))
+        with self.assertRaisesRegex(ValueError,'Git repository'):
+            supervised.mutate('restore-point.create',{**self.ident})
 
 if __name__=='__main__':unittest.main()

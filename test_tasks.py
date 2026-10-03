@@ -13,6 +13,19 @@ import board_store
 import tasks
 
 
+class BoardPageFilterTest(unittest.TestCase):
+    def test_task_column_filter_does_not_receive_array_index_as_ignore_flag(self):
+        source=Path(__file__).with_name('board.py').read_text()
+        self.assertIn('all.filter(task => taskVisible(task, false))',source)
+        self.assertIn('linkedTaskColumn ? {...tstate, col:savedTaskColumn} : tstate',source)
+        self.assertIn('tstate.col === "all" ? shownCols() : COLS.filter',source)
+
+    def test_task_titles_wrap_unbreakable_identifiers(self):
+        source=Path(__file__).with_name('board.py').read_text()
+        title_rule=source[source.index('.task h3{'):source.index('.task .tnotes{')]
+        self.assertIn('overflow-wrap:anywhere',title_rule)
+
+
 def _create_from_process(backend: str, root: str, number: int) -> None:
     """One card, from a genuinely separate interpreter.
 
@@ -157,21 +170,26 @@ class BoardCase(unittest.TestCase):
 
         payload = tasks.payload()
         summary = payload["summary"]
-        self.assertEqual(4, summary["open"])
+        # Parked work is not work in flight: the Backlog card is counted as
+        # parked, and it is neither "open" nor a segment of the open bar.
+        self.assertEqual(3, summary["open"])
+        self.assertEqual(1, summary["parked"])
         self.assertEqual(1, summary["columns"]["review"])
         by_id = {column["id"]: column for column in summary["open_columns"]}
-        self.assertEqual("Backlog", by_id["backlog"]["title"])
+        self.assertNotIn("backlog", by_id)
         self.assertEqual("needs your review", by_id["review"]["one"])
         self.assertEqual("need your review", by_id["review"]["many"])
 
-    def test_backlog_is_a_valid_open_state_and_can_be_promoted(self) -> None:
+    def test_backlog_is_parked_not_open_and_can_be_promoted(self) -> None:
         task = tasks.create("Parked idea", status="backlog")
         self.assertEqual(1, tasks.state()["columns"]["backlog"])
-        self.assertEqual(1, tasks.state()["open"])
+        self.assertEqual(0, tasks.state()["open"])
+        self.assertEqual(1, tasks.state()["parked"])
         tasks.update(task["id"], "mostafa", status="todo")
         saved = tasks.read()["tasks"][0]
         self.assertEqual("todo", saved["status"])
         self.assertEqual("mostafa", saved["moves"][-1]["by"])
+        self.assertEqual(1, tasks.state()["open"])
 
 
 

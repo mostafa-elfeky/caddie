@@ -76,8 +76,17 @@ class ServicePresentationContractTest(unittest.TestCase):
     def test_live_service_booting_on_a_port_is_not_reported_as_crashed(self) -> None:
         value = runner.present_service(
             {"service": True, "port": 8080}, live_run=object(), is_port_open=False)
-        self.assertEqual("running_unchecked", value["state"])
+        self.assertEqual("starting", value["state"])
+        self.assertEqual("starting", value["label"])
         self.assertFalse(value["is_problem"])
+
+    def test_live_service_exceeding_startup_budget_is_a_problem(self) -> None:
+        live = SimpleNamespace(started=0)
+        with patch.object(runner.time, "time", return_value=runner.SERVICE_STARTUP_BUDGET_SECONDS + 1):
+            value = runner.present_service(
+                {"service": True, "port": 8080}, live_run=live, is_port_open=False)
+        self.assertEqual("port_unavailable", value["state"])
+        self.assertTrue(value["is_problem"])
 
     def test_state_payload_carries_resolved_service_presentations(self) -> None:
         class LiveRun:
@@ -207,6 +216,29 @@ class RevealPassthroughTest(unittest.TestCase):
 
     def test_a_service_without_reveal_reports_an_empty_string(self):
         self.assertEqual({"id": "x"}.get("reveal", ""), "")
+
+
+class LiveAssistantSessionTest(unittest.TestCase):
+    def test_undeclared_live_assistant_is_visible_and_stoppable_on_run(self):
+        run=SimpleNamespace(script_id='assistant-codex',script_name='codex builder session',done=False,
+                            cmd='codex exec',rel_cwd='.',id='run-1',
+                            meta=lambda:{'id':'run-1','script_id':'assistant-codex','status':'running','started':1})
+        with tempfile.TemporaryDirectory() as directory,patch.object(runner,'RUNS',{'run-1':run}), \
+             patch.object(runner,'RUNS_DIR',directory),patch.object(runner,'load_scripts',return_value=[]):
+            value=runner.state()
+        session=value['scripts'][0]
+        self.assertEqual('Assistant sessions',session['group'])
+        self.assertEqual('run-1',session['run']['id'])
+        self.assertIn('Stop ends',session['note'])
+
+    def test_codex_first_turn_failure_is_exposed_on_the_run(self):
+        event={'type':'turn.failed','error':{'message':'Configured model is unavailable'}}
+        with tempfile.TemporaryDirectory() as directory,patch.object(runner,'RUNS_DIR',directory), \
+             patch.object(runner,'REPO_ROOT',directory):
+            run=runner.Run({'id':'assistant-codex','name':'codex reviewer session','cmd':'true','cwd':'.'})
+            run.lines=[__import__('json').dumps(event)];run._finish(1)
+        self.assertEqual('Configured model is unavailable',run.assistant_error)
+        self.assertEqual('failed',run.status)
 
 
 class DockerObservationTest(unittest.TestCase):

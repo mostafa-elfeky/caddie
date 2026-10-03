@@ -160,6 +160,15 @@ def shots_for(task_id: str) -> list[dict]:
     return out
 
 
+def overview() -> dict:
+    """Home needs counts and five in-progress titles, not card notes and screenshots."""
+    data = read()
+    cards = sorted((task for task in data['tasks'] if task.get('status') == 'doing' and not task.get('archived')),
+                   key=lambda task: str(task.get('updated','')), reverse=True)[:5]
+    return {'summary':summarize(data['tasks']),
+            'tasks':[{key:card.get(key) for key in ('id','title','status','updated','archived')} for card in cards]}
+
+
 def payload() -> dict:
     """The board's view: every task, each carrying the screenshots it has."""
     data = read()
@@ -349,6 +358,9 @@ def create(title: str, status: str = "todo", notes: str = "", owner: str = "",
 
 def update(task_id: str, by: str = "", **fields) -> dict:
     """Patch semantics: a field absent from the call is a field left alone."""
+    if str(fields.get("status", "")).strip().lower() == "done":
+        import team_workflow
+        team_workflow.guard_done(task_id, fields)
     with _locked(exclusive=True):
         data = _read_unlocked()
         for task in data["tasks"]:
@@ -522,6 +534,12 @@ def delete_shot(task_id: str, name: str) -> bool:
     return True
 
 
+# Columns that are not work in flight. Done is finished; the Backlog is the
+# parking column — a card there was deliberately not started — so counting it
+# as "open" made Home describe parked ideas as work in progress (T-0462).
+NOT_OPEN = ("done", "backlog")
+
+
 def summarize(all_tasks: list[dict]) -> dict:
     """One board-owned summary for the API and every page that reads it."""
     tasks = [task for task in all_tasks if not task.get("archived")]
@@ -540,10 +558,11 @@ def summarize(all_tasks: list[dict]) -> dict:
              "one": COLUMN_SUMMARY_LABELS[column][0],
              "many": COLUMN_SUMMARY_LABELS[column][1],
              "count": tally[column]}
-            for column in COLUMNS if column != "done"
+            for column in COLUMNS if column not in NOT_OPEN
         ],
         "kinds": {"bug": bugs, "task": len(tasks) - bugs},
-        "open": len(tasks) - tally.get("done", 0),
+        "open": len(tasks) - sum(tally.get(column, 0) for column in NOT_OPEN),
+        "parked": tally.get("backlog", 0),
         "last_update_at": max(stamps) if stamps else "",
     }
 

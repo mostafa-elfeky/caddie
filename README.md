@@ -4,13 +4,43 @@ One local page for the three things a repository asks every day: **run a
 script**, **say what QA proved**, **say what is being worked on**. Personal
 tool, one machine, localhost only.
 
+Caddie is a standalone repository. Clone it separately from the projects it manages.
+Run these commands from this directory:
+
 ```bash
-./console                      # http://localhost:7777
-./console --project ../other   # ... pointed somewhere else
+./console                         # project list at http://localhost:7777
+./console --project /path/to/app   # open one project directly
 ```
 
+Add a project by giving it a name and an existing folder path. Caddie creates
+`.console/` inside that folder for its settings, scripts, task board, QA records,
+and generated data. Adding an existing project preserves its records. Setup also initializes the
+workspace database, builds the QA catalogue, inspects architecture, discovers
+command suggestions, indexes documentation, and checks local tools. Its local
+report is `.console/var/setup.json`. The projects page reports actual step progress;
+it does not execute discovered commands. Existing projects receive missing setup
+on their next start. The project
+list is shared across Caddie windows and survives restarts. It lives in
+`~/.local/share/caddie/projects.json` (or `$XDG_DATA_HOME/caddie/projects.json`);
+`CADDIE_PROJECTS_FILE` selects a different registry for isolated installations.
+
+Open a saved project to work on it. Caddie uses one public address,
+`http://localhost:7777`, with project pages under `/p/<project-id>/`.
+Each project keeps its own data and running services. Private Unix sockets connect
+project processes to the shared server; they do not open additional TCP ports.
+Switching projects or opening two project tabs keeps requests attached to the
+correct project. The project picker is available on every project page;
+**Add project** opens the project list and form at `/projects`. Services launched by your projects
+still use their configured ports.
+
+Starting Caddie without `--project` or `CADDIE_PROJECT` always opens the project
+list. No project data is created in Caddie's own source folder by that launcher.
+
+
 Stdlib Python only — the system `python3` is enough, no venv, no dependencies,
-no login. `pnpm console` from the repo root does the same thing.
+no login. Project configuration and records stay in each managed project’s `.console/`.
+
+Run the engine tests with `python3 -m unittest discover -s . -p 'test_*.py'`.
 
 ## It is a tool you point at a project
 
@@ -62,8 +92,8 @@ that says so, rather than a green tick earned by probing nothing.
 appear in a CASE row of the traceability table. Which files declare a route,
 and how a route reads once declared, is project shaped in a way no
 configuration flattens — a React switch, a Dart router and a Spring controller
-tree are three different parsing problems — so the tool does not guess. This
-project's is [`.console/checks/routes.py`](../../.console/checks/routes.py).
+tree are three different parsing problems — so the tool does not guess. A
+managed project can supply its own `.console/checks/routes.py`.
 
 ## The five pages
 

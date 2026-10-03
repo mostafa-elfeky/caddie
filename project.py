@@ -28,8 +28,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
+import tempfile
+import threading
 from pathlib import Path
+from urllib.parse import urlsplit
 
 # The folder a project keeps its console data in. Dotted because it is tooling
 # rather than source, committed because the board, the verdicts and the
@@ -40,7 +44,17 @@ ENV_VAR = "CADDIE_PROJECT"
 LEGACY_ENV_VAR = "COCKPIT_" "PROJECT"
 
 HERE = Path(__file__).resolve().parent
-_EMBEDDED_PROJECT_ROOT = HERE.parents[1]
+
+
+def _repository_root(start: Path) -> Path:
+    """Find the checkout containing the engine, wherever the engine lives."""
+    for candidate in (start, *start.parents):
+        if (candidate / ".git").exists():
+            return candidate
+    return start
+
+
+_EMBEDDED_PROJECT_ROOT = _repository_root(HERE)
 
 
 def _walk_up(start: Path) -> Path | None:
@@ -147,6 +161,171 @@ def _load_config() -> dict:
 
 CONFIG = _load_config()
 NAME = CONFIG.get("name") or ROOT.name
+_CONFIG_LOCK = threading.Lock()
+
+
+def assistant_client() -> str:
+    """The one assistant choice shared by every console surface."""
+    return CONFIG.get("assistant_client") if CONFIG.get("assistant_client") in {"codex", "claude"} else "codex"
+
+
+def assistant_model() -> str:
+    """The optional model for the currently selected assistant client."""
+    value = CONFIG.get("assistant_model")
+    return value.strip() if isinstance(value, str) else ""
+
+
+def reload_config() -> dict:
+    """Re-read project settings in place so existing module references stay live."""
+    global NAME
+    CONFIG.clear()
+    CONFIG.update(_load_config())
+    NAME = CONFIG.get("name") or ROOT.name
+    return CONFIG
+
+
+def _json_layout(text: str):
+    """Return exact value and object spans without rewriting hand-authored JSON."""
+    decoder = json.JSONDecoder()
+    values, objects = {}, {}
+
+    def space(index):
+        while index < len(text) and text[index].isspace():
+            index += 1
+        return index
+
+    def value(index, path):
+        index = space(index)
+        start = index
+        if text[index] == "{":
+            index += 1
+            objects[path] = [start, None]
+            index = space(index)
+            while text[index] != "}":
+                key, end = decoder.raw_decode(text, index)
+                if not isinstance(key, str):
+                    raise ValueError("config.json object keys must be strings")
+                index = space(end)
+                if text[index] != ":":
+                    raise ValueError("config.json has an invalid object entry")
+                index = value(index + 1, path + (key,))
+                index = space(index)
+                if text[index] == ",":
+                    index = space(index + 1)
+                elif text[index] != "}":
+                    raise ValueError("config.json has an invalid object separator")
+            objects[path][1] = index + 1
+            end = index + 1
+        elif text[index] == "[":
+            _, end = decoder.raw_decode(text, index)
+        else:
+            _, end = decoder.raw_decode(text, index)
+        values[path] = (start, end)
+        return end
+
+    end = space(value(0, ()))
+    if end != len(text):
+        raise ValueError("config.json contains trailing data")
+    return values, {path: tuple(span) for path, span in objects.items()}
+
+
+def _replace_json_value(text: str, path: tuple[str, ...], value) -> str:
+    values, objects = _json_layout(text)
+    encoded = json.dumps(value, ensure_ascii=False)
+    if path in values:
+        start, end = values[path]
+        return text[:start] + encoded + text[end:]
+    parent = path[:-1]
+    if parent not in objects:
+        if len(parent) != 1:
+            raise ValueError("Cannot add this setting because its parent section is missing")
+        text = _replace_json_value(text, parent, {})
+        values, objects = _json_layout(text)
+    start, end = objects[parent]
+    close = end - 1
+    existing = [key for key in values if len(key) == len(parent) + 1 and key[:-1] == parent]
+    before = text[:close]
+    whitespace = re.search(r"\s*$", before).group()
+    content = before[:-len(whitespace)] if whitespace else before
+    parent_line = text[text.rfind("\n", 0, close) + 1:close]
+    parent_indent = re.match(r"[ \t]*", parent_line).group()
+    previous_line = content[content.rfind("\n") + 1:]
+    indent = re.match(r"[ \t]*", previous_line).group() if existing else parent_indent + "  "
+    separator = "," if existing else ""
+    return content + separator + (whitespace or "\n") + indent + json.dumps(path[-1]) + ": " + encoded + "\n" + parent_indent + text[close:]
+
+
+def _save_settings(changes: dict) -> dict:
+    """Validate and patch only named scalar values in the project's config file."""
+    allowed = {
+        "assistant_client": ("assistant_client",),
+        "assistant_model": ("assistant_model",),
+        "name": ("name",),
+        "prod_base_url": ("prod", "base_url"),
+        "logs_inbox": ("logs", "inbox"),
+        "docs_root": ("docs", "root"),
+    }
+    if not changes or any(key not in allowed for key in changes):
+        raise ValueError("Choose one or more editable settings")
+    cleaned = {}
+    for key, value in changes.items():
+        if not isinstance(value, str) or any(ord(char) < 32 for char in value):
+            raise ValueError("Settings must be plain text without control characters")
+        value = value.strip()
+        if key == "assistant_client" and value not in {"codex", "claude"}:
+            raise ValueError("Choose Codex or Claude Code")
+        if key == "assistant_model" and len(value) > 200:
+            raise ValueError("Assistant model must be at most 200 characters")
+        if key == "name" and not (1 <= len(value) <= 100):
+            raise ValueError("Project name must be between 1 and 100 characters")
+        if key == "prod_base_url" and value:
+            parsed = urlsplit(value)
+            if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password or parsed.path not in {"", "/"} or parsed.query or parsed.fragment:
+                raise ValueError("Production base URL must be an http(s) origin without credentials, a path, query, or fragment")
+            value = value.rstrip("/")
+        if key in {"logs_inbox", "docs_root"}:
+            candidate = Path(value)
+            if not value or value in {".", ".."} or candidate.is_absolute() or "\\" in value or any(part in {"", ".", ".."} for part in candidate.parts):
+                raise ValueError("Project paths must be non-empty relative paths inside the project")
+        cleaned[key] = value
+
+    # Model identifiers are client-specific. Do not carry one into another CLI.
+    if cleaned.get("assistant_client", assistant_client()) != assistant_client():
+        cleaned["assistant_model"] = ""
+
+    if CONFIG_FILE.is_symlink() or not CONFIG_FILE.resolve().is_relative_to(ROOT.resolve()):
+        raise ValueError("Project config must be a regular file inside the project")
+    text = CONFIG_FILE.read_text(encoding="utf-8") if CONFIG_FILE.exists() else "{}\n"
+    if not isinstance(json.loads(text), dict):
+        raise ValueError("config.json must contain an object before settings can be saved")
+    changed = []
+    for key, value in cleaned.items():
+        current = {
+            "assistant_client": assistant_client(),
+            "assistant_model": assistant_model(),
+            "name": NAME,
+            "prod_base_url": (CONFIG.get("prod") or {}).get("base_url", ""),
+            "logs_inbox": (CONFIG.get("logs") or {}).get("inbox", ""),
+            "docs_root": (CONFIG.get("docs") or {}).get("root", "docs"),
+        }[key]
+        if value != current:
+            text = _replace_json_value(text, allowed[key], value)
+            changed.append(key)
+    if changed:
+        CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        mode = CONFIG_FILE.stat().st_mode if CONFIG_FILE.exists() else 0o644
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=CONFIG_FILE.parent, delete=False) as stream:
+            stream.write(text)
+            temporary = Path(stream.name)
+        temporary.chmod(mode)
+        os.replace(temporary, CONFIG_FILE)
+        reload_config()
+    return {"changed": changed, "applied": True, "restart_required": False}
+
+
+def save_settings(changes: dict) -> dict:
+    with _CONFIG_LOCK:
+        return _save_settings(changes)
 
 
 # A project that has a .console/ at all is a migrated project, and every path

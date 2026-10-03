@@ -154,7 +154,7 @@
       <button class="lv" data-lv="info">Info+</button>
     </div>
 
-    <input type="search" id="q" placeholder="search the message…" autocomplete="off">
+    <span data-console-icon="search"></span><input type="search" id="q" aria-label="Search log messages" placeholder="search the message…" autocomplete="off">
 
     <label for="since">Since</label>
     <select id="since">
@@ -311,7 +311,7 @@ function emptyHtml(r) {
   return `<div class="empty"><h3>Nothing pulled down from production yet</h3>`
     + `<p>Prod logs are fetched on demand — the console reads what is already on this disk`
     + ` and never reaches for the server itself.</p>`
-    + `<p>Run <code>prod-logs</code> on the Scripts page (needs <code>infra/monitoring/.env</code>),`
+    + `<p>Run <code>prod-logs</code> from Run (needs <code>infra/monitoring/.env</code>),`
     + ` then come back.</p></div>`;
 }
 

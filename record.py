@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import build  # noqa: E402
 import store  # noqa: E402
+import cli_client
 
 PORT = int(os.environ.get("CONSOLE_PORT", "7777"))
 
@@ -38,17 +39,12 @@ def main(argv: list[str]) -> int:
         "case": case_id, "environment": environment,
         "status": status, "note": note, "by": by,
     }).encode("utf-8")
-    request = urllib.request.Request(
-        f"http://localhost:{PORT}/api/qa/runs/{run_id}/result",
-        data=payload, headers={"Content-Type": "application/json"}, method="POST",
-    )
     try:
-        with urllib.request.urlopen(request, timeout=5):
-            pass
+        cli_client.request(f"/api/qa/runs/{run_id}/result", json.loads(payload))
     except urllib.error.HTTPError as exc:
         print(exc.read().decode("utf-8", "replace"), file=sys.stderr)
         return 1
-    except (urllib.error.URLError, OSError):
+    except (urllib.error.URLError, OSError, ValueError):
         # The console is not running — the file is the system of record either way.
         try:
             known = {c["id"]: c for c in build.read()["cases"]}

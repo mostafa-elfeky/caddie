@@ -6,7 +6,7 @@ catalogue and the same execution record as one file that can be sent to someone
 for review — every case, not a round's worth, and no way to record a verdict
 from it.
 
-    ./export_review.py [out.html]
+Run `export_review.py [out.html]` from the console directory.
 
 It shares `board.CSS`, so the two never drift apart visually.
 """
@@ -262,8 +262,8 @@ def build_page() -> str:
 
 <main class="wrap"><div id="board"></div>
 <p class="empty" id="empty">Nothing matches that combination.</p>
-<footer><p>Read-only. Verdicts are recorded on the board itself &mdash;
-<code>./console</code>, then <code>localhost:7777/qa</code> &mdash; and land in
+<footer><p>Read-only. Verdicts are recorded in the console at
+<code>localhost:7777/qa</code> and land in
 <code>.console/qa/runs/</code> in the repository. The history above is every one of those
 run files read together, including the sixteen imported from the Kiwi install this tool
 replaced.</p></footer></main>

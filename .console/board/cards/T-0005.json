@@ -1,0 +1,25 @@
+{
+  "id": "T-0005",
+  "kind": "task",
+  "sprint": "",
+  "title": "Move architecture helper information from Home to Docs",
+  "status": "done",
+  "notes": "Brief: Clean Home architecture by removing source-map explanatory footer and Source inventory/setup disclosure. Keep architecture graph, clickable source nodes, service-map operational summaries, setup wizard and explicit analysis. Move explanation/setup guidance to documentation and architecture reference. Preserve project data; verify Home and Docs live.\n\nDone: native Sanad Astra/high implemented Home cleanup; Katib Astra/default moved guidance into documentation; independent Raqeeb Sol/high review PASS. 99 focused Home/architecture tests passed. Live browser: source footer hidden/empty, no inventory disclosure, seven Caddie nodes and source details work; Docs architecture reference opens with setup guidance; Rafeeqy retains six service nodes and operational status summary. No browser errors observed.",
+  "owner": "",
+  "priority": "",
+  "cases": [],
+  "created": "2026-10-02T19:59:56Z",
+  "updated": "2026-10-02T20:03:21Z",
+  "moves": [
+    {
+      "to": "doing",
+      "at": "2026-10-02T19:59:56Z",
+      "by": "Qaid"
+    },
+    {
+      "to": "done",
+      "at": "2026-10-02T20:03:21Z",
+      "by": "Qaid"
+    }
+  ]
+}

@@ -103,6 +103,16 @@ print('x')
                        "<strong>", "<em>", "<code>", '<a href="https://example.com">', "<hr>"):
             self.assertIn(markup, rendered)
 
+    def test_fence_attributes_do_not_swallow_the_trailing_paragraph(self):
+        rendered = docs.render_markdown('a\n\n```html title=x\ncode\n```\n\nb\n')
+        self.assertIn('data-language="html"', rendered)
+        self.assertIn('<p>b</p>', rendered)
+
+    def test_unterminated_fence_keeps_the_content_before_it(self):
+        rendered = docs.render_markdown('before\n\n```py\ncode\n')
+        self.assertIn('<p>before</p>', rendered)
+        self.assertIn('<pre data-language="py"><code>code', rendered)
+
     def test_docs_is_in_shared_navigation(self):
         self.assertIn(("/docs", "Docs", "docs"), nav.ITEMS)
 

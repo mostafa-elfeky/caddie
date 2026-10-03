@@ -156,3 +156,12 @@ def history() -> dict:
             "entries": rows,
         }
     return out
+
+
+def was_executed(block: dict | None) -> bool:
+    """Whether a case's history shows it was ever actually exercised.
+
+    BLOCKED means the case could not be run, so a history of nothing but
+    BLOCKED verdicts is not "ever run" — counting it overstates what QA proved.
+    """
+    return bool(block) and any(e["status"] != "BLOCKED" for e in block["entries"])

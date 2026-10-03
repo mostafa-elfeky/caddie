@@ -15,12 +15,30 @@ SERVE = (HERE / "serve.py").read_text()
 
 class WideDocumentationTest(unittest.TestCase):
     def test_prose_keeps_its_measure_while_wide_content_uses_the_panel(self):
-        self.assertIn(".markdown { max-width:75ch", DOCS)
+        self.assertIn(".markdown { width:100%; margin:0", DOCS)
+        self.assertIn(
+            ".markdown > :where(h1,h2,h3,h4,h5,h6,p,ul,ol,blockquote,hr) { max-width:75ch; }",
+            DOCS,
+        )
         breakout = DOCS[DOCS.index(".markdown > pre"):DOCS.index(".markdown pre {")]
         for selector in ("pre", "table", "svg", "img", ".diagram"):
             self.assertIn(selector, breakout)
-        self.assertIn("width:100cqi", breakout)
-        self.assertIn("calc((100% - 100cqi) / 2)", breakout)
+        self.assertIn("width:100%; max-width:100%; margin-inline:0", breakout)
+        self.assertNotIn("calc((100% - 100cqi) / 2)", breakout)
+
+    def test_wide_content_and_blockquotes_reset_inline_ua_margins(self):
+        breakout = DOCS[DOCS.index(".markdown > pre"):DOCS.index(".markdown pre {")]
+        for selector in ("pre", "table", ".diagram"):
+            self.assertIn(selector, breakout)
+        self.assertIn("margin-inline:0", breakout)
+        blockquote = DOCS[DOCS.index(".markdown blockquote {"):DOCS.index(".markdown table {")]
+        self.assertIn("margin:22px 0", blockquote)
+
+    def test_inline_code_can_wrap_without_changing_preformatted_code(self):
+        inline_code = DOCS[DOCS.index(".markdown code {"):DOCS.index(".markdown > pre")]
+        self.assertIn("overflow-wrap:anywhere", inline_code)
+        pre_code = DOCS[DOCS.index(".markdown pre code {"):DOCS.index(".diagram {")]
+        self.assertIn("white-space:pre", pre_code)
 
     def test_mermaid_uses_natural_width_until_the_panel_is_the_limit(self):
         self.assertIn("width:min(100%, var(--diagram-natural-width, 100%)) !important", DOCS)
@@ -159,7 +177,7 @@ console.log(JSON.stringify({none: scopeClasses(), one: scopeClasses('drawing'),
         self.assertIn("if (dialog) return dialog", VIEWER)
         self.assertIn("window.DiagramViewer = Object.freeze({attach})", VIEWER)
         self.assertIn("DiagramViewer.attach(drawing", DOCS)
-        self.assertIn("DiagramViewer.attach(svg, 'Local service map',", HOME)
+        self.assertIn("DiagramViewer.attach(svg, sourceMap ? 'Architecture component map' : 'Local service map',", HOME)
         docs_attach = DOCS[DOCS.index('DiagramViewer.attach(drawing'):
                            DOCS.index(';', DOCS.index('DiagramViewer.attach(drawing'))]
         self.assertNotIn('scopeClass', docs_attach)

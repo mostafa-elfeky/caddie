@@ -54,6 +54,12 @@ REPO_ROOT = str(project.ROOT)
 _inbox = (project.CONFIG.get("logs") or {}).get("inbox") or ""
 INBOX = str(project.in_project(_inbox)) if _inbox else ""
 
+
+def reload_config():
+    global _inbox, INBOX
+    _inbox = (project.CONFIG.get("logs") or {}).get("inbox") or ""
+    INBOX = str(project.in_project(_inbox)) if _inbox else ""
+
 # How much of each file's tail to even look at. Filtering happens over this
 # window, so a search reaches further back than the rows it returns — but not
 # so far that one call reads a gigabyte off a spinning inbox.

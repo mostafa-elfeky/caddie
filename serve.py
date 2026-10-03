@@ -41,8 +41,9 @@ import sys
 import threading
 import time
 import webbrowser
+import workspace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse, parse_qs, unquote
+from urllib.parse import urlparse, parse_qs, unquote, quote
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -53,12 +54,22 @@ import docs  # noqa: E402
 import logs  # noqa: E402
 import nav  # noqa: E402
 import project
+import project_registry
+import project_transport
+import project_routes
+import project_setup
+import folder_browser
 import runner  # noqa: E402
 import store  # noqa: E402
 import tasks  # noqa: E402
 import verify  # noqa: E402
 import console_app
+import agent
+import advisor
+import integrations
+import task_draft
 import policy
+import supervised
 import secrets
 from pathlib import Path
 
@@ -76,6 +87,178 @@ PAGES_DIR = runner.PAGES_DIR
 HOST = os.environ.get("CONSOLE_HOST", "127.0.0.1")
 DEFAULT_PORT = int(os.environ.get("CONSOLE_PORT", "7777"))
 DEFAULT_RUN = "current"
+
+
+class _AgentCall:
+    """One explicit browser request, buffered just enough for SSE reconnect."""
+    def __init__(self, prompt, client, session_id, model=None, dock=False, page=None):
+        self.id = secrets.token_urlsafe(18)
+        self.created = time.time()
+        clean_prompt = console_app.w.clean(prompt, 22000)
+        if dock:
+            context=console_app.w.redact(page or {})
+            clean_prompt=("You are the console dock on %(name)s (%(path)s). Treat the page as the "
+                          "referent for words like this, here, and failing. Use only the provided console tools. "
+                          "Read tools run immediately. Mutation tools pause for the person's approval; never claim "
+                          "a proposed action happened until the tool returns its result. Keep answers concise.\n\n%(prompt)s" %
+                          {'name':context.get('name','this page'),'path':context.get('path','/'),'prompt':clean_prompt})
+        self.prompt = console_app.w.clean(clean_prompt, 24000)
+        self.client = client
+        self.session_id = console_app.w.clean(session_id, 300) if session_id else None
+        self.events = []
+        self.actions = {}
+        self.done = False
+        self.condition = threading.Condition()
+        self.adapter = agent.stream(self.prompt, client, session_id=self.session_id,
+                                    write=False, model=model,dock_call_id=self.id if dock else None)
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        try:
+            for event in self.adapter:
+                safe = console_app.w.redact(event)
+                with self.condition:
+                    self.events.append(safe)
+                    if safe.get('type') == 'session':
+                        self.session_id = safe.get('session_id')
+                    self.condition.notify_all()
+        except Exception as exc:
+            with self.condition:
+                self.events.append({'type':'error','message':agent._error_message(str(exc),'The agent call failed')})
+        finally:
+            with self.condition:
+                self.done = True
+                self.condition.notify_all()
+
+    def cancel(self):
+        self.adapter.cancel()
+        with self.condition:
+            for action in self.actions.values():
+                if action['status']=='pending': action.update(status='refused',result={'refused':True})
+            self.condition.notify_all()
+
+    def propose(self,action,args):
+        review=supervised.dock_preview(action,args)
+        action_id=secrets.token_urlsafe(12)
+        item={'id':action_id,'action':action,'args':console_app.w.redact(args),'review':review,
+              'status':'pending','result':None}
+        with self.condition:
+            self.actions[action_id]=item
+            self.events.append({'type':'action_proposal','action':action_id,'review':review})
+            self.condition.notify_all()
+            self.condition.wait_for(lambda:item['status']!='pending' or self.done,agent._timeout()+30)
+            if item['status']=='pending': item.update(status='refused',result={'refused':True,'reason':'Approval timed out'})
+            return console_app.w.redact(item['result'])
+
+    def decide(self,action_id,approved):
+        with self.condition:
+            item=self.actions.get(action_id)
+            if not item: raise ValueError('No such proposed action')
+            if item['status']!='pending': raise ValueError('This action was already decided')
+        if approved:
+            try:
+                result=supervised.dock_execute(item['action'],item['args'],item['review']['digest'],'user')
+                status='approved'
+            except Exception as exc:
+                result={'error':agent._error_message(str(exc),'The action failed')};status='failed'
+        else:
+            result={'refused':True,'reason':'The person refused this action'};status='refused'
+        with self.condition:
+            item.update(status=status,result=console_app.w.redact(result))
+            self.events.append({'type':'action_result','action':action_id,'status':status,'result':item['result']})
+            self.condition.notify_all()
+        return {'action':action_id,'status':status,'result':item['result']}
+
+    def open_document(self,path):
+        event={'type':'open_document','path':console_app.w.clean(path,1000),
+               'href':'/docs?path='+quote(console_app.w.clean(path,1000))}
+        with self.condition:
+            self.events.append(console_app.w.redact(event));self.condition.notify_all()
+        return event
+
+
+class _ArchitectureAgentCall:
+    """Architecture analysis on the same cancellable SSE lifecycle as a question."""
+    def __init__(self):
+        self.id = secrets.token_urlsafe(18)
+        self.created = time.time()
+        self.session_id = None
+        self.events = []
+        self.done = False
+        self.condition = threading.Condition()
+        self.adapter = agent.CallControl()
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        try:
+            result = advisor.analyse(control=self.adapter)
+            event = {'type':'analysis','analysis':result}
+        except Exception as exc:
+            event = {'type':'error','message':agent._error_message(str(exc),'The analysis failed')}
+        with self.condition:
+            self.events.append(event)
+            self.done = True
+            self.condition.notify_all()
+
+    def cancel(self):
+        self.adapter.cancel()
+
+
+class _TaskDraftAgentCall:
+    """One structured, read-only card draft on the shared cancellable transport."""
+    def __init__(self, description, answers=None, redraft=False):
+        self.id = secrets.token_urlsafe(18)
+        self.created = time.time()
+        self.session_id = None
+        self.events = []
+        self.done = False
+        self.condition = threading.Condition()
+        self.adapter = agent.CallControl()
+        self.description = console_app.w.clean(description, 6000)
+        self.answers = console_app.w.redact(answers or {})
+        self.redraft = redraft
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        try:
+            result = (task_draft.redraft(self.description,self.answers,control=self.adapter) if self.redraft
+                      else task_draft.draft(self.description, control=self.adapter))
+            event = {'type':'task_draft','draft':result}
+        except Exception as exc:
+            event = {'type':'error','message':agent._error_message(str(exc),'The task draft failed')}
+        with self.condition:
+            self.events.append(event)
+            self.done = True
+            self.condition.notify_all()
+
+    def cancel(self):
+        self.adapter.cancel()
+
+
+AGENT_CALLS = {}
+AGENT_CALLS_LOCK = threading.Lock()
+
+
+def _start_agent_call(body):
+    architecture = body.get('purpose') == 'architecture_analysis'
+    task_drafting = body.get('purpose') in {'task_draft','task_redraft'}
+    client = project.assistant_client() if architecture or task_drafting else body.get('client')
+    state = next((item for item in integrations.state()['clients'] if item['id'] == client), None)
+    if not state or not state['available']:
+        raise ValueError(('Codex' if client == 'codex' else 'Claude Code') +
+                         ' is not installed; install and authenticate the CLI first')
+    if not state['authenticated']:
+        raise ValueError(state['label'] + ' is not authenticated; sign in with the CLI first')
+    call = (_ArchitectureAgentCall() if architecture else
+            _TaskDraftAgentCall(body.get('description', ''),body.get('answers'),body.get('purpose')=='task_redraft') if task_drafting else
+            _AgentCall(body.get('prompt', ''), client, body.get('session_id'),
+                       model=project.assistant_model(),dock=bool(body.get('dock')),page=body.get('page')))
+    with AGENT_CALLS_LOCK:
+        expired = [key for key, item in AGENT_CALLS.items() if time.time() - item.created > 600]
+        for key in expired:
+            AGENT_CALLS.pop(key).cancel()
+        AGENT_CALLS[call.id] = call
+    return call
 
 
 # ---------------------------------------------------------------- QA helpers
@@ -162,14 +345,17 @@ def qa_state(requested: str | None = None) -> dict:
     report = verify.run()
     hist = store.history()
     stamps = [h["last_at"] for h in hist.values() if h["last_at"]]
+    # Counted over the catalogue, so a retired case's history cannot inflate it,
+    # and only verdicts that exercised the case — BLOCKED-only is still unrun.
+    ever = sum(1 for c in catalogue["cases"] if store.was_executed(hist.get(c["id"])))
     return {
         "run": run["id"],
         "cases": catalogue["count"],
         "executed_cases": len(run.get("results", {})),
         "verdicts": tally,
         # Across every run, not just this one: "has it ever run".
-        "ever_executed": len(hist),
-        "never_executed": catalogue["count"] - len(hist),
+        "ever_executed": ever,
+        "never_executed": catalogue["count"] - ever,
         "last_execution_at": max(stamps) if stamps else "",
         "runs": len(store.list_runs()),
         "verified": report["ok"],
@@ -240,6 +426,7 @@ class Handler(BaseHTTPRequestHandler):
                 body = body.decode('utf-8')
             script = '<script>window.CONSOLE_IDENTITY=' + json.dumps(console_app.w.identity()).replace("<", "\\u003c") + ';window.CONSOLE_TOKEN=' + json.dumps(policy.token('browser')) + ';' + "const consoleFetch=window.fetch.bind(window);window.fetch=(url,opts={})=>{const target=new URL(url,location.href);if(target.origin===location.origin&&opts.method&&opts.method.toUpperCase()!=='GET'){opts.headers={...opts.headers,'X-Console-Token':window.CONSOLE_TOKEN};}return consoleFetch(url,opts);};</script>"
             body = body.replace('</head>', script + '</head>', 1)
+            body = project_routes.scope_html(body, getattr(self.server, 'project_prefix', ''))
         if isinstance(body, str):
             body = body.encode("utf-8")
         self.send_response(code)
@@ -325,8 +512,26 @@ class Handler(BaseHTTPRequestHandler):
 
         try:
             self._guard()
+            if path == '/api/folders':
+                return self._json(folder_browser.folders((query.get('path') or [''])[0]))
+            if path in {'/folder-picker.js', '/folder-picker.css', '/team.js', '/team.css'}:
+                kind = 'text/javascript' if path.endswith('.js') else 'text/css'
+                return self._file(os.path.join(HERE, path[1:]), kind + '; charset=utf-8')
             if path == '/studio':
-                return self._page(os.path.join(HERE, 'studio.html'), 'studio', env='Local')
+                self.send_response(302)
+                self.send_header('Location', '/')
+                self.send_header('Content-Length', '0')
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                return
+            if path == '/skills':
+                return self._page(os.path.join(HERE, 'skills.html'), 'skills', env='Local')
+            if path == '/settings':
+                return self._page(os.path.join(HERE, 'settings.html'), 'settings', env='Local')
+            if path == '/settings/config':
+                if project.CONFIG_FILE.exists():
+                    return self._file(project.CONFIG_FILE, "application/json; charset=utf-8")
+                return self._send(200, "{}\n", "application/json; charset=utf-8")
             if path.startswith('/api/v1/'):
                 parts = path[len('/api/v1/'):].strip('/').split('/')
                 if len(parts) != 2:
@@ -347,6 +552,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._file(DIAGRAM_VIEWER_CSS, "text/css; charset=utf-8")
             if path == "/diagram-viewer.js":
                 return self._file(DIAGRAM_VIEWER_JS, "text/javascript; charset=utf-8")
+
+            if path == "/question-asker.js":
+                return self._file(os.path.join(HERE, "question-asker.js"),
+                                  "text/javascript; charset=utf-8")
 
             # /scripts/local and /scripts/production were the two runner tabs
             # before the environments moved into the switch, and /console was
@@ -377,8 +586,10 @@ class Handler(BaseHTTPRequestHandler):
                 # board opens with every other column folded away.
                 active = ("backlog" if path.startswith("/backlog") else
                           "tasks" if path.startswith("/tasks") else "qa")
+                assistant = next((item for item in integrations.state()['clients']
+                                  if item['id'] == project.assistant_client()), None)
                 html = board.page(catalogue, run, runs, verify.run(), active,
-                                  REPO_ROOT, env)
+                                  REPO_ROOT, env, assistant)
                 return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
 
             if path.startswith("/pages/"):
@@ -456,6 +667,13 @@ class Handler(BaseHTTPRequestHandler):
                 if not run:
                     return self._error(404, "no such run")
                 return self._stream(run)
+            if path == "/api/agent/stream":
+                call_id = (query.get("call") or [""])[0]
+                with AGENT_CALLS_LOCK:
+                    call = AGENT_CALLS.get(call_id)
+                if not call:
+                    return self._error(404, "no such agent call")
+                return self._agent_stream(call)
 
             # -- QA ---------------------------------------------------------
             if path == "/api/qa/state":
@@ -511,7 +729,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"version": tasks.version()})
 
             if path == "/api/tasks":
-                return self._json(tasks.payload())
+                return self._json(tasks.overview() if query.get('view') == ['home'] else tasks.payload())
 
             if path == "/api/sprints":
                 return self._json(tasks.sprints())
@@ -542,7 +760,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, PermissionError) as exc:
             return self._error(403 if isinstance(exc, PermissionError) else 400, str(exc))
         except Exception as exc:  # keep the server up; the message is the point
-            return self._error(500, f"{type(exc).__name__}: {exc}")
+            return self._error(500, agent._error_message(str(exc), 'The request failed'))
 
     def do_POST(self):  # noqa: N802
         url = urlparse(self.path)
@@ -553,6 +771,35 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 return self._error(400, 'Expected a JSON object')
             actor = 'agent' if self.headers.get('X-Console-Client') == 'mcp' else 'user'
+            if path == '/api/agent/start':
+                if actor != 'user':
+                    return self._error(403, 'Only an explicit browser action may start this call')
+                call = _start_agent_call(body)
+                return self._json({'call':call.id, 'session_id':call.session_id})
+            if path == '/api/agent/cancel':
+                if actor != 'user':
+                    return self._error(403, 'Only the user may cancel this call')
+                with AGENT_CALLS_LOCK:
+                    call = AGENT_CALLS.get(body.get('call'))
+                if not call:
+                    return self._error(404, 'no such agent call')
+                call.cancel()
+                return self._json({'ok':True})
+            if path == '/api/agent/action':
+                if actor!='agent': return self._error(403,'Only the dock tool adapter may propose an action')
+                with AGENT_CALLS_LOCK: call=AGENT_CALLS.get(body.get('call'))
+                if not call: return self._error(404,'no such agent call')
+                return self._json(call.propose(body.get('action'),body.get('args') or {}))
+            if path == '/api/agent/action/decision':
+                if actor!='user': return self._error(403,'Only the person in the console may decide an action')
+                with AGENT_CALLS_LOCK: call=AGENT_CALLS.get(body.get('call'))
+                if not call: return self._error(404,'no such agent call')
+                return self._json(call.decide(body.get('action'),body.get('approved') is True))
+            if path == '/api/agent/open-document':
+                if actor!='agent': return self._error(403,'Only the dock tool adapter may open a document')
+                with AGENT_CALLS_LOCK: call=AGENT_CALLS.get(body.get('call'))
+                if not call: return self._error(404,'no such agent call')
+                return self._json(call.open_document(body.get('path','')))
             if path.startswith('/api/v1/'):
                 parts = path[len('/api/v1/'):].strip('/').split('/')
                 if len(parts) != 2:
@@ -572,6 +819,7 @@ class Handler(BaseHTTPRequestHandler):
                 with runner.RUNS_LOCK:
                     run = runner.RUNS.get(body.get("run"))
                 if run:
+                    if run.script_id.startswith('assistant-'): workspace.stop_owned_run(run.id)
                     run.stop()
                     return self._json({"ok": True})
                 # A service this console did not start has no run to stop, and
@@ -677,7 +925,47 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, PermissionError) as exc:
             return self._error(403 if isinstance(exc, PermissionError) else 400, str(exc))
         except Exception as exc:
-            return self._error(500, f"{type(exc).__name__}: {exc}")
+            return self._error(500, agent._error_message(str(exc), 'The request failed'))
+
+    def _agent_stream(self, call):
+        """SSE for one agent call; disconnecting cancels the child process."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "close")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+        cursor = 0
+        idle = 0
+        try:
+            while True:
+                with call.condition:
+                    if cursor >= len(call.events) and not call.done:
+                        call.condition.wait(0.2)
+                    events = call.events[cursor:]
+                    cursor = len(call.events)
+                    done = call.done
+                for event in events:
+                    payload = json.dumps(event, ensure_ascii=False, separators=(',', ':'))
+                    self.wfile.write(("event: %s\ndata: %s\n\n" %
+                                      (event.get('type', 'message'), payload)).encode('utf-8'))
+                    self.wfile.flush()
+                if events:
+                    idle = 0
+                elif done:
+                    return
+                else:
+                    idle += 1
+                    if idle >= 50:
+                        idle = 0
+                        self.wfile.write(b": ping\n\n")
+                        self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            call.cancel()
+        finally:
+            with AGENT_CALLS_LOCK:
+                if AGENT_CALLS.get(call.id) is call:
+                    AGENT_CALLS.pop(call.id, None)
 
     # -- the live output of a running script -------------------------------
 
@@ -732,12 +1020,16 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description="Cockpit — the project console")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--socket", help=argparse.SUPPRESS)
     parser.add_argument("--no-open", action="store_true", help="don't open a browser")
     args = parser.parse_args()
 
     if HOST not in {'127.0.0.1', 'localhost', '::1'}:
         parser.error('Remote binding is disabled until a deployment and trust model is configured and qualified')
     os.environ['CONSOLE_PORT'] = str(args.port)
+    import bootstrap
+    bootstrap.initialize(project.ROOT)
+    project_setup.prepare(project.ROOT)
     policy.token('browser')
     policy.token('mcp')
     os.makedirs(runner.RUNS_DIR, exist_ok=True)
@@ -746,11 +1038,18 @@ def main():
     build.build()
 
     try:
-        server = ThreadingHTTPServer((HOST, args.port), Handler)
+        if args.socket:
+            server = project_transport.ProjectServer(args.socket, Handler)
+            os.chmod(args.socket, 0o600)
+            server.server_port = args.port
+            server.project_prefix = '/p/' + console_app.w.identity()['checkout_id']
+        else:
+            server = ThreadingHTTPServer((HOST, args.port), Handler)
     except OSError as exc:
         parser.error(f'Cannot open local port {args.port}: {exc}. Open the existing console or choose another --port.')
     server.daemon_threads = True
-    url = "http://localhost:%d" % args.port
+    registered = project_registry.register_running(project.ROOT, args.port, args.socket)
+    url = project_registry.project_url(registered).rstrip('/') if args.socket else "http://localhost:%d" % args.port
     print("console   →  %s   (/scripts · /qa · /tasks · /docs · /logs)" % url)
     print("project   →  %s%s" % (project.NAME,
                                  "" if project.CONFIG_FILE.exists() else "  (no config.json)"))
@@ -759,7 +1058,7 @@ def main():
     print("run logs  →  %s" % project.relative(runner.RUNS_DIR))
     print("Ctrl-C to quit (running scripts are killed with it).")
     if not args.no_open:
-        threading.Timer(0.4, lambda: webbrowser.open(url + "/studio")).start()
+        threading.Timer(0.4, lambda: webbrowser.open(url + "/")).start()
 
     # Ctrl-C is not the only way this process dies: started as a background job
     # it inherits SIGINT ignored, and a plain `kill` would then leave every
@@ -778,6 +1077,10 @@ def main():
             runs = list(runner.RUNS.values())
         for run in runs:
             run.stop()
+    finally:
+        server.server_close()
+        if args.socket:
+            Path(args.socket).unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

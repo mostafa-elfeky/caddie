@@ -1,6 +1,5 @@
-"""Scoped checkpoints, durable local workflows, and separately hosted project switching."""
+"""Git restore points, durable local workflows, and safe project switching."""
 from __future__ import annotations
-import base64
 import hashlib
 import json
 import os
@@ -14,68 +13,200 @@ import urllib.request
 import uuid
 
 import bootstrap
+import build
 import policy
 import project
+import project_registry
 import runner
+import store
+import tasks
 import workspace as w
 
 
-def _path(name):
+RESTORE_POINT_REF='refs/caddie/restore-points'
+RECOVERY_REF='refs/caddie/restore-recovery'
+RESTORE_LIMITS=('A restore point covers project files Git does not ignore, including uncommitted and untracked files. '
+                'It does not include database state, ignored files, or anything outside the project.')
+DOCK_ACTIONS={'script.run','card.create','card.move','qa.record'}
+
+
+def _git_root():
     root=Path(project.ROOT).resolve()
-    if not isinstance(name,str) or Path(name).is_absolute() or '..' in Path(name).parts or Path(name).parts[:1] == ('.git',) or Path(name).parts[:2] == ('.console', 'var'):
-        raise ValueError('Choose explicit relative project files; repository internals and runtime files are excluded')
-    path=root/name
-    if not path.resolve().is_relative_to(root) or path.is_symlink(): raise ValueError('Checkpoint files must remain inside this checkout without symlinks')
-    if any(p.is_symlink() for p in path.parents if p.is_relative_to(root)): raise ValueError('Checkpoint parent is a symlink')
-    return path
+    try:
+        result=subprocess.run(['git','-C',str(root),'rev-parse','--show-toplevel'],capture_output=True,text=True,timeout=10,check=True)
+    except (OSError,subprocess.SubprocessError) as exc:
+        raise ValueError('Restore points require this project folder to be a Git repository. Initialize Git, then try again.') from exc
+    if Path(result.stdout.strip()).resolve()!=root:
+        raise ValueError('Restore points require the project root itself to be the Git repository root.')
+    return root
 
 
-def _content(path):
-    if not path.exists(): return None
-    if not path.is_file() or path.stat().st_size>1000000: raise ValueError('Checkpoint files must be ordinary files no larger than1MB')
-    return base64.b64encode(path.read_bytes()).decode()
+def _git(root,*args,env=None):
+    try:
+        return subprocess.run(['git','-C',str(root),*args],capture_output=True,timeout=30,check=True,env=env).stdout
+    except FileNotFoundError as exc:
+        raise ValueError('Restore points need Git, but the git executable is not available.') from exc
+    except subprocess.CalledProcessError as exc:
+        detail=exc.stderr.decode(errors='replace').strip().splitlines()
+        raise ValueError('Git could not save or restore this project'+(': '+detail[-1] if detail else '.')) from exc
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError('Git did not finish the restore-point operation within 30 seconds.') from exc
 
 
-def _hash(content):
-    return hashlib.sha256(content.encode()).hexdigest() if content is not None else None
+def _snapshot_tree(root):
+    """Write the worktree to a temporary index without touching the real index."""
+    fd,index=tempfile.mkstemp(prefix='caddie-index-')
+    os.close(fd);os.unlink(index)
+    env={**os.environ,'GIT_INDEX_FILE':index}
+    try:
+        try: _git(root,'read-tree','HEAD',env=env)
+        except ValueError: _git(root,'read-tree','--empty',env=env)
+        _git(root,'add','-A','--','.',env=env)
+        _git(root,'rm','-r','--cached','--ignore-unmatch','--','.console/var',env=env)
+        return _git(root,'write-tree',env=env).decode().strip()
+    finally:
+        if os.path.exists(index): os.unlink(index)
+
+
+def _tree_files(root,tree):
+    raw=_git(root,'ls-tree','-r','-z','--name-only',tree).decode(errors='replace')
+    return [name for name in raw.split('\0') if name]
+
+
+def _tree_changes(root,saved,current):
+    fields=_git(root,'diff','--name-status','--no-renames','-z',saved,current).decode(errors='replace').split('\0')
+    changes=[]
+    for index in range(0,len(fields)-1,2):
+        status,name=fields[index],fields[index+1]
+        operation={'A':'delete','D':'create'}.get(status[:1],'replace')
+        changes.append({'path':name,'operation':operation})
+    return changes
+
+
+def restore_points_state():
+    try:
+        _git_root();available=True;reason=''
+    except ValueError as exc:
+        available=False;reason=str(exc)
+    with w.database() as conn:
+        points=w.rows(conn,'restore_point')[-50:]
+    return {'available':available,'reason':reason,'points':points,'limits':RESTORE_LIMITS}
+
+
+def create_restore_point(actor='user',conn=None):
+    """Capture the current project tree; T-0415 calls this before agent mutation."""
+    root=_git_root();tree=_snapshot_tree(root);key=uuid.uuid4().hex
+    files=_tree_files(root,tree)
+    _git(root,'update-ref',f'{RESTORE_POINT_REF}/{key}',tree)
+    created=time.time()
+    value={'title':time.strftime('Restore point · %Y-%m-%d %H:%M:%S',time.localtime(created)),
+           'tree':tree,'file_count':len(files),'created_at':created,'actor':actor}
+    if conn is not None: return w.put(conn,'restore_point',key,value)
+    with w.database() as owned_conn: return w.put(owned_conn,'restore_point',key,value)
+
+
+def dock_preview(action,args):
+    """Return the exact, redacted mutation a dock user must approve."""
+    if action not in DOCK_ACTIONS: raise ValueError('The dock cannot perform that action')
+    args=w.redact(args or {})
+    if action=='script.run':
+        script=runner.find_script(args.get('script'))
+        if not script: raise ValueError('Unknown registered script')
+        review=policy.describe(script,args.get('options'))
+        if __import__('re').search(r'(^|[;&|]\s*)docker\s+(?:start|stop|restart|exec)\b',str(review.get('command','')),__import__('re').I):
+            raise ValueError('Docker lifecycle and exec actions are not available in the dock')
+        shown={'action':action,'title':'Run '+review['name'],'command':review['command'],
+               'cwd':review['cwd'],'environment':review['environment'],'options':review['options']}
+    elif action=='card.create':
+        title=w._required(args,'title',300)
+        shown={'action':action,'title':'File card','card':{'title':title,'notes':w.clean(args.get('notes',''),6000),
+               'kind':args.get('kind','task'),'priority':args.get('priority',''),'status':args.get('column') or 'todo',
+               'cases':args.get('cases') or [],'owner':w.clean(args.get('owner',''),80)}}
+    elif action=='card.move':
+        card_id=w._required(args,'card',100)
+        task=next((item for item in tasks.read().get('tasks',[]) if item.get('id')==card_id),None)
+        if not task: raise ValueError('No such board card')
+        column=args.get('column')
+        if column not in tasks.COLUMNS: raise ValueError('Unknown board column')
+        shown={'action':action,'title':'Move '+task['id'],'card':task['id'],'from':task.get('status'),'to':column}
+    else:
+        status=str(args.get('status','')).upper()
+        if status not in {'PASS','FAIL','BLOCKED'}: raise ValueError('Verdict must be PASS, FAIL, or BLOCKED')
+        case_id=w._required(args,'case',100)
+        known={item['id']:item for item in build.read()['cases']}
+        if case_id not in known: raise ValueError('Unknown QA case')
+        shown={'action':action,'title':'Record '+status,'case':case_id,'status':status,
+               'run':args.get('run') or 'current','environment':args.get('environment') or 'Unspecified',
+               'note':w.clean(args.get('note',''),3000)}
+    digest=hashlib.sha256(json.dumps([shown,w.identity()],sort_keys=True).encode()).hexdigest()
+    return {**shown,'digest':digest,'restore_notice':RESTORE_LIMITS}
+
+
+def dock_execute(action,args,digest,actor='user'):
+    """Run one reviewed dock mutation. There is deliberately no write mode."""
+    if actor!='user': raise ValueError('Only the person in the console can approve a dock action')
+    review=dock_preview(action,args)
+    if digest!=review['digest']: raise ValueError('Action changed since review; review it again')
+    point=create_restore_point(actor='assistant')
+    if action=='script.run':
+        script=runner.find_script(args.get('script'))
+        approval=None
+        described=policy.describe(script,args.get('options'))
+        if described['requires_approval']:
+            approval=policy.approve(script,args.get('options'),described['digest'],actor)['approval']
+        run,note=runner.start_script(args.get('script'),args.get('options'),approval=approval,
+                                     idempotency_key=args.get('idempotency_key'))
+        if not run: raise ValueError(note)
+        result={'run':run.meta(),'note':note}
+    elif action=='card.create':
+        result=tasks.create(w._required(args,'title',300),status=args.get('column') or 'todo',
+                            notes=w.clean(args.get('notes',''),6000),owner=w.clean(args.get('owner',''),80),
+                            priority=args.get('priority',''),kind=args.get('kind','task'),
+                            cases=args.get('cases') or [],by='assistant')
+    elif action=='card.move':
+        fields={'status':args.get('column')}
+        if args.get('notes') is not None: fields['notes']=w.clean(args.get('notes'),6000)
+        result=tasks.update(w._required(args,'card',100),by='assistant',**fields)
+    else:
+        case_id=w._required(args,'case',100); known={item['id']:item for item in build.read()['cases']}
+        run_id=args.get('run') or 'current'
+        if not store.read(run_id): store.create(run_id,run_id.title())
+        result=store.record(run_id,case_id,args.get('environment') or 'Unspecified',
+                            str(args.get('status','')).upper(),w.clean(args.get('note',''),3000),'assistant',
+                            known[case_id].get('fingerprint',''))
+    return {'result':w.redact(result),'restore_point':w.redact(point)}
 
 
 def state():
     with w.database() as conn:
-        checkpoints=[{k:v for k,v in c.items() if k!='contents'} for c in w.rows(conn,'checkpoint')][-50:]
         workflows=w.rows(conn,'workflow')[-30:]
-        projects=w.rows(conn,'project_connection')[-30:]
     for item in workflows:
         if item.get('owner') != os.getpid() and item.get('status') in {'running','starting'}:
             item['status']='disconnected'
             item['note']='Previous workflow owner is unavailable. Inspect durable run IDs before restarting.'
-    for item in projects:
-        observed='unavailable'
-        try:
-            with urllib.request.urlopen(f'http://127.0.0.1:{int(item["port"])}/api/v1/project/identity',timeout=.5) as response:
-                actual=json.load(response)
-            observed='ready' if all(actual.get(k)==item['identity'].get(k) for k in ('project_id','checkout_id')) else 'identity_mismatch'
-        except (OSError,ValueError):
-            pass
-        if item.get('status')!=observed:
-            with w.database() as conn: item.update(w.put(conn,'project_connection',item['id'],{**item,'status':observed}))
-    return {'identity':w.identity(),'checkpoints':checkpoints,'workflows':workflows,'projects':projects,
-            'restore_limits':'Only explicitly captured files are restored after an exact preview. Database state, ignored external files, and unrelated changes are not rolled back.'}
+    projects=project_registry.projects(project.ROOT)['projects']
+    return {'identity':w.identity(),'restore_points':restore_points_state(),'workflows':workflows,'projects':projects}
 
 
 def read(section,args=None):
     args=args or {}
     if section=='state': return state()
-    if section=='checkpoint.preview':
-        with w.database() as conn: saved=w.get(conn,'checkpoint',w._required(args,'id',200))
-        if not saved: raise ValueError('Checkpoint not found')
-        changes=[]
-        for name,content in saved['contents'].items():
-            current=_content(_path(name))
-            changes.append({'path':name,'current_digest':_hash(current),'restore_digest':_hash(content),
-                            'operation':'delete' if content is None else 'create' if current is None else 'replace', 'changed':current!=content})
-        digest=hashlib.sha256(json.dumps([saved['id'],changes,w.identity()],sort_keys=True).encode()).hexdigest()
-        return {'checkpoint_id':saved['id'],'changes':changes,'digest':digest,'limits':state()['restore_limits']}
+    if section=='restore-point.preview':
+        with w.database() as conn: saved=w.get(conn,'restore_point',w._required(args,'id',200))
+        if not saved: raise ValueError('Restore point not found')
+        root=_git_root();current=_snapshot_tree(root);changes=_tree_changes(root,saved['tree'],current)
+        digest=hashlib.sha256(json.dumps([saved['id'],saved['tree'],current,w.identity()],sort_keys=True).encode()).hexdigest()
+        return {'restore_point_id':saved['id'],'changes':changes,'digest':digest,'limits':RESTORE_LIMITS,
+                'summary':f'{len(changes)} project file'+('' if len(changes)==1 else 's')+' will be put back.'}
+    if section=='projects': return project_registry.projects(project.ROOT)
+    if section=='project.status': return project_registry.status(w._required(args,'id',200))
+    if section=='project.preview':
+        view=project_registry.preview(w._required(args,'root',2000),args.get('name'))
+        view.update(initialization_path=str(Path(view['root'])/'.console')+'/',
+                    initialization_writes=['config.json','scripts/scripts.json','board/meta.json','board/cards/','qa/','var/'],
+                    switch_behavior='Services owned by this console keep running. Services, tasks, QA, docs, and settings in the destination belong to that project.')
+        view['digest']=hashlib.sha256(json.dumps(view,sort_keys=True).encode()).hexdigest()
+        return view
     if section=='workflow.preview':
         target=w._required(args,'script',200);scripts={s['id']:s for s in runner.load_scripts()};order=[];visiting=set()
         def visit(key):
@@ -96,62 +227,31 @@ def read(section,args=None):
 
 def _mutate(conn,action,args,actor):
     if actor!='user': raise ValueError('Supervised filesystem and project operations require a user action')
-    if action=='checkpoint.capture':
-        paths=args.get('paths')
-        if not isinstance(paths,list) or not 1<=len(paths)<=20: raise ValueError('Choose1to20 explicit files for this checkpoint')
-        contents={name:_content(_path(name)) for name in paths}
-        if sum(len(v or '') for v in contents.values())>10000000: raise ValueError('Checkpoint exceeds10MB')
-        record=w.put(conn,'checkpoint',uuid.uuid4().hex,{'title':w._required(args,'title',200),'contents':contents,'modes':{name:(_path(name).stat().st_mode & 0o777) if _path(name).exists() else None for name in paths},
-                     'files':[{'path':k,'digest':_hash(v)} for k,v in contents.items()],'actor':actor})
-        return {k:v for k,v in record.items() if k!='contents'}
-    if action=='checkpoint.restore':
-        saved=w.get(conn,'checkpoint',w._required(args,'id',200))
-        if not saved: raise ValueError('Checkpoint not found')
-        changes=[];before={}
-        for name,content in saved['contents'].items():
-            current=_content(_path(name));before[name]=current
-            changes.append({'path':name,'current_digest':_hash(current),'restore_digest':_hash(content),
-                            'operation':'delete' if content is None else 'create' if current is None else 'replace','changed':current!=content})
-        digest=hashlib.sha256(json.dumps([saved['id'],changes,w.identity()],sort_keys=True).encode()).hexdigest()
-        if args.get('digest')!=digest: raise ValueError('Files changed after the restore preview; review again')
-        # Write a durable recovery file before touching any target. It survives a DB rollback/process crash.
-        recovery=Path(project.DATA)/'var'/'checkpoint-recovery'/str(uuid.uuid4())
-        if not recovery.resolve().is_relative_to(Path(project.ROOT).resolve()) or any(p.is_symlink() for p in recovery.parents if p.is_relative_to(Path(project.ROOT))): raise ValueError('Recovery directory may not escape the project or follow symlinks')
-        recovery.mkdir(parents=True,exist_ok=True)
-        restore_path=recovery/'before.json'
-        restore_path.write_text(json.dumps({'checkpoint':saved['id'],'contents':before}));os.chmod(restore_path,0o600)
-        restored=[]
+    if action=='restore-point.create':
+        return create_restore_point(actor,conn)
+    if action=='restore-point.restore':
+        saved=w.get(conn,'restore_point',w._required(args,'id',200))
+        if not saved: raise ValueError('Restore point not found')
+        root=_git_root();current=_snapshot_tree(root)
+        digest=hashlib.sha256(json.dumps([saved['id'],saved['tree'],current,w.identity()],sort_keys=True).encode()).hexdigest()
+        if args.get('digest')!=digest: raise ValueError('Project files changed after the restore preview; review them again')
+        changes=_tree_changes(root,saved['tree'],current);recovery=uuid.uuid4().hex
+        _git(root,'update-ref',f'{RECOVERY_REF}/{recovery}',current)
+        fd,index=tempfile.mkstemp(prefix='caddie-restore-index-');os.close(fd);os.unlink(index)
+        env={**os.environ,'GIT_INDEX_FILE':index,'GIT_WORK_TREE':str(root)}
         try:
-            for name,content in saved['contents'].items():
-                path=_path(name)
-                if before[name]==content: continue
-                if content is None:
-                    path.unlink()
-                else:
-                    path.parent.mkdir(parents=True,exist_ok=True)
-                    fd,tmp=tempfile.mkstemp(prefix='.checkpoint-',dir=path.parent)
-                    try:
-                        with os.fdopen(fd,'wb') as stream: stream.write(base64.b64decode(content))
-                        os.chmod(tmp,saved.get('modes',{}).get(name) or (path.stat().st_mode & 0o777 if path.exists() else 0o644))
-                        os.replace(tmp,path)
-                    finally:
-                        if os.path.exists(tmp): os.unlink(tmp)
-                restored.append(name)
-        except OSError as exc:
-            raise ValueError(f'Restore interrupted after {len(restored)} files. Original contents are retained at {recovery}; review recovery before retrying: {exc}') from exc
-        return {'id':saved['id'],'restored':restored,'recovery':str(recovery),'unrelated_files_preserved':True}
+            _git(root,'read-tree',current,env=env)
+            _git(root,'read-tree','--reset','-u',saved['tree'],env=env)
+        except ValueError as exc:
+            raise ValueError(f'Restore stopped. The pre-restore state is retained at {RECOVERY_REF}/{recovery}: {exc}') from exc
+        finally:
+            if os.path.exists(index): os.unlink(index)
+        return {'id':saved['id'],'restored':[item['path'] for item in changes],
+                'recovery_ref':f'{RECOVERY_REF}/{recovery}','ignored_files_preserved':True}
     if action=='project.open':
-        root=Path(w._required(args,'root',2000)).expanduser().resolve()
-        port=args.get('port')
-        if not root.is_dir() or not isinstance(port,int) or not 1024<=port<=65535: raise ValueError('Choose an existing project directory and a port from1024to65535')
-        if not (root/'.console/config.json').is_file(): raise ValueError('Initialize this folder with console init before opening it')
-        if runner.port_open(port): raise ValueError('This port is already in use; choose another port or open its existing console')
-        ident=bootstrap.identity(root)
-        command=[sys.executable,str(Path(__file__).resolve().parent/'serve.py'),'--port',str(port),'--no-open']
-        env={**os.environ,'CADDIE_PROJECT':str(root),'CONSOLE_HOST':'127.0.0.1','CONSOLE_PORT':str(port)}
-        log=Path(project.DATA)/'var'/f'project-{ident["checkout_id"]}.log'
-        with log.open('ab') as stream: proc=subprocess.Popen(command,env=env,cwd=root,stdout=stream,stderr=stream,start_new_session=True)
-        return w.put(conn,'project_connection',ident['checkout_id'],{'identity':ident,'port':port,'url':f'http://localhost:{port}/studio','pid':proc.pid,'status':'starting','log':str(log)})
+        view=read('project.preview',args)
+        if args.get('digest')!=view['digest']: raise ValueError('The project folder changed after review; review it again')
+        return project_registry.open_project(view['root'],view['name'],args.get('initialize') is True)
     raise ValueError('Unknown supervision action')
 
 

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Caddie — Projects</title>
+<style>
+:root{color-scheme:dark;--bg:#14171d;--ink:#e8eaf0;--dim:#a4adbf;--line:#303847;--accent:#a78bfa}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{border-bottom:1px solid var(--line);padding:20px 32px;font-size:18px;font-weight:650}main{max-width:1080px;margin:64px auto;padding:0 32px}
+h1{font-size:32px;line-height:1.2;margin:0 0 12px}h2{font-size:20px;margin:0 0 20px}p{color:var(--dim);margin:0 0 24px;max-width:65ch}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:64px;margin-top:42px}.add-project{border-top:1px solid var(--line);padding-top:20px}
+ul{list-style:none;padding:0;margin:0}.project{padding:18px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center}
+.project strong{font-size:16px;display:block}.path{display:block;color:var(--dim);overflow-wrap:anywhere;margin:4px 0;font-size:13px}.state{color:var(--dim);font-size:12px}
+label{display:block;font-weight:600;margin:18px 0 7px}input{width:100%;min-height:44px;background:#10151d;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:10px;font:inherit}input::placeholder{color:#929eb2}
+button{font-family:inherit;font-size:14px;font-weight:600;line-height:1.3;min-height:42px;padding:10px 16px;border-radius:6px;background:transparent;border:1px solid #5d6679;color:var(--ink);cursor:pointer;white-space:nowrap}button:hover{background:#242b38}button:disabled{opacity:.65;cursor:wait}button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.primary{background:#8250e5;border-color:#8250e5;color:#fff;margin-top:20px;width:100%;font-weight:650}.primary:hover{background:#7545dc}.hint{font-size:13px;margin:16px 0 0}.message{min-height:24px;margin:16px 0;color:var(--dim);overflow-wrap:anywhere}.message.error{color:#ffb4a9}[hidden]{display:none!important}
+@media(max-width:720px){header{padding:18px 20px}main{margin:32px auto;padding:0 20px}.workspace{grid-template-columns:1fr;gap:32px;margin-top:28px}.add-project{max-width:none}h1{font-size:28px}}
+
+.setup-progress{margin-top:24px;border-top:1px solid var(--line);padding-top:18px}
+.setup-progress h3{font-size:15px;margin:0 0 14px}.setup-progress ol{list-style:none;padding:0;margin:0}
+.setup-step{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;padding:9px 0;color:var(--dim);transition:color 180ms ease-out}
+.setup-step strong{display:block;font-size:13px;font-weight:600}.setup-detail{display:block;font-size:12px;margin-top:3px;overflow-wrap:anywhere}
+.step-mark{display:grid;place-items:center;width:18px;height:18px;margin-top:1px}.step-mark svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.setup-step[data-state=running]{color:#c5b3ff}.setup-step[data-state=running] .step-mark{border:2px solid #4c416a;border-top-color:#c5b3ff;border-radius:50%;animation:setup-spin .8s linear infinite}
+.setup-step[data-state=done]{color:var(--ink)}.setup-step[data-state=done] .step-mark{color:#96d4b0}.setup-step[data-state=error]{color:#ffb4a9}
+.setup-meter{display:block;width:100%;height:4px;margin:0 0 10px;accent-color:var(--accent)}
+@keyframes setup-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.setup-step{transition:none}.setup-step[data-state=running] .step-mark{animation:none;border-style:dotted}}
+
+.project-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.project-actions .remove-project{color:#ffb4a9;border-color:transparent;font-weight:500}
+.remove-dialog{width:min(520px,calc(100% - 32px));max-height:calc(100vh - 40px);overflow:auto;padding:24px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.remove-dialog::backdrop{background:#0009}.remove-dialog h2{margin-bottom:12px}.remove-dialog .path{margin-bottom:18px}
+.remove-option{display:flex;align-items:flex-start;gap:10px;margin-top:18px;font-weight:500;cursor:pointer}.remove-option input{width:18px;min-height:18px;flex:0 0 18px;margin:3px 0 0;accent-color:#d7776c}
+.remove-dialog .warning{color:#ffb4a9;font-size:13px;margin:12px 0}.remove-dialog .dialog-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:22px}.danger{background:#a82e35;border-color:#a82e35;color:#fff}.danger:hover{background:#90272d}
+@media(max-width:480px){.project{grid-template-columns:minmax(0,1fr)}.project-actions{justify-content:flex-start}}
+</style>
+<link rel="stylesheet" href="/folder-picker.css">
+<script src="/folder-picker.js" defer></script>
+</head>
+<body>
+<!-- Projects inherit Caddie's dark operational interface. A saved folder list and
+     a name/path form are the whole entry point. Project activity stays in each
+     folder's .console directory; this page has no selected project. -->
+<header>Caddie</header>
+<main>
+<h1>Your projects</h1>
+<p>Choose a project to work on, or add one by name and folder path.</p>
+<div class="workspace">
+<section aria-label="Saved projects"><ul id="projects" aria-label="Projects"></ul><p id="empty" hidden>No projects yet. Add your first project to get started.</p><p id="list-message" class="message" role="status">Loading projects…</p></section>
+<section class="add-project" aria-labelledby="add-title"><h2 id="add-title">Add project</h2>
+<form id="add-project"><label for="name">Project name</label><input id="name" name="name" required maxlength="120" autocomplete="off" placeholder="My project">
+<label for="root">Folder path</label><div class="folder-path-control"><input id="root" name="root" required autocomplete="off" spellcheck="false" placeholder="/Users/you/projects/my-project"><button type="button" data-browse-folder="root" data-project-name="name">Browse folders</button></div>
+<p class="hint">Use an existing folder. Caddie creates a <code>.console/</code> folder inside it for this project's data.</p>
+<button class="primary" type="submit">Add project</button></form><p id="form-message" class="message" role="status"></p>
+<section id="setup-progress" class="setup-progress" aria-labelledby="setup-title" hidden>
+<h3 id="setup-title">Preparing your project</h3><progress id="setup-meter" class="setup-meter" value="0" max="10" aria-label="Project setup progress"></progress>
+<ol id="setup-steps"></ol></section></section>
+</div>
+</main>
+<dialog id="remove-dialog" class="remove-dialog" aria-labelledby="remove-title" aria-describedby="remove-description">
+<form id="remove-form"><h2 id="remove-title">Remove project?</h2>
+<code id="remove-path" class="path"></code>
+<p id="remove-description">Remove this project from Caddie and stop its console and any services started by Caddie. Your source files stay in place.</p>
+<label class="remove-option"><input id="remove-data" type="checkbox"><span>Also delete this project's <code>.console</code> folder</span></label>
+<p id="remove-data-description" class="hint">Keep your task board, QA records, scripts and settings so you can add this project again later.</p>
+<p id="remove-warning" class="warning" hidden>This permanently deletes the task board, QA records, scripts, settings and logs stored inside the folder shown above. This cannot be undone.</p>
+<p id="remove-message" class="message" role="status"></p>
+<div class="dialog-actions"><button id="remove-cancel" type="button" autofocus>Cancel</button><button id="remove-confirm" class="danger" type="submit">Remove project</button></div>
+</form></dialog>
+<script>
+const token='__CADDIE_TOKEN__', list=document.getElementById('projects'), message=document.getElementById('list-message');
+const form=document.getElementById('add-project'), feedback=document.getElementById('form-message');
+function notice(node,text,error=false){node.textContent=text;node.classList.toggle('error',error)}
+async function api(path,body){const response=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json','X-Console-Token':token},body:JSON.stringify(body)}:{});const value=await response.json();if(!response.ok)throw new Error(value.error||'Could not load projects. Try again.');return value}
+async function load(){
+  try{
+    const result=await api('/api/projects');list.replaceChildren();document.getElementById('empty').hidden=result.projects.length!==0;
+    for(const project of result.projects){
+      const row=document.createElement('li'),info=document.createElement('div'),name=document.createElement('strong'),path=document.createElement('span'),state=document.createElement('span'),actions=document.createElement('div'),open=document.createElement('button'),remove=document.createElement('button');
+      row.className='project';name.textContent=project.name;path.textContent=project.root;path.className='path';
+      state.textContent=project.status==='ready'?'Open':project.status==='missing'?'Folder unavailable':'Ready to open';state.className='state';
+      open.type='button';open.textContent='Open';open.setAttribute('aria-label','Open '+project.name);open.disabled=project.status==='missing';open.addEventListener('click',()=>openProject(project,open));
+      remove.type='button';remove.className='remove-project';remove.textContent='Remove';remove.setAttribute('aria-label','Remove '+project.name);remove.addEventListener('click',()=>showRemoval(project));
+      actions.className='project-actions';actions.append(open,remove);info.append(name,path,state);row.append(info,actions);list.append(row);
+    }
+    notice(message,'');
+  }catch(error){notice(message,error.message,true)}
+}
+async function openProject(project,button){button.disabled=true;notice(message,'Opening '+project.name+'…');try{let result=await api('/api/projects/open',{id:project.id});for(let attempt=0;attempt<40;attempt++){result=await api('/api/projects/status?id='+encodeURIComponent(project.id));if(result.status==='ready'){location.assign(result.url);return}if(result.status!=='starting')throw new Error('Could not open this project. Check its folder and try again.');await new Promise(resolve=>setTimeout(resolve,300))}throw new Error('This project is taking longer to start. Try opening it again.')}catch(error){notice(message,error.message,true);button.disabled=false}}
+const removal=document.getElementById('remove-dialog'),removeData=document.getElementById('remove-data'),removeConfirm=document.getElementById('remove-confirm'),removeCancel=document.getElementById('remove-cancel'),removeMessage=document.getElementById('remove-message');
+let removingProject=null,removing=false;
+function updateRemoval(){
+  document.getElementById('remove-path').textContent=removingProject.root+(removeData.checked?'/.console':'');
+  document.getElementById('remove-warning').hidden=!removeData.checked;
+  document.getElementById('remove-data-description').hidden=removeData.checked;
+  removeConfirm.textContent=removeData.checked?'Remove and delete .console':'Remove project';
+}
+function showRemoval(project){
+  removingProject=project;removeData.checked=false;notice(removeMessage,'');
+  document.getElementById('remove-title').textContent='Remove '+project.name+'?';updateRemoval();removal.showModal();
+}
+removeData.addEventListener('change',updateRemoval);
+removeCancel.addEventListener('click',()=>removal.close());
+removal.addEventListener('cancel',event=>{if(removing)event.preventDefault()});
+document.getElementById('remove-form').addEventListener('submit',async event=>{
+  event.preventDefault();if(removing)return;
+  removing=true;removeConfirm.disabled=true;removeCancel.disabled=true;removeData.disabled=true;
+  removeConfirm.textContent='Removing…';notice(removeMessage,'Stopping the project and removing it…');
+  try{
+    const result=await api('/api/projects/remove',{id:removingProject.id,root:removingProject.root,delete_data:removeData.checked});
+    removal.close();await load();
+    notice(message,result.name+' removed. '+(result.data_kept?'.console data kept.':'.console data deleted.'));
+  }catch(error){notice(removeMessage,error.message,true)}
+  finally{removing=false;removeConfirm.disabled=false;removeCancel.disabled=false;removeData.disabled=false;updateRemoval()}
+});
+
+const stepIcons={pending:'<circle cx="12" cy="12" r="3"/>',done:'<path d="m5 12 4 4 10-10"/>',error:'<path d="m7 7 10 10m0-10L7 17"/>'};
+let progressAnnouncement='';
+function renderSetup(job){
+  const panel=document.getElementById('setup-progress'),steps=document.getElementById('setup-steps');
+  panel.hidden=false;
+  document.getElementById('setup-title').textContent=job.status==='done'?'Project ready':job.status==='error'?'Setup needs attention':'Preparing '+job.name;
+  document.getElementById('setup-meter').max=job.steps.length;
+  document.getElementById('setup-meter').value=job.steps.filter(step=>step.state==='done').length;
+  for(const step of job.steps){
+    let row=document.getElementById('setup-step-'+step.id);
+    if(!row){row=document.createElement('li');row.id='setup-step-'+step.id;row.className='setup-step';row.innerHTML='<span class="step-mark" aria-hidden="true"></span><div><strong></strong><span class="setup-detail"></span></div>';steps.append(row)}
+    if(row.dataset.state!==step.state){row.dataset.state=step.state;row.querySelector('.step-mark').innerHTML=step.state==='running'?'':'<svg viewBox="0 0 24 24">'+stepIcons[step.state]+'</svg>'}
+    row.querySelector('strong').textContent=step.label+(step.state==='done'?' — complete':step.state==='running'?'…':step.state==='error'?' — failed':'');
+    row.querySelector('.setup-detail').textContent=step.detail||'';
+  }
+  const active=job.steps.find(step=>step.state==='running');
+  const announcement=job.status==='done'?job.name+' is ready to open.':job.status==='error'?job.error:active?active.label+'…':'Waiting to start…';
+  if(announcement!==progressAnnouncement){notice(feedback,announcement,job.status==='error');progressAnnouncement=announcement}
+}
+form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const values={name:form.elements.name.value,root:form.elements.root.value};
+  const controls=[...form.querySelectorAll('input,button')],button=form.querySelector('button[type=submit]');
+  controls.forEach(control=>control.disabled=true);form.setAttribute('aria-busy','true');button.textContent='Preparing project…';
+  document.getElementById('setup-steps').replaceChildren();progressAnnouncement='';
+  notice(feedback,'Checking project folder…');
+  try{
+    let job=await api('/api/projects/create',values);renderSetup(job);
+    while(job.status==='running'){
+      await new Promise(resolve=>setTimeout(resolve,250));
+      job=await api('/api/projects/create/status?id='+encodeURIComponent(job.id));renderSetup(job);
+    }
+    if(job.status==='error')throw Error(job.error);
+    form.reset();await load();
+  }catch(error){notice(feedback,error.message,true);document.getElementById('setup-title').textContent='Setup needs attention';
+    document.querySelectorAll('.setup-step[data-state=running]').forEach(row=>{row.dataset.state='error';row.querySelector('.step-mark').innerHTML='<svg viewBox="0 0 24 24">'+stepIcons.error+'</svg>'});
+  }finally{controls.forEach(control=>control.disabled=false);form.removeAttribute('aria-busy');button.textContent='Add project'}
+});
+load();
+</script>
+</body>
+</html>

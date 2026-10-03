@@ -50,23 +50,50 @@ class WorkspaceCase(unittest.TestCase):
         first=w.snapshot(); (self.root/'.console/board/cards/card.json').write_text('{}')
         self.assertTrue(w.same_snapshot(first,w.snapshot()))
         source.write_text('x=2'); self.assertFalse(w.same_snapshot(first,w.snapshot()))
-    def test_agent_cannot_claim_human_acceptance(self):
-        with self.assertRaisesRegex(ValueError,'explicit user'): w.mutate('review.submit',{**self.ident,'task_id':'T-1','decision':'accept','summary':'ok'},actor='codex')
-    def test_manual_check_staleness_blocks_acceptance(self):
-        (self.root/'app.py').write_text('x=1')
-        check=self.call('check.propose',task_id='T-1',criterion='works')
-        self.call('check.record',id=check['id'],expected_revision=1,verdict='passed',observation='exercised form')
-        self.call('review.submit',task_id='T-1',decision='accept',summary='accepted')
-        (self.root/'app.py').write_text('x=2')
-        with self.assertRaisesRegex(ValueError,'current passing'): self.call('review.submit',task_id='T-1',decision='accept',summary='accepted')
-    def test_handoff_releases_claim_and_redacts(self):
-        session=self.session(); self.call('claim.acquire',task_id='T-1',**session)
-        value=self.call('handoff.add',task_id='T-1',goal='Fix',next_action='Check password=secret',**session)
-        self.assertNotIn('password=secret',value['next_action']); self.assertTrue(w.get_state()['claims'][0]['released'])
-    def test_check_templates_are_plain_english_strings_and_ignore_legacy_locale(self):
-        template=w.read('templates')['login']
-        self.assertTrue(all(isinstance(value,str) for value in template['criteria']))
-        result=self.call('check.template',task_id='T-1',template='login',locale='ar')
-        self.assertEqual(template['criteria'],[item['criterion'] for item in result['checks']])
+    def test_removed_conversation_and_review_actions_are_unknown(self):
+        for action in ('question.ask','question.answer','check.template','check.propose','check.record',
+                       'review.submit','handoff.add'):
+            with self.subTest(action=action),self.assertRaisesRegex(ValueError,'Unknown workspace action'):
+                self.call(action,task_id='T-1')
+
+    def test_removed_records_and_browser_event_feed_are_unreadable(self):
+        for section,args in (('templates',{}),('events',{}),('records',{'kind':'question'}),
+                             ('records',{'kind':'check'}),('records',{'kind':'review'}),
+                             ('records',{'kind':'handoff'})):
+            with self.subTest(section=section,args=args),self.assertRaisesRegex(ValueError,'Unknown'):
+                w.read(section,args)
+
+    def test_dead_record_cleanup_removes_existing_rows_and_cached_requests_once(self):
+        with w.database() as conn:
+            conn.execute("DELETE FROM records WHERE kind='system' AND id='round-35-dead-workflow-cleanup'")
+            for kind in ('question','check','review','handoff'): w.put(conn,kind,'old',{'task_id':'T-1'})
+            conn.execute("INSERT INTO requests VALUES('old','digest','{}')")
+        with w.database() as conn:
+            self.assertFalse(any(w.rows(conn,kind) for kind in ('question','check','review','handoff')))
+            self.assertEqual(0,conn.execute('SELECT count(*) FROM requests').fetchone()[0])
+
+    def test_owned_run_stop_is_recorded_on_its_registered_session(self):
+        session=self.call('session.register',client='codex',run_id='run-1')
+        stopped=w.stop_owned_run('run-1')
+        self.assertEqual(session['id'],stopped['id'])
+        self.assertEqual(stopped['stop_requested_at'],stopped['stop_acknowledged_at'])
+
+    def test_supervised_stop_request_can_be_acknowledged_by_its_session(self):
+        session=self.call('session.register',client='codex',run_id='run-1')
+        requested=self.call('stop.request',id=session['id'],expected_revision=1)
+        acknowledged=self.call('stop.ack',session_id=session['id'],session_token=session['session_token'])
+        self.assertEqual(requested['stop_requested_at'],acknowledged['stop_requested_at'])
+        self.assertIsNotNone(acknowledged['stop_acknowledged_at'])
+
+    def test_compact_briefing_defers_expensive_details(self):
+        import project_references, advisor, skill_hub
+        project_references.ensure(self.root)
+        with patch.object(advisor,'get_state',side_effect=AssertionError('Should load on demand')),patch.object(skill_hub,'read',side_effect=AssertionError('Should load on demand')):
+            brief=w.read('briefing',{'task_id':'T-1','compact':True})
+        self.assertEqual('T-1',brief['task']['id'])
+        self.assertNotIn('team',brief)
+        self.assertNotIn('records',brief)
+        self.assertNotIn('architecture',brief)
+        self.assertIn('references/backend.md',brief['reference'])
 
 if __name__=='__main__': unittest.main()

@@ -10,6 +10,9 @@ BOARD = (HERE / "board.py").read_text()
 
 
 class SharedNavigationTest(unittest.TestCase):
+    def test_shared_styles_always_honor_the_hidden_attribute(self):
+        self.assertIn("[hidden]{display:none!important}", nav.CSS)
+
     @staticmethod
     def page_source(route, active):
         if active in {"qa", "tasks"}:
@@ -36,6 +39,21 @@ class SharedNavigationTest(unittest.TestCase):
         self.assertIn('<svg ', refresh.group())
         self.assertLess(markup.index('id="console-refresh"'), markup.index('id="envsw"'))
 
+    def test_run_is_second_and_settings_is_a_trailing_active_gear(self):
+        self.assertEqual(
+            ["Home", "Run", "Skills", "QA cases", "Tasks", "Docs", "Logs"],
+            [label for _route, label, _active in nav.ITEMS],
+        )
+        self.assertEqual(("/scripts", "Run", "scripts"), nav.ITEMS[1])
+        self.assertNotIn("settings", [active for _route, _label, active in nav.ITEMS])
+        markup = nav.bar("settings", env="Production")
+        self.assertIn('class="settings on"', markup)
+        self.assertIn('href="/settings?env=production"', markup)
+        self.assertIn('aria-label="Settings" title="Settings"', markup)
+        self.assertGreater(markup.index('class="settings on"'), markup.index('id="envsw"'))
+        self.assertIn("@media (max-width:620px)", nav.CSS)
+        self.assertIn(".cnav .cnav-in{gap:6px}", nav.CSS)
+
     def test_refresh_control_pins_its_minimum_box_against_page_button_rules(self):
         rule = re.search(r'\.cnav \.refresh\{([^}]+)\}', nav.CSS)
         self.assertIsNotNone(rule)
@@ -45,6 +63,17 @@ class SharedNavigationTest(unittest.TestCase):
         )
         self.assertEqual(declarations['width'], declarations['min-width'])
         self.assertEqual(declarations['height'], declarations['min-height'])
+
+    def test_project_picker_shares_saved_projects_and_links_to_add_page(self):
+        markup = nav.bar("home")
+        self.assertIn('id="project-picker"', markup)
+        self.assertLess(markup.index('class="brand"'), markup.index('id="project-picker"'))
+        self.assertIn('/api/v1/supervised/project.preview', markup)
+        self.assertIn('/api/v1/supervised/project.open', markup)
+        self.assertNotIn('id="project-picker-form"', markup)
+        self.assertIn('/api/v1/supervised/projects', markup)
+        self.assertIn('/projects">Add project</a>', markup)
+        self.assertNotIn('Add and open', markup)
 
     def test_no_page_keeps_a_local_refresh_button(self):
         for route, _label, active in nav.ITEMS:

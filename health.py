@@ -60,6 +60,17 @@ _repo_lock = threading.Lock()
 _repo_cache = {"read": 0.0, "value": None}
 
 
+def reload_config():
+    global _prod, PROD_BASE, CHECKS, _prod_cache
+    _prod = project.CONFIG.get("prod") or {}
+    PROD_BASE = (os.environ.get("PROD_BASE_URL") or _prod.get("base_url") or "").rstrip("/")
+    CHECKS = [(c.get("label", c.get("path", "check")), c.get("path", "/"),
+               c.get("kind", "html"), c.get("needle", ""), c.get("why", ""))
+              for c in (_prod.get("checks") or [])]
+    with _prod_lock:
+        _prod_cache = {"checked": None, "base": PROD_BASE, "checks": [], "ok": None}
+
+
 # --- production ----------------------------------------------------------------
 
 def _one(label, path, kind, needle, why):
@@ -83,7 +94,7 @@ def _one(label, path, kind, needle, why):
         row["ms"] = int((time.time() - started) * 1000)
         # URLError wraps the thing that actually went wrong; the wrapper's name
         # ("url error") says nothing you can act on, its reason does.
-        reason = str(getattr(exc, "reason", "") or exc) or type(exc).__name__
+        reason = str(getattr(exc, "reason", "") or exc) or "The check failed"
         row["detail"] = reason[:80]
         return row
 
@@ -204,7 +215,10 @@ def _changed_areas(porcelain_lines, limit=TOP_AREAS):
             parts[0] if len(parts) > 1 else "repository root")
         counts[area] = counts.get(area, 0) + 1
     ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
-    return [{"path": name, "files": n} for name, n in ranked[:limit]]
+    # How many areas did not fit, so the page can say the chips are a top
+    # four rather than letting them read as the whole distribution.
+    return ([{"path": name, "files": n} for name, n in ranked[:limit]],
+            max(0, len(ranked) - limit))
 
 
 def repo():
@@ -213,6 +227,7 @@ def repo():
             return _repo_cache["value"]
     try:
         dirty = [l for l in _git("status", "--porcelain").split("\n") if l.strip()]
+        areas, areas_more = _changed_areas(dirty)
         tracked = [l for l in dirty if not l.startswith("??")]
         subject = _git("log", "-1", "--format=%h\x1f%s\x1f%cr").split("\x1f")
         value = {
@@ -223,10 +238,11 @@ def repo():
             "subject": subject[1] if len(subject) > 1 else "",
             "when": subject[2] if len(subject) > 2 else "",
             "recent": _recent_commits(),
-            "areas": _changed_areas(dirty),
+            "areas": areas,
+            "areas_more": areas_more,
         }
-    except Exception as exc:
-        value = {"error": type(exc).__name__}
+    except Exception:
+        value = {"error": "Repository status is unavailable"}
     with _repo_lock:
         _repo_cache.update({"read": time.time(), "value": value})
     return value

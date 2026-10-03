@@ -9,10 +9,10 @@ from urllib.parse import unquote, urlsplit
 import zipfile
 
 HERE=Path(__file__).resolve().parent
-RUNTIME=['console','bootstrap.py','project.py','runner.py','policy.py','workspace.py','advisor.py','skill_hub.py','console_app.py',
-         'supervised.py','integrations.py','cli_client.py','public_package.py','serve.py','mcp_server.py','nav.py',
+RUNTIME=['console','bootstrap.py','project.py','project_registry.py','hub.py','project_references.py','project_setup.py','project_creation.py','project_transport.py','project_routes.py','project-routing.js','folder_browser.py','projects.html','runner.py','policy.py','workspace.py','advisor.py','skill_hub.py','console_app.py','team.py','team_models.py','team_workflow.py','architecture_graph.py','inspection_cache.py',
+         'supervised.py','integrations.py','task_draft.py','cli_client.py','public_package.py','serve.py','mcp_server.py','nav.py',
          'board.py','board_store.py','tasks.py','store.py','build.py','health.py','logs.py','docs.py','verify.py','record.py','cases.py','task.py','migrate.py',
-         'home.html','scripts.html','logs.html','docs.html','studio.html','LICENSE','USER_GUIDE.md']
+         'home.html','scripts.html','logs.html','docs.html','skills.html','settings.html','LICENSE','USER_GUIDE.md']
 
 
 class _PageAssets(HTMLParser):

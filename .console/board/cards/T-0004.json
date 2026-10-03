@@ -1,0 +1,25 @@
+{
+  "id": "T-0004",
+  "kind": "task",
+  "sprint": "",
+  "title": "Simplify team cards with inline configuration editing",
+  "status": "done",
+  "notes": "Brief: Simplify Home team cards to readable saved provider/model/effort labels with one Edit button. Reveal selectors inside only the edited card, retain provider-first autosave, Done and keyboard focus, custom-provider/model support, role-details access, errors and draft protections. Preserve team graph, actual settings and backend contracts. Check default/expanded/collapsed behavior, saved feedback and narrow layout.\n\nCompleted: Sanad Astra/high implemented summary-first cards and inline editing; Katib Astra/default updated UI reference; Raqeeb Sol/high reviewed independently, PASS after focus/editor-state fixes. node --check passed. Live browser: six summaries, zero visible selectors initially; one inline editor, autosave with updated saved summary, Done/Escape focus return, custom draft protection and validation clearing, clean details close on card switch, dirty-details Apply retains input focus, no browser errors. 390px summary/edit states had no overflow. All original role preferences restored and confirmed equal.",
+  "owner": "",
+  "priority": "",
+  "cases": [],
+  "created": "2026-10-02T19:35:45Z",
+  "updated": "2026-10-02T19:43:48Z",
+  "moves": [
+    {
+      "to": "doing",
+      "at": "2026-10-02T19:35:45Z",
+      "by": "Qaid"
+    },
+    {
+      "to": "done",
+      "at": "2026-10-02T19:43:48Z",
+      "by": "Qaid"
+    }
+  ]
+}

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Caddie console — scripts</title>
+<title>Caddie console — run</title>
 <style>
   :root {
     --bg: #0e1014;
@@ -140,7 +140,7 @@
   main > header {
     padding: 11px 15px; background: var(--panel);
     border: 1px solid var(--line); border-radius: 10px;
-    display: flex; align-items: center; gap: 10px; flex: none;
+    display: flex; align-items: center; flex-wrap: wrap; gap: 10px; flex: none;
   }
   main > header .heading { flex: 1; min-width: 0; }
   main > header .title { font-size: 15px; font-weight: 600; }
@@ -171,13 +171,14 @@
   .opt .picks button.on { background: var(--accent); color: #fff; }
 
   button.action {
-    border: 1px solid var(--line); background: var(--panel); color: var(--text);
+    display:inline-flex;align-items:center;gap:7px;border: 1px solid var(--line); background: var(--panel); color: var(--text);
     border-radius: 7px; padding: 6px 12px; font-size: 12.5px; cursor: pointer;
   }
   button.action:hover:not(:disabled) { background: var(--panel-2); border-color: #3a4152; }
   button.action:disabled { opacity: .35; cursor: default; }
   button.action.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   button.action.primary:hover:not(:disabled) { filter: brightness(1.1); }
+  button.action .console-icon { width:16px;height:16px; }
 
   #note {
     padding: 9px 15px; border: 1px solid var(--line); border-radius: 10px;
@@ -244,7 +245,7 @@
 
 <aside>
   <div class="sidehead">
-    <input type="search" id="find" placeholder="find a script…" autocomplete="off" spellcheck="false">
+    <input type="search" id="find" placeholder="find an action…" autocomplete="off" spellcheck="false">
     <button class="fold" id="fold" type="button" title="Collapse all"></button>
   </div>
   <div class="list" id="list"></div>
@@ -253,14 +254,14 @@
 <main>
   <header>
     <div class="heading">
-      <div class="title" id="h-title">Pick a script</div>
-      <div class="cmd" id="h-cmd">Anything on the left runs here and streams its output.</div>
+      <div class="title" id="h-title">Run</div>
+      <div class="cmd" id="h-cmd">Choose an action on the left.</div>
     </div>
     <div id="h-options"></div>
     <span class="badge" id="h-badge" hidden></span>
-    <button class="action primary" id="btn-run" disabled>Run</button>
-    <button class="action" id="btn-stop" disabled>Stop</button>
-    <button class="action" id="btn-copy" disabled>Copy</button>
+    <button class="action primary" id="btn-run" aria-label="Run" title="Run" disabled><span data-console-icon="play"></span><span>Run</span></button>
+    <button class="action" id="btn-stop" aria-label="Stop" title="Stop" disabled><span data-console-icon="stop"></span><span>Stop</span></button>
+    <button class="action" id="btn-copy" disabled><span data-console-icon="copy"></span><span>Copy</span></button>
   </header>
 
   <div id="note" hidden></div>
@@ -290,6 +291,7 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
+function actionLabel(id,glyph,label){$(id).innerHTML=ConsoleIcons.icon(glyph)+'<span>'+label+'</span>';$(id).setAttribute('aria-label',label);$(id).title=label;}
 let state = { scripts: [], runs: [] };
 let env = window.CONSOLE_ENV || 'Local';   // the tab in the bar that is lit
 let selected = null;   // script id
@@ -300,10 +302,10 @@ let source = null;     // EventSource
 // Which sidebar sections are open, keyed "<env>/<section>". Absent means closed:
 // everything starts collapsed, and what you open is remembered across reloads.
 let opened = {};
-try { opened = JSON.parse(localStorage.getItem('console.sections') || '{}'); } catch (e) {}
+try { opened = JSON.parse(localStorage.getItem(((window.CADDIE_PROJECT_PREFIX||'')+'console.sections')) || '{}'); } catch (e) {}
 function setOpen(key, on) {
   opened[key] = on;
-  try { localStorage.setItem('console.sections', JSON.stringify(opened)); } catch (e) {}
+  try { localStorage.setItem(((window.CADDIE_PROJECT_PREFIX||'')+'console.sections'), JSON.stringify(opened)); } catch (e) {}
 }
 // While the filter box has something in it every surviving section is open:
 // what you asked for should be on screen, not one click behind a chevron. The
@@ -354,7 +356,7 @@ function adoptHash() {
     const to = new URL(location.href);
     to.searchParams.set('env', env.toLowerCase());
     history.replaceState(null, '', to.pathname + to.search + location.hash);
-    try { localStorage.setItem('console.env', env.toLowerCase()); } catch (e) {}
+    try { localStorage.setItem((window.CADDIE_PROJECT_PREFIX||'')+'console.env', env.toLowerCase()); } catch (e) {}
     document.querySelectorAll('.cnav .envsw a[data-env]').forEach(a => {
       a.classList.toggle('on', a.dataset.env === env);
       const u = new URL(location.href);
@@ -467,7 +469,9 @@ function section(title, scripts) {
 
     const go = document.createElement('button');
     go.className = 'go' + (live ? ' stop' : '');
-    go.textContent = live ? 'stop' : 'run';
+    go.innerHTML = ConsoleIcons.icon(live ? 'stop' : 'play');
+    go.setAttribute('aria-label', live ? 'Stop' : 'Run');
+    go.title = live ? 'Stop' : 'Run';
     go.onclick = (e) => { e.stopPropagation(); live ? stopRun(script) : runScript(script.id); };
     row.appendChild(go);
     rows.appendChild(row);
@@ -540,13 +544,13 @@ function renderHeader() {
   $('h-cmd').textContent = (script.cwd !== '.' ? script.cwd + ' $ ' : '$ ') + script.cmd;
   $('h-cmd').title = resolvedCmd(script);
   renderOptions(script);
-  $('btn-run').textContent = live ? 'Running…' : 'Run';
+  actionLabel('btn-run',live?'pause':'play',live?'Running…':'Run');
   // A script the console cannot run where it is running — the Mac ones, when
   // the console is the container. Run goes dead and the reason takes the place
   // of the note, rather than the button spawning something that fails as
   // "command not found" a long way down the log.
   $('btn-run').disabled = live || !!script.blocked;
-  if (script.blocked) $('btn-run').textContent = 'On the Mac';
+  if (script.blocked) actionLabel('btn-run','alert','On the Mac');
   $('btn-stop').disabled = !live;
   $('btn-copy').disabled = false;   // says why it can't copy rather than going dead
 
@@ -560,6 +564,7 @@ function renderHeader() {
   if (isForeign(script)) bits.push('started outside this console — '
     + (script.foreign.command || 'pid') + ' ' + script.foreign.pid
     + '; Stop ends that process');
+  if(run?.team_config){const c=run.team_config;bits.push('Team: '+c.requested.name+' · '+c.requested.level+'; requested '+c.requested.client+' / '+(c.requested.model||'client default')+' / '+(c.requested.effort||'default')+' effort; CLI model: '+(c.observed.model||'unverified')+'; effort: '+(c.observed.effort||'unverified')+'. '+c.note);}
   $('note').hidden = !bits.length;
   $('note').textContent = bits.join('  ·  ');
 

@@ -1,5 +1,6 @@
 import unittest
 from pathlib import Path
+import tempfile
 from unittest.mock import patch
 from test_workspace import WorkspaceCase
 import skill_hub as h
@@ -26,11 +27,69 @@ class SkillCase(WorkspaceCase):
         h.mutate('skill.select',{**self.ident,'skill_id':'caddie-workflow'})
         with patch.object(h,'inventory',return_value=[]): state=h.get_state()
         self.assertEqual([],state['installed']);self.assertEqual([],state['usage']);self.assertTrue(state['selections'])
+    def test_recommendations_include_whole_stack_and_manifest_evidence(self):
+        findings = [
+            {'path': 'apps/storefront/package.json', 'frameworks': ['react']},
+            {'path': 'apps/mobile/pubspec.yaml', 'frameworks': ['flutter']},
+        ]
+        task = {'title': 'Polish database reservation interface', 'notes': ''}
+        with patch.object(h, 'inventory', return_value=[]), \
+                patch.object(h, '_inspect_stack', return_value={'findings': findings}), \
+                patch.object(h.w, 'task', return_value=task):
+            state = h.get_state('T-1')
+        self.assertEqual(5, len(state['recommendations']))
+        flutter = next(item for item in state['recommendations'] if item['skill_id'] == 'caddie-flutter')
+        self.assertIn('flutter', flutter['reason'])
+        self.assertIn('apps/mobile/pubspec.yaml', flutter['reason'])
+    def test_data_skill_matches_postgres_and_names_that_signal(self):
+        detected={'findings':[{'path':'docker-compose.yml','frameworks':['spring'],
+                              'technology_markers':['postgresql']}],'code_evidence':[]}
+        with patch.object(h,'inventory',return_value=[]),patch.object(h,'_inspect_stack',return_value=detected):
+            state=h.get_state()
+        data=next(item for item in state['recommendations'] if item['skill_id']=='caddie-data')
+        self.assertIn('postgresql in docker-compose.yml',data['reason'])
+        self.assertNotIn('framework',data['reason'])
+
+    def test_stack_inspection_cache_invalidates_for_edits_and_new_entries(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'app.py'
+            source.write_text('first')
+            calls = []
+            with patch.object(h.project, 'ROOT', root), \
+                    patch('advisor.inspect_stack', side_effect=lambda: calls.append(1) or {'findings': []}):
+                h._STACK_CACHE.update(signature=None, value=None)
+                first = h._inspect_stack()
+                self.assertIs(first, h._inspect_stack())
+                source.write_text('edited content')
+                second = h._inspect_stack()
+                (root / 'new.py').write_text('new entry')
+                third = h._inspect_stack()
+            self.assertEqual(3, len(calls))
+            self.assertIsNot(first, second)
+            self.assertIsNot(second, third)
+
+    def test_inventory_sees_skill_edits_and_new_directory_entries_immediately(self):
+        with patch.object(h.project, 'ROOT', self.root.resolve()):
+            first = self.root / '.agents/skills/first/SKILL.md'
+            first.parent.mkdir(parents=True)
+            first.write_text('name: First\ndescription: Before\n')
+            project_items = lambda: [item for item in h.inventory() if item['scope'] == 'project']
+            self.assertEqual('Before', next(item for item in project_items() if item['id'] == 'first')['description'])
+            first.write_text('name: First\ndescription: After\n')
+            second = self.root / '.agents/skills/second/SKILL.md'
+            second.parent.mkdir()
+            second.write_text('name: Second\ndescription: New directory\n')
+            current = project_items()
+            self.assertEqual('After', next(item for item in current if item['id'] == 'first')['description'])
+            self.assertIn('second', {item['id'] for item in current})
+
     def test_symlink_destination_rejected(self):
         with __import__('tempfile').TemporaryDirectory() as outside:
             (self.root/'.agents').symlink_to(outside,target_is_directory=True)
             with self.assertRaisesRegex(ValueError,'inside|symlink'): self.install()
             self.assertEqual([],list(Path(outside).iterdir()))
+
 
 if __name__=='__main__': unittest.main()
 

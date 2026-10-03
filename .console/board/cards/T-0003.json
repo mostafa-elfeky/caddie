@@ -1,0 +1,25 @@
+{
+  "id": "T-0003",
+  "kind": "task",
+  "sprint": "",
+  "title": "Align team provider, model and effort in one row",
+  "status": "done",
+  "notes": "Brief: Put Provider, Model and Effort side by side in every Home team card. Keep custom fields and Edit role below. Stack only for narrow cards. Preserve saved preferences and autosave. Verify all six cards in the running app.\n\nImplemented by native Sanad (Astra/high), independently reviewed PASS by Raqeeb (Sol/high). team.css uses three columns and a <=360px card-content fallback. team.js moves custom provider fields below the selectors without logic changes. node --check passed. Live browser: all six cards aligned at 1440px; narrow cards stack, no overflow; custom provider field below selector row; 18 selectors present and original Qaid preference restored by reload. No saved preferences changed.",
+  "owner": "",
+  "priority": "",
+  "cases": [],
+  "created": "2026-10-02T19:21:03Z",
+  "updated": "2026-10-02T19:23:03Z",
+  "moves": [
+    {
+      "to": "doing",
+      "at": "2026-10-02T19:21:03Z",
+      "by": "Qaid"
+    },
+    {
+      "to": "done",
+      "at": "2026-10-02T19:23:03Z",
+      "by": "Qaid"
+    }
+  ]
+}

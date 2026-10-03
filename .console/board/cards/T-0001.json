@@ -1,0 +1,25 @@
+{
+  "id": "T-0001",
+  "kind": "task",
+  "sprint": "",
+  "title": "Enforce saved team roles in assistant launches",
+  "status": "done",
+  "notes": "Implemented role-bound launches with saved client/model/effort, run observations and mismatch stops, generated TEAM.md, and revisioned brief/implementation/documentation/verification checkpoints. Validation: 558 tests OK (2 skipped), JavaScript syntax passed, live launch review and premature-builder rejection checked, browser error log empty. No paid AI launch, no commit. Checkpoint evidence is agent-reported; external chats cannot be forced to change their host model.",
+  "owner": "",
+  "priority": "",
+  "cases": [],
+  "created": "2026-10-02T14:49:15Z",
+  "updated": "2026-10-02T14:52:08Z",
+  "moves": [
+    {
+      "to": "doing",
+      "at": "2026-10-02T14:49:15Z",
+      "by": "Sanad"
+    },
+    {
+      "to": "done",
+      "at": "2026-10-02T14:52:08Z",
+      "by": "Sanad"
+    }
+  ]
+}

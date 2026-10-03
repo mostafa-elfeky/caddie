@@ -251,7 +251,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{
 .case summary span::before{content:"+ ";color:var(--accent);font-weight:600}
 .case details[open] summary span::before{content:"- "}
 .case summary:hover{color:var(--accent)}
-.tablewrap{overflow-x:auto;margin:11px 0 0;border:1px solid var(--line);border-radius:2px}
+.tablewrap{width:100%;max-width:100%;overflow-x:auto;margin:11px 0 0;border:1px solid var(--line);border-radius:2px}
 table{border-collapse:collapse;width:100%;font-size:13.5px;min-width:520px}
 th{text-align:left;font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.09em;
   text-transform:uppercase;color:var(--muted);font-weight:500;background:var(--surface-2);
@@ -323,7 +323,7 @@ code{font-family:"IBM Plex Mono",monospace;font-size:.9em;background:var(--surfa
 .task.dragging{opacity:.45}
 .task .tmeta{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:5px}
 .task h3{font-family:Archivo,sans-serif;font-size:14.5px;font-weight:600;letter-spacing:-.01em;
-  line-height:1.32;margin:0;text-wrap:balance;color:var(--ink)}
+  line-height:1.32;margin:0;text-wrap:balance;overflow-wrap:anywhere;color:var(--ink)}
 .task .tnotes{margin:6px 0 0;font-size:13px;color:var(--ink-2);white-space:pre-wrap;
   overflow-wrap:anywhere}
 .task .tfoot{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:9px;
@@ -366,6 +366,22 @@ a.caseref.s-BLOCKED{border-color:var(--blocked);color:var(--blocked)}
 #compose input.small{flex:0 1 150px}
 #compose .go{font-family:"IBM Plex Mono",monospace;text-transform:uppercase;font-size:11.5px}
 #compose .go:hover{border-color:var(--accent);color:var(--accent)}
+.task-compose-mode{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin-bottom:15px}
+.task-compose-mode label{display:inline-flex;align-items:center;gap:9px;color:var(--ink);cursor:pointer}
+.task-compose-mode input{accent-color:var(--accent)}
+.task-compose-mode label:has(input:disabled){color:var(--muted);cursor:not-allowed}
+.task-compose-mode .hint{margin:0}.task-compose-mode a{color:var(--accent)}
+.task-describe textarea{width:100%;min-height:126px;resize:vertical;font:14px/1.55 "IBM Plex Sans",sans-serif}
+.task-draft-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:10px}
+.task-draft-progress{margin-right:auto;color:var(--muted);font:11px "IBM Plex Mono",monospace}
+.task-draft-error{color:var(--fail)}
+.question-asker{max-width:720px;margin:0 auto}.question-progress{margin:0 0 8px;color:var(--muted);font:11px "IBM Plex Mono",monospace}
+.question-prompt{max-width:28ch;margin:0 0 20px;font:600 clamp(22px,3vw,32px)/1.2 "Archivo",sans-serif}
+.question-suggestions{display:flex;flex-wrap:wrap;gap:8px}.question-suggestions button{min-height:40px}
+.question-suggestions button[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--ink)}
+.question-other{display:grid;gap:6px;margin-top:16px;color:var(--muted);font-size:12px}
+.question-other textarea{width:100%;min-height:80px;resize:vertical}
+.question-actions{display:flex;justify-content:flex-end;gap:7px;margin-top:15px}.question-actions .primary{border-color:var(--accent);color:var(--ink)}
 .tasknote{margin:12px 0 0;font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--muted)}
 /* Which columns are showing — a dropdown in the filter bar, next to All, since
    it is a filter like the others: it changes what the board and every figure
@@ -776,6 +792,10 @@ document.addEventListener("click", ev => {
   // Every task filter is a toggle: pressing the figure again clears it.
   if (Object.prototype.hasOwnProperty.call(tstate, f)) {
     tstate[f] = tstate[f] === v ? "all" : v;
+    if (f === "col" && linkedTaskColumn) {
+      linkedTaskColumn = null;
+      history.replaceState(null, "", location.pathname + location.hash);
+    }
     renderTasks();
     return;
   }
@@ -863,7 +883,7 @@ function openNext() {
     const pend = pendingCases();
     title.textContent = "Cases this run has not judged";
     body.innerHTML = pend.length
-      ? nextRows(pend.slice(0, 40).map(c => {
+      ? nextRows(pend.map(c => {
           const h = histFor(c.id);
           return '<a class="nid" href="#' + esc(c.id) + '" data-case="' + esc(c.id) + '">' +
             esc(c.id) + "</a>" +
@@ -875,8 +895,7 @@ function openNext() {
       : '<p class="hint">Every case in the catalogue has a verdict in this run.</p>';
     hint.innerHTML = pend.length
       ? pend.length + " of " + CATALOGUE.count + " cases have no verdict in " +
-        esc(RUN.title) + ". Record one with <code>QA_RUN=" + esc(RUN.id) +
-        " ./console record &lt;case&gt; &lt;environment&gt; &lt;PASS|FAIL|BLOCKED&gt; &lt;note&gt;</code>."
+        esc(RUN.title) + ". Open a case below to record its verdict."
       : "";
   } else {
     const open = openCards();
@@ -919,16 +938,162 @@ document.addEventListener("click", ev => {
 });
 
 const addDialog = () => document.getElementById("add");
+let taskDraftCall = null;
+let taskDraftSource = null;
+let taskDraftTimer = null;
+let taskDraftStarted = 0;
+let taskDraftResult = null;
+let taskDraftQuestions = [];
+let taskDraftAnswers = {};
+
+function taskDraftElapsed() {
+  const seconds = Math.max(0, Math.floor((Date.now() - taskDraftStarted) / 1000));
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
+
+function stopTaskDraft() {
+  if (taskDraftSource) taskDraftSource.close();
+  taskDraftSource = null;
+  taskDraftCall = null;
+  clearInterval(taskDraftTimer);
+  taskDraftTimer = null;
+  document.getElementById("task-draft-cancel").hidden = true;
+  document.getElementById("task-draft-start").disabled = false;
+}
+
+function taskDraftNotes(answers) {
+  const description = document.getElementById("t-description").value.trim();
+  const questions = new Map(taskDraftQuestions.map(item => [item.id, item.question]));
+  const details = Object.entries(answers || {}).map(([id, answer]) =>
+    (questions.get(id) || id) + "\n" + answer).join("\n\n");
+  return description + (details ? "\n\nDetails\n" + details : "");
+}
+
+function offerTaskRedraft(answers) {
+  taskDraftAnswers = answers;
+  const root = document.getElementById("task-followups");
+  root.innerHTML = `<p class="hint">Use the first draft now, or spend one more assistant call to revise its title, type, priority, outcome, and QA cases.</p><div class="task-draft-actions"><button type="button" id="task-draft-original">Use first draft</button><button type="button" id="task-redraft-start">Redraft with my answers · uses your assistant subscription</button></div>`;
+  document.getElementById("task-draft-original").addEventListener("click", () => fillTaskDraft(answers));
+  document.getElementById("task-redraft-start").addEventListener("click", startTaskRedraft);
+}
+
+function fillTaskDraft(answers) {
+  document.getElementById("t-title").value = taskDraftResult.title;
+  document.getElementById("t-kind").value = taskDraftResult.kind;
+  document.getElementById("t-prio").value = taskDraftResult.priority;
+  document.getElementById("t-cases").value = taskDraftResult.case_ids.join(" ");
+  document.getElementById("t-notes").value = taskDraftNotes(answers);
+  document.getElementById("t-outcome").value = taskDraftResult.outcome;
+  document.getElementById("task-assist-toggle").checked = false;
+  document.getElementById("task-describe").hidden = true;
+  document.getElementById("task-followups").hidden = true;
+  document.getElementById("task-fields").hidden = false;
+  document.querySelector("#add .dtitle").textContent = "Review task";
+  document.getElementById("t-title").focus();
+}
+
+function showTaskFollowups() {
+  const root = document.getElementById("task-followups");
+  document.getElementById("task-describe").hidden = true;
+  document.getElementById("task-fields").hidden = true;
+  root.hidden = false;
+  const answers = {};
+  new ConsoleQuestionAsker({
+    root, answers, questions: () => taskDraftResult.questions.map(question => ({
+      id: question.id, question: question.question, suggestions: question.suggestions
+    })),
+    completeLabel: "Review draft", skipLabel: "Continue to form",
+    onComplete: offerTaskRedraft, onSkip: fillTaskDraft,
+  });
+}
+
+async function startTaskRedraft() {
+  const description = document.getElementById("t-description").value.trim();
+  const progress = document.getElementById("task-draft-progress");
+  progress.className = "task-draft-progress"; progress.textContent = "Redrafting · 0:00";
+  taskDraftStarted = Date.now(); taskDraftTimer = setInterval(() => { progress.textContent = "Redrafting · " + taskDraftElapsed(); }, 1000);
+  try {
+    const response = await fetch("/api/agent/start", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...window.CONSOLE_IDENTITY,purpose:"task_redraft",description,answers:taskDraftAnswers})});
+    const result=await response.json();if(!response.ok||result.error)throw new Error(result.error||String(response.status));
+    taskDraftCall=result.call;document.getElementById("task-draft-cancel").hidden=false;
+    taskDraftSource=new EventSource("/api/agent/stream?call="+encodeURIComponent(result.call));
+    taskDraftSource.addEventListener("task_draft",event=>{taskDraftResult=JSON.parse(event.data).draft;stopTaskDraft();progress.textContent="";fillTaskDraft(taskDraftAnswers)});
+    taskDraftSource.addEventListener("error",event=>{if(!event.data)return;stopTaskDraft();progress.className="task-draft-progress task-draft-error";progress.textContent=JSON.parse(event.data).message});
+  } catch(error) { stopTaskDraft();progress.className="task-draft-progress task-draft-error";progress.textContent=error.message; }
+}
+
+async function startTaskDraft() {
+  const description = document.getElementById("t-description").value.trim();
+  if (!description || taskDraftCall) {
+    if (!description) document.getElementById("t-description").focus();
+    return;
+  }
+  const progress = document.getElementById("task-draft-progress");
+  progress.className = "task-draft-progress";
+  progress.textContent = "Drafting · 0:00";
+  document.getElementById("task-draft-start").disabled = true;
+  taskDraftStarted = Date.now();
+  taskDraftTimer = setInterval(() => { progress.textContent = "Drafting · " + taskDraftElapsed(); }, 1000);
+  try {
+    const response = await fetch("/api/agent/start", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({...window.CONSOLE_IDENTITY, purpose: "task_draft", description})});
+    const result = await response.json();
+    if (!response.ok || result.error) throw new Error(result.error || String(response.status));
+    taskDraftCall = result.call;
+    document.getElementById("task-draft-cancel").hidden = false;
+    taskDraftSource = new EventSource("/api/agent/stream?call=" + encodeURIComponent(result.call));
+    taskDraftSource.addEventListener("task_draft", event => {
+      taskDraftResult = JSON.parse(event.data).draft;
+      taskDraftQuestions = taskDraftResult.questions || [];
+      stopTaskDraft();
+      progress.textContent = "";
+      if (taskDraftResult.status === "needs_questions" && taskDraftResult.questions.length) showTaskFollowups();
+      else fillTaskDraft({});
+    });
+    taskDraftSource.addEventListener("error", event => {
+      if (!event.data) return;
+      stopTaskDraft();
+      progress.className = "task-draft-progress task-draft-error";
+      progress.textContent = JSON.parse(event.data).message;
+    });
+  } catch (error) {
+    stopTaskDraft();
+    progress.className = "task-draft-progress task-draft-error";
+    progress.textContent = error.message;
+  }
+}
 
 document.getElementById("addbtn").addEventListener("click", () => {
   addDialog().showModal();
-  document.getElementById("t-title").focus();
+  (TASK_ASSISTANT.ready ? document.getElementById("task-assist-toggle") : document.getElementById("t-title")).focus();
+});
+
+document.getElementById("task-assist-toggle").addEventListener("change", event => {
+  document.getElementById("task-describe").hidden = !event.target.checked;
+  document.getElementById("task-fields").hidden = event.target.checked;
+  document.querySelector("#add .dtitle").textContent = event.target.checked ? "Describe the task" : "Add a task";
+  (event.target.checked ? document.getElementById("t-description") : document.getElementById("t-title")).focus();
+});
+document.getElementById("task-draft-start").addEventListener("click", startTaskDraft);
+document.getElementById("task-draft-cancel").addEventListener("click", async () => {
+  const call = taskDraftCall;
+  if (call) await fetch("/api/agent/cancel", {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({...window.CONSOLE_IDENTITY, call})});
+  stopTaskDraft();
+  document.getElementById("task-draft-progress").textContent = "Draft cancelled";
 });
 
 // Cancel, the header's Close, and a click on the backdrop all mean the same thing.
-document.addEventListener("click", ev => {
+document.addEventListener("click", async ev => {
   const c = ev.target.closest("[data-close]");
-  if (c) { document.getElementById(c.dataset.close).close(); return; }
+  if (c) {
+    if (c.dataset.close === "add" && taskDraftCall) {
+      fetch("/api/agent/cancel", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({...window.CONSOLE_IDENTITY, call: taskDraftCall})});
+      stopTaskDraft();
+    }
+    document.getElementById(c.dataset.close).close(); return;
+  }
   if (ev.target.id === "add") addDialog().close();
 });
 
@@ -1122,6 +1287,9 @@ const tstate = {
   owner: "all", search: "", archive: "active"
 };
 try { Object.assign(tstate, JSON.parse(localStorage.getItem("qa-board-tasks") || "{}")); } catch (e) {}
+const savedTaskColumn = tstate.col;
+let linkedTaskColumn = new URLSearchParams(location.search).get("column");
+if (COL_KEYS.includes(linkedTaskColumn)) tstate.col = linkedTaskColumn;
 
 function failingCase(t) {
   const h = HISTORY || {};
@@ -1516,7 +1684,7 @@ function renderSprintSwitch() {
 
 function renderTasks() {
   const kan = document.getElementById("kan");
-  const shown = shownCols();
+  const shown = tstate.col === "all" ? shownCols() : COLS.filter(([key]) => key === tstate.col);
   renderColumnSwitches();
   renderSprintSwitch();
   kan.style.gridTemplateColumns = "repeat(" + shown.length + ", minmax(0, 1fr))";
@@ -1531,7 +1699,7 @@ function renderTasks() {
     const all = TASKS.filter(t => (t.status || "todo") === key &&
       (sprint === "all" || key === "backlog" || (t.sprint || "") === sprint) &&
       (tstate.archive === "all" || (tstate.archive === "archived" ? t.archived : !t.archived)));
-    const mine = all.filter(taskVisible).sort(taskSort);
+    const mine = all.filter(task => taskVisible(task, false)).sort(taskSort);
     // The column keeps its real count; the filter says how much of it is showing.
     const badge = filtered && mine.length !== all.length
       ? mine.length + "/" + all.length : String(all.length);
@@ -1556,7 +1724,8 @@ function renderTasks() {
     b.setAttribute("aria-pressed", tstate[b.dataset.f] === b.dataset.v ? "true" : "false");
   });
   if (TAB === "tasks") taskStats();
-  try { localStorage.setItem("qa-board-tasks", JSON.stringify(tstate)); } catch (e) {}
+  try { localStorage.setItem("qa-board-tasks", JSON.stringify(
+    linkedTaskColumn ? {...tstate, col:savedTaskColumn} : tstate)); } catch (e) {}
   const active = TASKS.filter(t => !t.archived && t.status !== "backlog" &&
     (sprint === "all" || (t.sprint || "") === sprint));
   const done = active.filter(t => t.status === "done").length;
@@ -1616,7 +1785,8 @@ function boardBusy() {
   const detail = document.getElementById("detail");
   if (detail && detail.open) return true;
   const title = document.querySelector("#compose input.title");
-  return !!(title && title.value.trim());
+  const description = document.getElementById("t-description");
+  return !!taskDraftCall || !!(title && title.value.trim()) || !!(description && description.value.trim());
 }
 
 async function pollBoard() {
@@ -1908,6 +2078,8 @@ document.addEventListener("submit", async ev => {
     ev.preventDefault();
     const title = document.getElementById("t-title").value.trim();
     if (!title) return;
+    const note = document.getElementById("t-notes").value.trim();
+    const outcome = document.getElementById("t-outcome").value.trim();
     try {
       await taskApi("/api/tasks", {
         title: title,
@@ -1916,11 +2088,17 @@ document.addEventListener("submit", async ev => {
         priority: document.getElementById("t-prio").value,
         owner: document.getElementById("t-owner").value,
         cases: document.getElementById("t-cases").value,
-        notes: document.getElementById("t-notes").value,
+        notes: note + (outcome ? (note ? "\n\n" : "") + "How will you know it works: " + outcome : ""),
         by: "board"
       });
     } catch (e) { alert("Could not add that task: " + e.message); return; }
-    ["t-title", "t-notes", "t-cases"].forEach(id => { document.getElementById(id).value = ""; });
+    ["t-title", "t-notes", "t-outcome", "t-cases", "t-description"].forEach(id => { document.getElementById(id).value = ""; });
+    document.getElementById("task-assist-toggle").checked = false;
+    document.getElementById("task-describe").hidden = true;
+    document.getElementById("task-followups").hidden = true;
+    document.getElementById("task-fields").hidden = false;
+    document.querySelector("#add .dtitle").textContent = "Add a task";
+    taskDraftResult = null;
     addDialog().close();
     await reloadTasks();
     return;
@@ -2041,7 +2219,8 @@ def js_bool(value: bool) -> str:
 
 
 def page(catalogue: dict, run: dict, runs: list, report: dict,
-         initial_tab: str = "", repo: str = "", env: str = "Local") -> str:
+         initial_tab: str = "", repo: str = "", env: str = "Local",
+         assistant: dict | None = None) -> str:
     """The whole board, as one document."""
     surfaces: list[str] = []
     for case in catalogue["cases"]:
@@ -2087,6 +2266,15 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
     # /backlog lights the Tasks tab: it is that board with one column showing.
     nav_bar = nav.bar("tasks" if initial_tab == "backlog" else (initial_tab or "qa"),
                       repo, env)
+
+    assistant = assistant or {}
+    assistant_ready = bool(assistant.get("available") and assistant.get("authenticated"))
+    if not assistant.get("available"):
+        assistant_reason = "Your configured assistant is not installed."
+    elif not assistant.get("authenticated"):
+        assistant_reason = "Your configured assistant is not signed in."
+    else:
+        assistant_reason = ""
 
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -2194,7 +2382,19 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
   <div class="dhead"><b class="dtitle">Add a task</b>
     <button class="x" type="button" data-close="add" aria-label="Close">Close</button></div>
   <div class="dbody one">
-    <div class="fields">
+    <div class="task-compose-mode">
+      <label><input type="checkbox" id="task-assist-toggle"{' disabled' if not assistant_ready else ''}>
+        Describe it and let your assistant fill this in</label>
+      <span class="hint" id="task-assist-reason"{' hidden' if assistant_ready else ''}>{html.escape(assistant_reason)} <a href="/settings">Settings</a></span>
+    </div>
+    <div class="task-describe" id="task-describe" hidden>
+      <textarea id="t-description" maxlength="6000" placeholder="Describe the change in your own words" aria-label="Describe the change"></textarea>
+      <div class="task-draft-actions"><span class="task-draft-progress" id="task-draft-progress"></span>
+        <button type="button" id="task-draft-cancel" hidden><span data-console-icon="stop"></span>Cancel</button>
+        <button type="button" id="task-draft-start">Draft the card</button></div>
+    </div>
+    <div id="task-followups" hidden></div>
+    <div class="fields" id="task-fields">
       <input class="title" id="t-title" placeholder="What needs doing" required
              autocomplete="off" maxlength="200">
       <select id="t-kind" title="Is this a bug or a task">
@@ -2202,8 +2402,8 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
         <option value="bug">Bug</option>
       </select>
       <select id="t-status" title="Which column it starts in">
-        <option value="backlog">Backlog</option>
         <option value="todo">To do</option>
+        <option value="backlog">Backlog</option>
         <option value="doing">In progress</option>
         <option value="testing">In testing</option>
         <option value="review">Needs your review</option>
@@ -2218,7 +2418,9 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
       <input class="small" id="t-cases" placeholder="QA-WEB-015 QA-API-009"
              autocomplete="off" title="Case ids this task will be closed against">
       <textarea id="t-notes" rows="4"
-        placeholder="Notes &mdash; what the change is, and what proving it would look like"></textarea>
+        placeholder="Notes &mdash; what the change is"></textarea>
+      <textarea id="t-outcome" rows="3" maxlength="3000"
+        placeholder="How will you know it works?" aria-label="How will you know it works?"></textarea>
     </div>
   </div>
   <div class="dfoot"><span class="hint">A card goes up before the work starts, not after it turns
@@ -2244,7 +2446,9 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
 const RUN_ID = {js_literal(run["id"])};
 const INITIAL_TAB = {js_literal(initial_tab)};
 const VERIFY = {{note: {js_literal(verify_note)}, bad: {js_bool(verify_bad)}}};
+const TASK_ASSISTANT = {js_literal({"ready": assistant_ready, "label": assistant.get("label", "assistant")})};
 let CATALOGUE, ENVIRONMENTS, RUN, HISTORY;
 </script>
+<script src="/question-asker.js"></script>
 <script>{JS}</script>
 </body></html>"""

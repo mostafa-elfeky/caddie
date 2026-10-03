@@ -9,6 +9,7 @@ import uuid
 import bootstrap
 import policy
 import project
+import project_registry
 
 
 def request(path, data=None):
@@ -16,6 +17,7 @@ def request(path, data=None):
     headers={'Content-Type':'application/json','X-Console-Token':policy.token('browser'),
              'X-Console-Project':ident['project_id'],'X-Console-Checkout':ident['checkout_id']}
     url=os.environ.get('CONSOLE_URL','http://localhost:'+os.environ.get('CONSOLE_PORT','7777'))
+    url=project_registry.server_url(project.ROOT,url)
     req=urllib.request.Request(url+path,data=json.dumps(data).encode() if data is not None else None,headers=headers)
     with urllib.request.urlopen(req,timeout=30) as response: return json.load(response)
 

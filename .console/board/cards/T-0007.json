@@ -1,0 +1,25 @@
+{
+  "id": "T-0007",
+  "kind": "task",
+  "sprint": "",
+  "title": "Remove read/write caption from source graph",
+  "status": "done",
+  "notes": "Remove only the read / write label on the source graph workflows→data edge. Preserve connecting edge, nodes, other labels, and service maps. Verify live.\nDone: Sanad Astra/high one-line label rendering change; Raqeeb Sol/high review PASS. Inline JS syntax passed. Live: seven nodes and six edges retained; five other labels remain, read/write absent.",
+  "owner": "",
+  "priority": "",
+  "cases": [],
+  "created": "2026-10-02T20:11:05Z",
+  "updated": "2026-10-02T20:13:57Z",
+  "moves": [
+    {
+      "to": "doing",
+      "at": "2026-10-02T20:11:05Z",
+      "by": "Qaid"
+    },
+    {
+      "to": "done",
+      "at": "2026-10-02T20:13:57Z",
+      "by": "Qaid"
+    }
+  ]
+}

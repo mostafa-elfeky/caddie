@@ -111,14 +111,14 @@ console.log(JSON.stringify({simple: metrics('simple'), full: metrics('full')}));
         return json.loads(result.stdout)
 
     @staticmethod
-    def service_summary(services):
+    def service_summary(services, hidden=0):
         function = HOME[HOME.index('function renderServiceSummary'):
                         HOME.index('const topologyStateLabel')]
         script = '''const target = {textContent: ''};
 const $ = () => target;
 const ENV = 'Local';
 const num = value => String(value);
-''' + function + '\nrenderServiceSummary(' + json.dumps(services) + \
+''' + function + '\nrenderServiceSummary(' + json.dumps(services) + ', ' + str(hidden) + \
             '); console.log(target.textContent);'
         result = subprocess.run(
             ['node', '-e', script], capture_output=True, text=True, check=True)
@@ -233,6 +233,18 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
             re.findall(r'data-state="([^"]+)"', legend),
         )
 
+    def test_legend_hides_states_that_are_not_in_the_current_drawing(self):
+        renderer = HOME[HOME.index('function renderTopology'):
+                        HOME.index('function problemsFor')]
+        self.assertIn("const present = new Set(drawn.map(node => node.presentation?.state || 'unchecked'))", renderer)
+        self.assertIn('item.hidden = sourceMap || !present.has(item.dataset.state)', renderer)
+        self.assertIn('.topology-legend span[hidden] { display: none; }', HOME)
+
+    def test_empty_qa_and_production_sets_make_no_success_claim(self):
+        self.assertIn("? cases\n      ? `${num(everRun)} of ${num(cases)} cases have ever been run.`", HOME)
+        self.assertIn("There is nothing to prove yet. Write the first case on the QA board.", HOME)
+        self.assertIn("No production checks are configured.", HOME)
+
     def test_normal_absence_still_renders_state_and_note(self):
         renderer = HOME[HOME.index('function topologyTooltip'):HOME.index('let topologyCloseTimer')]
         self.assertIn("normal_absence: 'not answering, expected off'", HOME)
@@ -339,8 +351,13 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
         self.assertNotIn('.topology-head .topology-view-switch', media)
 
     def test_service_counts_still_come_from_render_service_summary(self):
+        # The map's own renderer produces them, because it is the only code that
+        # knows which view is on screen. The state poll only covers the case
+        # where there is no map at all and the script list is all there is.
+        render = HOME[HOME.index('function renderTopology'):HOME.index('function problemsFor')]
+        self.assertIn('renderServiceSummary(drawn,', render)
         refresh = HOME[HOME.index('async function refreshState'):HOME.index('async function refreshProd')]
-        self.assertIn('renderServiceSummary(s.topology?.nodes || s.scripts || [])', refresh)
+        self.assertIn('if (!s.topology && !current.architecture?.graph) renderServiceSummary(s.scripts || [])', refresh)
 
     def test_service_counts_are_inside_the_map_below_the_drawing(self):
         topology_start = HOME.index('<section class="topology ')
@@ -351,22 +368,23 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
         self.assertLess(counts, topology_end)
         self.assertIn('class="topology-summary"', HOME[canvas:topology_end])
 
-    def test_counts_have_one_producer_and_do_not_change_with_the_view(self):
+    def test_counts_have_one_producer_and_describe_the_view_being_drawn(self):
+        # One producer, still. But the line sits under the drawing, inside the
+        # same card, so it is read as a caption of what is on the screen: while
+        # it counted every declared node, Simple drew six boxes and the caption
+        # said twelve — including "1 normally off" about a node with no box.
+        # It counts what is drawn, and names the remainder, which is also the
+        # only place the Full view is advertised.
         self.assertEqual(1, HOME.count("$('topology-counts').textContent = parts.join(' · ')"))
-        switch = HOME[HOME.index("$('topology-view-switch').addEventListener"):
-                      HOME.index('let topologyResizeTimer')]
-        self.assertNotIn('renderServiceSummary', switch)
-        refresh = HOME[HOME.index('async function refreshState'):HOME.index('async function refreshProd')]
-        self.assertIn('s.topology?.nodes || s.scripts || []', refresh)
         services = [
             {'kind': 'port', 'name': 'One', 'presentation': {'state': 'port_answering'}},
             {'kind': 'port', 'name': 'Two', 'presentation': {'state': 'port_answering'}},
             {'kind': 'external', 'name': 'Three', 'presentation': {'state': 'not_started'}},
         ]
-        simple = self.service_summary(services)
-        full = self.service_summary(services)
-        self.assertEqual('2 ports answering · 1 never started', simple)
-        self.assertEqual(simple, full)
+        self.assertEqual('2 ports answering · 1 never started',
+                         self.service_summary(services))
+        self.assertEqual('2 ports answering · 1 never started · 6 more in Full view',
+                         self.service_summary(services, 6))
 
     def test_local_page_starts_with_the_map_and_has_no_visible_strip_above_it(self):
         topology = HOME.index('<section class="topology ')
@@ -415,7 +433,7 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
 
     def test_simple_is_the_unstored_default_and_switch_does_not_refetch(self):
         self.assertIn("let topologyView = 'simple';", HOME)
-        self.assertIn("localStorage.getItem('console-topology-view')", HOME)
+        self.assertIn("localStorage.getItem(((window.CADDIE_PROJECT_PREFIX||'')+'console-topology-view'))", HOME)
         switch = HOME[HOME.index("$('topology-view-switch').addEventListener"):
                       HOME.index('let topologyResizeTimer')]
         self.assertIn('renderTopology(current.topology)', switch)
@@ -559,7 +577,7 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
 
     def test_board_card_is_first_and_local_overview_stays_three_cards(self):
         board = {
-            'total': 4, 'open': 3,
+            'total': 5, 'open': 3, 'parked': 1,
             'open_columns': [
                 {'id': 'doing', 'title': 'In progress', 'count': 2,
                  'one': 'in progress', 'many': 'in progress'},
@@ -578,7 +596,7 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
         self.assertLess(html.index('<h2>What is being worked on</h2>'),
                         html.index('<h2>What has been proved</h2>'))
         self.assertIn('<a class="action" href="/tasks">Open the board</a>', html)
-        self.assertIn('3 open · 1 needs your review', html)
+        self.assertIn('3 open · 1 needs your review · 1 parked', html)
         self.assertLess(html.index('T-2'), html.index('T-1'))
 
     def test_board_card_uses_shared_loading_and_distinct_empty_states(self):
@@ -625,7 +643,7 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
         renderer = HOME[HOME.index('function renderTopology'):
                         HOME.index('function problemsFor')]
         self.assertIn("$('topology-view-switch').hidden = true", readiness)
-        self.assertIn("$('topology-view-switch').hidden = false", renderer)
+        self.assertIn("$('topology-view-switch').hidden = sourceMap", renderer)
 
     def test_failed_initial_fetch_becomes_an_error_not_an_endless_loader(self):
         initializer = HOME[HOME.index('async function initializeLocalHome'):
@@ -640,7 +658,7 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
         self.assertNotIn('setHomeReadiness(', polls)
         startup = HOME[HOME.rindex('if (IS_PROD) {'):]
         self.assertIn('refreshHomeNow().finally', startup)
-        self.assertIn('setInterval(refreshState, 5000)', startup)
+        self.assertIn('if (!document.hidden) refreshState()', startup)
         self.assertNotIn('setInterval(refreshHomeNow', startup)
 
     def test_board_card_reads_server_summary_without_deriving_card_counts(self):
@@ -706,25 +724,33 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
         self.assertIn('hidden', detail_tag)
         self.assertIn("else $('home-details').remove()", HOME)
 
-    def test_board_lists_at_most_three_in_progress_cards_newest_first(self):
+    def test_board_lists_at_most_five_in_progress_cards_newest_first(self):
         board = {'total': 6, 'open': 6, 'open_columns': [
-            {'id': 'flight', 'title': 'In progress', 'count': 4,
+            {'id': 'doing', 'title': 'In progress', 'count': 4,
              'one': 'in progress', 'many': 'in progress'},
             {'id': 'queue', 'title': 'Queued', 'count': 2,
              'one': 'queued', 'many': 'queued'},
         ]}
         cards = [
-            {'id': 'T-4', 'title': 'Fourth', 'status': 'flight', 'updated': '2026-09-11'},
-            {'id': 'T-2', 'title': 'Second', 'status': 'flight', 'updated': '2026-09-13'},
+            {'id': 'T-6', 'title': 'Sixth', 'status': 'doing', 'updated': '2026-09-09'},
+            {'id': 'T-4', 'title': 'Fourth', 'status': 'doing', 'updated': '2026-09-11'},
+            {'id': 'T-2', 'title': 'Second', 'status': 'doing', 'updated': '2026-09-13'},
             {'id': 'T-X', 'title': 'Not active', 'status': 'queue', 'updated': '2026-09-15'},
-            {'id': 'T-1', 'title': 'First', 'status': 'flight', 'updated': '2026-09-14'},
-            {'id': 'T-3', 'title': 'Third', 'status': 'flight', 'updated': '2026-09-12'},
+            {'id': 'T-1', 'title': 'First', 'status': 'doing', 'updated': '2026-09-14'},
+            {'id': 'T-3', 'title': 'Third', 'status': 'doing', 'updated': '2026-09-12'},
+            {'id': 'T-5', 'title': 'Fifth', 'status': 'doing', 'updated': '2026-09-10'},
+            {'id': 'T-A', 'title': 'Archived', 'status': 'doing', 'updated': '2026-09-16',
+             'archived': True},
         ]
         html = self.builder_overview(board, cards)
-        self.assertLess(html.index('T-1'), html.index('T-2'))
-        self.assertLess(html.index('T-2'), html.index('T-3'))
-        self.assertNotIn('T-4', html)
+        visible = ['T-1', 'T-2', 'T-3', 'T-4', 'T-5']
+        self.assertEqual(sorted(html.index(card_id) for card_id in visible),
+                         [html.index(card_id) for card_id in visible])
+        self.assertNotIn('T-6', html)
         self.assertNotIn('T-X', html)
+        # The count beside this list excludes archived cards, so the list does
+        # too; otherwise a card can be in the list and out of its own tally.
+        self.assertNotIn('T-A', html)
 
     def test_long_board_titles_ellipsize_without_changing_card_height(self):
         title_rule = HOME[HOME.index('.work-title {'):HOME.index('.work-empty {')]
@@ -735,12 +761,17 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
                                                HOME.index('.work-list li:first-child')])
 
     def test_overview_cards_keep_equal_height_in_loading_empty_and_full_states(self):
+        # The floor is the placeholder's, so the page does not jump when data
+        # arrives; a card with nothing more to say is no longer padded out to
+        # it, which is what put a quarter-screen of empty panel above a button.
         overview_rule = HOME[HOME.index('.overview section {'):
                              HOME.index('.areas {')]
-        self.assertIn('min-height: 367px', overview_rule)
+        self.assertIn('.overview section.awaiting { min-height: 300px; }', overview_rule)
+        self.assertNotIn('min-height: 367px', overview_rule)
+        self.assertIn('<section class="awaiting">', HOME)
         readiness = HOME[HOME.index('function renderHomeReadiness'):
                          HOME.index('function setHomeReadiness')]
-        self.assertIn('.map(title => `<section>', readiness)
+        self.assertIn('.map(title => `<section class="awaiting">', readiness)
         self.assertEqual(3, self.builder_overview(None).count('<section>'))
         self.assertEqual(3, self.builder_overview(
             {'total': 0, 'open': 0, 'open_columns': []}).count('<section>'))
@@ -761,8 +792,10 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
         self.assertIn('(current.board?.open_columns || []).filter(column => column.count)', renderer)
 
     def test_board_counts_use_summary_and_fall_back_without_review_column(self):
+        # Found by the column's stable id: renaming the printed title must not
+        # silently empty the card, which title matching would have done.
         with_review = {'total': 3, 'open': 3, 'open_columns': [
-            {'id': 'reviewing', 'title': 'Needs your review', 'count': 2,
+            {'id': 'review', 'title': 'Ready for Mostafa', 'count': 2,
              'one': 'needs your review', 'many': 'need your review'},
         ]}
         self.assertIn('3 open · 2 need your review', self.builder_overview(with_review))
@@ -778,6 +811,7 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
         carry it keeps whatever name it was authored with — which is how the
         Workspace tab spent a while advertising a different tool."""
         for page in sorted(Path(__file__).parent.glob('*.html')):
+            if page.name == 'projects.html': continue  # The project-independent hub owns this page.
             found = re.search(r'<title>([^<]*)</title>', page.read_text()[:4000])
             self.assertIsNotNone(found, '%s has no title' % page.name)
             self.assertTrue(
@@ -791,9 +825,10 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
         for page in sorted(Path(__file__).parent.glob('*.html')):
             self.assertNotIn('Caddie is a provisional', page.read_text(), page.name)
 
-    def test_workspace_uses_shared_page_width_and_gutter(self):
-        studio = Path(__file__).with_name('studio.html').read_text()
-        self.assertIn('max-width:var(--console-page);padding-inline:30px', studio)
+    def test_architecture_and_review_actions_live_on_home(self):
+        self.assertIn('id="analyse-architecture"', HOME)
+        self.assertIn('href="/tasks?column=review">Open Needs your review</a>', HOME)
+        self.assertIn('.overview section { min-width: 0;', HOME)
 
 
 if __name__ == '__main__':

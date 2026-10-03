@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import html
 import os
+import posixpath
 import re
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from urllib.parse import urlparse
+from urllib.parse import urlparse, quote, unquote
 
 import project
 
@@ -62,6 +63,13 @@ def _pinned_paths() -> dict[str, Path]:
         target = (project.ROOT / relative.name).resolve()
         if target.is_relative_to(project_root):
             result[relative.as_posix()] = target
+    import project_references
+    for name in [project_references.INDEX, project_references.TEAM, *project_references.TOPICS.values()]:
+        try:
+            target=project_references._safe(project_root,name)
+        except ValueError:
+            continue
+        if target.is_file(): result[name]=target
     return result
 
 
@@ -180,13 +188,28 @@ def _resolve(requested: str) -> Path:
     return target
 
 
+def _document_links(rendered: str, requested: str) -> str:
+    def link(match):
+        href = html.unescape(match.group(1))
+        url = urlparse(href)
+        if url.scheme or url.netloc or not url.path.endswith('.md'):
+            return match.group(0)
+        target = posixpath.normpath(str(PurePosixPath(requested).parent / unquote(url.path)))
+        try:
+            _resolve(target)
+        except ValueError:
+            return match.group(0)
+        return 'href="?path=' + quote(target, safe='') + '"'
+    return re.sub(r'href="([^"]+)"', link, rendered)
+
+
 def read(requested: str) -> dict:
     path = _resolve(requested)
     content, used, truncated = _read_prefix(path, MAX_FILE_BYTES)
     return {
         "path": requested,
         "content": content,
-        "html": render_markdown(content),
+        "html": _document_links(render_markdown(content), requested),
         "bytes_read": used,
         "truncated": truncated,
         "limit": MAX_FILE_BYTES,
@@ -274,13 +297,17 @@ def render_markdown(source: str) -> str:
         if not line.strip():
             index += 1
             continue
-        fence = re.match(r"^\s*(```+|~~~+)\s*([^ ]*)\s*$", line)
+        fence = re.match(r"^\s{0,3}(`{3,}|~{3,})(.*)$", line)
         if fence:
             marker = fence.group(1)
-            language = fence.group(2)
+            info = fence.group(2).strip()
+            # CommonMark treats the first word as the language. Remaining
+            # words are attributes outside this renderer's supported subset.
+            language = info.split(None, 1)[0] if info else ""
             body = []
             index += 1
-            while index < len(lines) and not re.match(r"^\s*%s\s*$" % re.escape(marker), lines[index]):
+            closing = r"^\s{0,3}%s{%d,}\s*$" % (re.escape(marker[0]), len(marker))
+            while index < len(lines) and not re.match(closing, lines[index]):
                 body.append(lines[index])
                 index += 1
             if index < len(lines):

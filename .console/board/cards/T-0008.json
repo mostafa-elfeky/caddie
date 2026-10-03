@@ -1,0 +1,25 @@
+{
+  "id": "T-0008",
+  "kind": "task",
+  "sprint": "",
+  "title": "Move fullscreen graph control into Architecture header",
+  "status": "done",
+  "notes": "Move floating fullscreen graph button beside Analyse architecture in header. Keep viewer opening latest diagram, one button per render, close focus return, hide without graph, preserve Docs viewer.\nDone: Sanad Astra/high implemented header action slot and stable control reuse; independent Raqeeb Sol/high PASS and inline JS syntax passed. Live: one header button, none over graph; fullscreen opened 7 nodes, close returned focus, no duplicate and no horizontal overflow at390px.",
+  "owner": "",
+  "priority": "",
+  "cases": [],
+  "created": "2026-10-02T20:15:45Z",
+  "updated": "2026-10-02T20:22:37Z",
+  "moves": [
+    {
+      "to": "doing",
+      "at": "2026-10-02T20:15:45Z",
+      "by": "Qaid"
+    },
+    {
+      "to": "done",
+      "at": "2026-10-02T20:22:37Z",
+      "by": "Qaid"
+    }
+  ]
+}

@@ -9,8 +9,50 @@ import re
 from pathlib import Path
 import shlex
 import shutil
+import subprocess
 import tempfile
 import uuid
+
+
+MANIFEST_NAMES = {
+    "package.json", "pubspec.yaml", "pyproject.toml", "requirements.txt",
+    "build.gradle", "build.gradle.kts", "pom.xml", "go.mod", "Cargo.toml",
+    "Dockerfile", "docker-compose.yml", "compose.yaml", "schema.prisma",
+}
+MANIFEST_FILE_BUDGET = 200
+MANIFEST_DEPTH_BUDGET = 8
+MANIFEST_ENUMERATION_BUDGET = 5000
+IGNORED_PARTS = {".git", ".console", "node_modules", "dist", "build", "outputs", "coverage",
+                 ".venv", "__pycache__", "vendor"}
+
+
+def _manifest_paths(root):
+    """Return project declarations with one traversal policy for every ecosystem."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "-c", "-o", "--exclude-standard", "-z"],
+            capture_output=True, timeout=5, check=True)
+        names = result.stdout.decode(errors="replace").split("\0")
+    except (OSError, subprocess.SubprocessError):
+        names = []
+        for parent, dirs, files in os.walk(root):
+            dirs[:] = [name for name in dirs if name.lower() not in IGNORED_PARTS and not name.startswith(".")]
+            names.extend(str((Path(parent) / name).relative_to(root)) for name in files)
+            if len(names) >= MANIFEST_ENUMERATION_BUDGET:
+                break
+    paths = []
+    for name in sorted(dict.fromkeys(names)):
+        relative = Path(name)
+        if (not name or len(relative.parts) > MANIFEST_DEPTH_BUDGET + 1
+                or any(part.lower() in IGNORED_PARTS or part.startswith(".") for part in relative.parts[:-1])
+                or relative.name not in MANIFEST_NAMES):
+            continue
+        path = root / relative
+        if path.is_file() and path.resolve().is_relative_to(root):
+            paths.append(path)
+            if len(paths) >= MANIFEST_FILE_BUDGET:
+                break
+    return paths
 
 
 def write_json(path: Path, value):
@@ -86,13 +128,8 @@ def identity(root):
 def inspect(root):
     root = Path(root).resolve()
     findings, recipes = [], []
-    manifests = [root / "package.json"]
-    for parent in (root / "apps", root / "packages"):
-        if parent.is_dir():
-            manifests.extend(sorted(parent.glob("*/package.json"))[:20])
-    for path in manifests:
-        if not path.is_file() or not path.resolve().is_relative_to(root):
-            continue
+    manifests = _manifest_paths(root)
+    for path in (path for path in manifests if path.name == "package.json"):
         try:
             value = json.loads(path.read_text())
         except (ValueError, OSError):
@@ -131,34 +168,68 @@ def inspect(root):
                     recipe['port'] = preview['preview_port']
                     if isinstance(preview.get('health_path'), str) and preview['health_path'].startswith('/') and not preview['health_path'].startswith('//'):
                         recipe['health_path'] = preview['health_path']
-    if (root / "pubspec.yaml").is_file() and (root / "pubspec.yaml").resolve().is_relative_to(root):
-        content = (root / "pubspec.yaml").read_text(errors="replace")[:100000]
+    for path in (path for path in manifests if path.name == "pubspec.yaml"):
+        relative = str(path.relative_to(root))
+        content = path.read_text(errors="replace")[:100000]
         is_flutter = bool(re.search(r"(?m)^\s+flutter\s*:", content) and re.search(r"sdk\s*:\s*flutter", content))
-        findings.append({"path": "pubspec.yaml", "frameworks": ["flutter"] if is_flutter else ["dart"],
+        findings.append({"path": relative, "frameworks": ["flutter"] if is_flutter else ["dart"],
                          "declarations_digest": hashlib.sha256(content.encode()).hexdigest(),
                          "version_constraints": re.findall(r"(?m)^\s+(?:sdk|flutter):\s*['\"]?([^\n]+)", content)[:5]})
-    if (root / 'pubspec.yaml').is_file() and any('flutter' in f.get('frameworks',[]) for f in findings):
+        if not is_flutter:
+            continue
+        cwd = str(path.parent.relative_to(root))
         for action, command in [('flutter-analyze','flutter analyze --no-pub'),('flutter-test','flutter test --no-pub')]:
-            recipes.append({'id':action,'name':action.replace('-',' ').title(),'role':'check','cmd':command,'cwd':'.','service':False,'env':'Local','group':'Flutter',
-                            'source':'pubspec.yaml','declared_command':'Reviewed Flutter SDK check; does not run pub get','confirm':True,
+            recipe_id = action if cwd == '.' else action + '-' + hashlib.sha256(cwd.encode()).hexdigest()[:8]
+            recipes.append({'id':recipe_id,'name':action.replace('-',' ').title(),'role':'check','cmd':command,'cwd':cwd,'service':False,'env':'Local','group':'Flutter',
+                            'source':relative,'declared_command':'Reviewed Flutter SDK check; does not run pub get','confirm':True,
                             'purpose':'Check the existing Flutter project using its installed dependencies','side_effects':'Executes project analysis/tests; --no-pub prevents dependency fetching.',
                             'recipe_version':'1','compatibility':'Requires installed Flutter SDK and resolved project packages; declared SDK constraints must be checked.'})
-    if (root / 'pyproject.toml').is_file() and (root / 'pyproject.toml').resolve().is_relative_to(root):
-        content=(root/'pyproject.toml').read_text(errors='replace')[:100000]
-        findings.append({'path':'pyproject.toml','frameworks':['python'],'declarations_digest':hashlib.sha256(content.encode()).hexdigest()})
-        tests=root/'tests'
+    for path in (path for path in manifests if path.name in {'pyproject.toml', 'requirements.txt'}):
+        relative = str(path.relative_to(root))
+        content=path.read_text(errors='replace')[:100000]
+        findings.append({'path':relative,'frameworks':['python'],'declarations_digest':hashlib.sha256(content.encode()).hexdigest()})
+        tests=path.parent/'tests'
         if tests.is_dir() and tests.resolve().is_relative_to(root):
             unittest_files=[p for p in sorted(tests.glob('test*.py'))[:10] if p.is_file() and p.resolve().is_relative_to(root) and 'unittest' in p.read_text(errors='replace')[:10000]]
             if unittest_files:
-                python='./.venv/bin/python' if (root/'.venv/bin/python').is_file() else 'python3'
-                recipes.append({'id':'python-unittest','role':'check','name':'Python unittest checks','cmd':python+' -m unittest discover -s tests -v','cwd':'.','service':False,
-                                'env':'Local','group':'Python','source':'pyproject.toml','declared_command':'Discovered unittest imports in tests/','confirm':True,
+                cwd = str(path.parent.relative_to(root))
+                python='./.venv/bin/python' if (path.parent/'.venv/bin/python').is_file() else 'python3'
+                recipe_id = 'python-unittest' if cwd == '.' else 'python-unittest-' + hashlib.sha256(cwd.encode()).hexdigest()[:8]
+                recipes.append({'id':recipe_id,'role':'check','name':'Python unittest checks','cmd':python+' -m unittest discover -s tests -v','cwd':cwd,'service':False,
+                                'env':'Local','group':'Python','source':relative,'declared_command':'Discovered unittest imports in tests/','confirm':True,
                                 'purpose':'Execute the existing standard-library unittest suite','side_effects':'Executes project tests with the selected Python interpreter; no dependency installation.',
                                 'recipe_version':'1','compatibility':'Requires a compatible Python interpreter and already-installed project dependencies.'})
+    for path in (path for path in manifests if path.name in {'build.gradle', 'build.gradle.kts', 'pom.xml'}):
+        relative = str(path.relative_to(root))
+        content = path.read_text(errors='replace')[:100000]
+        lowered = content.lower()
+        frameworks = ['kotlin'] if ('org.jetbrains.kotlin' in lowered or 'kotlin-maven-plugin' in lowered
+                                    or re.search(r'\bkotlin\s*\(', lowered)) else ['java']
+        if 'org.springframework.boot' in lowered or 'spring-boot' in lowered or 'springboot' in lowered:
+            frameworks.append('spring')
+        findings.append({'path': relative, 'frameworks': frameworks,
+                         'declarations_digest': hashlib.sha256(content.encode()).hexdigest()})
+    for path in (path for path in manifests if path.name in {'go.mod', 'Cargo.toml'}):
+        relative = str(path.relative_to(root))
+        content = path.read_text(errors='replace')[:100000]
+        findings.append({'path': relative, 'frameworks': ['go'] if path.name == 'go.mod' else ['rust'],
+                         'declarations_digest': hashlib.sha256(content.encode()).hexdigest()})
+    declaration_categories = {'Dockerfile': 'container', 'docker-compose.yml': 'deployment',
+                              'compose.yaml': 'deployment', 'schema.prisma': 'database'}
+    for path in (path for path in manifests if path.name in declaration_categories):
+        relative = str(path.relative_to(root))
+        content = path.read_text(errors='replace')[:50000]
+        findings.append({'path': relative, 'category': declaration_categories[path.name],
+                         'sha256': hashlib.sha256(content.encode()).hexdigest(),
+                         'technology_markers': [name for name in ('postgresql', 'sqlite', 'mysql', 'redis', 'mongodb') if name in content.lower()]})
+    for finding in findings:
+        finding.setdefault('provenance', 'observed_declaration')
     return {"identity": identity(root), "findings": findings, "recipes": recipes,
             "prerequisites": [{"name": k, "available": shutil.which(k) is not None}
                               for k in ("python3", "node", "npm", "corepack", "git", "flutter")],
-            "note": "Inspection reads manifests only. Review commands before adding or running them."}
+            "manifest_budget": {"max_depth": MANIFEST_DEPTH_BUDGET, "max_files": MANIFEST_FILE_BUDGET,
+                                "fallback_enumeration_limit": MANIFEST_ENUMERATION_BUDGET},
+            "note": "Inspection reads declared manifests only; declarations do not prove that the application works correctly. Review commands before adding or running them."}
 
 
 def main():
@@ -167,7 +238,11 @@ def main():
     parser.add_argument("--name")
     parser.add_argument("--inspect", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(inspect(args.root) if args.inspect else initialize(args.root, args.name), indent=2))
+    result = inspect(args.root) if args.inspect else initialize(args.root, args.name)
+    if not args.inspect:
+        import project_setup
+        result['setup'] = project_setup.prepare(args.root, refresh=True)
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":
