@@ -1,6 +1,6 @@
 <!-- caddie-team -->
 # Team workflow
-Generated from the saved team (revision 26). Edit roles in Caddie Home.
+Generated from the saved team (revision 27). Edit roles in Caddie Home.
 
 Start with Qaid. Read `.console/AI.md` and the relevant topic references before work.
 In a direct Codex or Claude conversation, Qaid coordinates the configured team using available delegation tools. Delegated sessions keep their assigned roles.
@@ -8,11 +8,11 @@ Read this file again before a handoff to pick up saved team changes. Use the spe
 Create or select a task card. Native delegation can happen in the current conversation; Caddie-managed sessions can also launch from Settings → Your assistant → Team sessions.
 
 - Qaid (qaid): Start every conversation here. Write the brief and create the task card. Client: any; model: client default; effort: high.
-- Sanad (sanad_senior): Build the change from the brief. Client: codex; model: gpt-6-astra; effort: high.
-- Raqeeb (raqeeb_senior): Independently verify the change and report the evidence. Client: codex; model: gpt-6-sol; effort: high.
+- Sanad (sanad_senior): Build the change from the brief. Client: claude; model: opus; effort: high.
+- Raqeeb (raqeeb_senior): Independently verify the change and report the evidence. Client: claude; model: sonnet; effort: high.
 - Katib (katib): Update the docs when a documented contract changes. Client: codex; model: gpt-6-astra; effort: model default.
-- Sanad (sanad_junior): Build the change from the brief. Client: codex; model: client default; effort: model default.
-- Raqeeb (raqeeb_junior): Independently verify the change and report the evidence. Client: codex; model: gpt-6-luna; effort: high.
+- Sanad (sanad_junior): Build the change from the brief. Client: claude; model: sonnet; effort: high.
+- Raqeeb (raqeeb_junior): Independently verify the change and report the evidence. Client: claude; model: sonnet; effort: medium.
 
 ## Checkpoints
 Caddie-bound sessions: use console_read workspace/help for exact tools. Register via console_session, acquire the task claim, then read workspace/workflow with task_id for expected_revision.
