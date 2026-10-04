@@ -13,12 +13,62 @@ ROLE_KIND = {'qaid':'observer', 'sanad_senior':'builder', 'sanad_junior':'builde
 STEPS = ('brief', 'implementation', 'documentation', 'verification')
 
 
+def katib_enabled(conn=None):
+    """With Katib off there is no separate documentation step; Sanad covers it.
+    Inside a transaction, pass its connection so the read does not wait on it."""
+    saved = (w.get(conn,'team','project') or {'roles':team.DEFAULT_ROLES}) if conn else team.state()
+    return next(role for role in saved['roles'] if role['id'] == 'katib').get('enabled', True)
+
+
+def running_team_sessions():
+    """Team-role launches still running in this project's worker. Call with runner.RUNS_LOCK held."""
+    import runner
+    return [run for run in runner.RUNS.values() if getattr(run, 'team_config', None) and not run.done]
+
+
+# One token per launch call that passed the limit and is still starting; guarded by runner.RUNS_LOCK.
+_RESERVED = set()
+
+
+def gate_parallel(saved):
+    """Refuse a team launch that would exceed the team's parallel limit. Call with runner.RUNS_LOCK
+    held, passing a team already read, so no database read happens under the lock."""
+    limit = saved.get('max_parallel', team.DEFAULT_MAX_PARALLEL)
+    running = len(running_team_sessions()) + len(_RESERVED)
+    if running >= limit:
+        raise ValueError(f'{running} team {"session is" if running == 1 else "sessions are"} already running and the team allows '
+                         f'{limit} at once. Wait for one to finish or raise the parallel limit in Team.')
+
+
+def reserve_slot():
+    """Hold one parallel slot for a launch before anything about it is written, so a
+    refused launch leaves no records. Returns a token unique to this call; release
+    exactly that token once the run is registered or the start failed, so a second
+    start of the same plan can never free the first one's slot."""
+    import runner, uuid
+    saved = team.state()  # read before the lock; stop and poll also take RUNS_LOCK
+    token = uuid.uuid4().hex
+    with runner.RUNS_LOCK:
+        gate_parallel(saved)
+        _RESERVED.add(token)
+    return token
+
+
+def release_slot(token):
+    """Call with runner.RUNS_LOCK held."""
+    _RESERVED.discard(token)
+
+
 def resolve(args):
     role_id = args.get('team_role')
     if role_id not in ROLE_KIND:
         raise ValueError('Choose one of the six project team roles')
     saved = team.state()
     role = next(r for r in saved['roles'] if r['id'] == role_id)
+    if not role.get('enabled', True):
+        raise ValueError(role['name']+' · '+role['level']+' is switched off in Team; switch it on or choose another role')
+    import runner
+    with runner.RUNS_LOCK: gate_parallel(saved)
     client = role['agent'] if role['agent'] != 'any' else args.get('client', 'codex')
     if client not in ('codex', 'claude'):
         raise ValueError('This role uses an unsupported client; configure Codex or Claude in Team before launching')
@@ -47,7 +97,9 @@ def gate_launch(task_id, contract):
         raise ValueError('Launch Qaid first to record the brief for this task card')
     if role in ('katib','raqeeb_senior','raqeeb_junior') and not state.get('implementation'):
         raise ValueError('Sanad must record implementation before documentation or verification')
-    if role.startswith('raqeeb') and state['implementation'].get('contracts_changed') and not state.get('documentation'):
+    if role == 'katib' and not katib_enabled():
+        raise ValueError('Katib is switched off in Team; Sanad updates documentation during implementation')
+    if role.startswith('raqeeb') and state['implementation'].get('contracts_changed') and not state.get('documentation') and katib_enabled():
         raise ValueError('Katib must record changed documentation before the final verification')
     prerequisites=[] if role=='qaid' else ['brief']
     if role=='katib' or role.startswith('raqeeb'): prerequisites.append('implementation')
@@ -125,6 +177,7 @@ def read(task_id):
     state['runs']=[{'id':row['id'],'role':row['requested']['name']+' · '+row['requested']['level'],
                     'status':run_meta(row['id']).get('status','unavailable'),
                     'config':run_meta(row['id']).get('team_config') or {'requested':row['requested'],'observed':{},'status':'unverified','note':'Runtime metadata unavailable.'}} for row in launches]
+    state['katib_enabled'] = katib_enabled()
     if state.get('managed'):
         state['blockers'] = blockers(state)
         state['ready'] = not state['blockers']
@@ -160,7 +213,7 @@ def blockers(state):
             if meta.get('status')!='ok': missing.append(step+' session must finish successfully')
             if (meta.get('team_config') or {}).get('status')=='mismatch': missing.append(step+' configuration mismatch')
     implementation = state.get('implementation',{})
-    if implementation.get('contracts_changed') and not state.get('documentation'):
+    if implementation.get('contracts_changed') and not state.get('documentation') and katib_enabled():
         missing.append('documentation required because a contract changed')
     verification = state.get('verification')
     if verification:
@@ -212,7 +265,7 @@ def record(conn, args):
             if not implementation: raise ValueError('Sanad must record implementation first')
             if step == 'documentation': state.pop('verification',None)
             if step == 'verification':
-                if implementation['contracts_changed'] and not state.get('documentation'): raise ValueError('Katib must record documentation first')
+                if implementation['contracts_changed'] and not state.get('documentation') and katib_enabled(conn): raise ValueError('Katib must record documentation first')
                 if session['id']==implementation['session_id'] or run.id==implementation['run_id']: raise ValueError('Verification must use a separate session')
                 if args.get('outcome') not in ('pass','fail'): raise ValueError('Verification needs pass or fail')
                 entry.update(outcome=args['outcome'], evidence=w._required(args,'evidence',4000),snapshot=w.snapshot())

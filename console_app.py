@@ -84,7 +84,11 @@ def read(domain, section='state', args=None):
     if domain=='project':
         if section=='state': return state()
         if section=='identity': return w.identity()
-        if section=='team': return {**team.state(include_options=True),'instructions':team.instructions_status()}
+        if section=='team':
+            # Reading the team keeps TEAM.md current; only a failed write is reported back.
+            saved=team.state(include_options=True)
+            instructions,sync=team.current_instructions(saved)
+            return {**saved,'instructions':instructions,**({'instruction_sync':sync} if sync else {})}
         if section=='inspect':
             result=bootstrap.inspect(project.ROOT)
             result['digest']=hashlib.sha256(json.dumps(result['recipes'],sort_keys=True).encode()).hexdigest()
@@ -306,17 +310,36 @@ def launch(args,actor):
         if any(plan['snapshot'].get(key)!=current.get(key) for key in ('revision','fingerprint','file_count','paths')):
             raise ValueError('Project files changed after the launch review; review again')
         policy.authorize(plan['script'],approval=args.get('approval'),consume=False)
-        with w.database() as conn:
-            latest=w.get(conn,'launch_plan',plan['id'])
-            if latest.get('run_id') or latest.get('launch_state')=='reserved': raise ValueError('This launch plan already has an execution reservation')
-            w.put(conn,'launch_plan',plan['id'],{**latest,'launch_state':'reserved'})
-        policy.authorize(plan['script'],approval=args.get('approval'))
-        run=runner.Run(plan['script']);run.task_id=plan['task_id'];run.snapshot=plan['snapshot'];run.env_extra['CADDIE_RUN_ID']=run.id
-        with w.database() as conn:
-            if plan.get('team_config'): team_workflow.bind_run(conn,run,plan['team_config'])
-            w.put(conn,'launch_plan',plan['id'],{**plan,'run_id':run.id})
-        with runner.RUNS_LOCK: runner.RUNS[run.id]=run
-        run.start()
+        # A team launch takes its parallel slot before the plan, approval, run folder
+        # or team records are touched, so a launch refused at the limit leaves nothing.
+        slot=team_workflow.reserve_slot() if plan.get('team_config') else None
+        try:
+            with w.database() as conn:
+                latest=w.get(conn,'launch_plan',plan['id'])
+                if latest.get('run_id') or latest.get('launch_state')=='reserved': raise ValueError('This launch plan already has an execution reservation')
+                w.put(conn,'launch_plan',plan['id'],{**latest,'launch_state':'reserved'})
+            policy.authorize(plan['script'],approval=args.get('approval'))
+            run=runner.Run(plan['script']);run.task_id=plan['task_id'];run.snapshot=plan['snapshot'];run.env_extra['CADDIE_RUN_ID']=run.id
+            with w.database() as conn:
+                if plan.get('team_config'): team_workflow.bind_run(conn,run,plan['team_config'])
+                w.put(conn,'launch_plan',plan['id'],{**plan,'run_id':run.id})
+            with runner.RUNS_LOCK:
+                runner.RUNS[run.id]=run
+                if slot: team_workflow.release_slot(slot)  # the registered run now holds it
+        except BaseException:
+            if slot:
+                with runner.RUNS_LOCK: team_workflow.release_slot(slot)
+            raise
+        try: run.start()
+        except BaseException as error:
+            # The run is registered: finish it as failed so it stops counting
+            # against the parallel limit and shows why it never started.
+            try:
+                run._append('console: failed to start — %s' % (error or type(error).__name__))
+                run._finish(127)
+            except Exception:
+                run.exit_code=127; run.done=True
+            raise
         return {'run':run.meta(),'status':'launched','note':'Process launch is observed; session registration and cancellation acknowledgement require client events.'}
     import team_workflow
     contract=team_workflow.resolve(args) if args.get('team_role') else None

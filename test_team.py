@@ -121,22 +121,37 @@ class TeamInstructionsCase(unittest.TestCase):
         self.assertEqual({'state':'current','file_revision':1,'saved_revision':1,'path':'.console/TEAM.md'},
                          console_app.read('project','team')['instructions'])
 
-    def test_drift_is_reported_and_update_action_repairs_it_preserving_authored_text(self):
+    def test_reading_the_team_repairs_drift_and_preserves_authored_text(self):
         self.save()
         roles=copy.deepcopy(team.DEFAULT_ROLES); roles[0].update(agent='codex')
-        # A team file left behind at revision 1 while the saved team moved on to 2.
+        # A team file left behind at revision 1 while the saved team moved on to 2 (e.g. after a pull).
         stale=self.team_file().read_text()
         self.save(roles,revision=1)
         self.team_file().write_text('Authored before\n'+stale+'Authored after\n')
-        info=console_app.read('project','team')['instructions']
+        info=team.instructions_status()  # the status check itself never writes
         self.assertEqual(('stale',1,2),(info['state'],info['file_revision'],info['saved_revision']))
-        result=self.sync()
-        self.assertEqual((True,'updated',2),(result['instruction_sync']['ok'],result['instruction_sync']['team'],result['revision']))
-        self.assertEqual('current',result['instructions']['state'])
+        read=console_app.read('project','team')
+        self.assertEqual(('current',True,'updated'),(read['instructions']['state'],read['instruction_sync']['ok'],read['instruction_sync']['team']))
         text=self.team_file().read_text()
         self.assertIn('(revision 2)',text); self.assertIn('Authored before',text); self.assertIn('Authored after',text)
         self.assertEqual(1,text.count('<!-- caddie-team -->'))
+        again=console_app.read('project','team')
+        self.assertEqual('current',again['instructions']['state']); self.assertNotIn('instruction_sync',again)
         self.assertEqual('current',self.sync()['instruction_sync']['team'])
+
+    def test_reading_the_team_writes_a_missing_section_and_reports_a_failed_write(self):
+        self.team_file().write_text('Only authored guidance\n')
+        read=console_app.read('project','team')
+        self.assertEqual('current',read['instructions']['state'])
+        text=self.team_file().read_text()
+        self.assertTrue(text.startswith('Only authored guidance\n')); self.assertEqual(1,text.count(project_references.TEAM_START))
+        self.team_file().write_text('Only authored guidance\n')
+        with patch('project_references.sync_team',side_effect=OSError('read-only')):
+            failed=console_app.read('project','team')
+        self.assertEqual(('missing',False),(failed['instructions']['state'],failed['instruction_sync']['ok']))
+        self.assertIn('read-only',failed['instruction_sync']['error'])
+        self.assertEqual(0,failed['revision'])
+        self.assertEqual('current',self.sync()['instructions']['state'])
 
     def test_hand_edited_section_at_same_revision_and_missing_section_are_not_current(self):
         self.save()
@@ -172,7 +187,12 @@ class TeamInstructionsCase(unittest.TestCase):
         for name,content in broken.items():
             with self.subTest(name):
                 self.team_file().write_text(content)
-                self.assertEqual('missing',team.instructions_status()['state'])
+                info=team.instructions_status()
+                self.assertEqual(('error','malformed_markers'),(info['state'],info['reason']))
+                # Reading the team never applies the repair rule: it would drop text between markers.
+                read=console_app.read('project','team')
+                self.assertEqual(('error',False),(read['instructions']['state'],'instruction_sync' in read))
+                self.assertEqual(content,self.team_file().read_text())
                 first=self.sync()
                 self.assertEqual(('updated','current'),(first['instruction_sync']['team'],first['instructions']['state']))
                 once=self.team_file().read_bytes(); text=once.decode()
@@ -182,9 +202,90 @@ class TeamInstructionsCase(unittest.TestCase):
                 self.assertEqual(('current','current'),(again['instruction_sync']['team'],again['instructions']['state']))
                 self.assertEqual(once,self.team_file().read_bytes())
 
+    def test_concurrent_reads_keep_authored_text_and_one_section(self):
+        import threading
+        for i in range(40):
+            authored='Authored guidance '+str(i)+'\n'+'x'*4000+'\n'
+            self.team_file().write_text(authored)
+            errors=[]
+            def read():
+                try: console_app.read('project','team')
+                except Exception as error: errors.append(error)
+            threads=[threading.Thread(target=read) for _ in range(6)]
+            for thread in threads: thread.start()
+            for thread in threads: thread.join()
+            text=self.team_file().read_text()
+            self.assertEqual([],errors)
+            self.assertTrue(text.startswith(authored),i)
+            self.assertEqual((1,1),(text.count(project_references.TEAM_START),text.count(project_references.TEAM_END)))
+        self.assertEqual([],list(self.team_file().parent.glob('.TEAM.md.*.tmp')))
+
     def test_only_a_user_can_update_team_instructions(self):
         with self.assertRaisesRegex(ValueError,'requires a user action'): self.sync('agent')
         with self.assertRaisesRegex(ValueError,'identity mismatch'):
             console_app.mutate('project','team.sync_instructions',{'project_id':'other','checkout_id':'other'})
+
+
+class TeamSwitchesAndLimitCase(unittest.TestCase):
+    """Roles can be switched off (core roles stay on) and one team-wide limit caps parallel sessions."""
+    setUp, tearDown, save = TeamCase.setUp, TeamCase.tearDown, TeamCase.save
+    def roles(self, **off):
+        roles=copy.deepcopy(team.DEFAULT_ROLES)
+        for role in roles:
+            if role['id'] in off: role['enabled']=off[role['id']]
+        return roles
+
+    def test_defaults_and_legacy_records_read_as_enabled_with_limit_two(self):
+        state=team.state()
+        self.assertEqual(2,state['max_parallel']); self.assertTrue(all(r['enabled'] for r in state['roles']))
+        legacy=[{k:v for k,v in r.items() if k!='enabled'} for r in copy.deepcopy(team.DEFAULT_ROLES)]
+        with w.database() as conn: w.put(conn,'team','project',{'roles':legacy})
+        state=team.state()
+        self.assertEqual((1,2),(state['revision'],state['max_parallel'])); self.assertTrue(all(r['enabled'] for r in state['roles']))
+
+    def test_juniors_and_katib_switch_off_keeping_their_settings(self):
+        roles=self.roles(sanad_junior=False,raqeeb_junior=False,katib=False)
+        roles[4].update(agent='claude',model='opus',effort='high')
+        self.save(roles)
+        saved={r['id']:r for r in team.state()['roles']}
+        self.assertEqual([False,False,False],[saved[i]['enabled'] for i in ('sanad_junior','raqeeb_junior','katib')])
+        self.assertEqual(('claude','opus','high'),(saved['sanad_junior']['agent'],saved['sanad_junior']['model'],saved['sanad_junior']['effort']))
+        text=(self.root/project_references.TEAM).read_text()
+        self.assertIn('- Sanad (sanad_junior): off. Do not delegate to this role.',text)
+        self.assertIn('Katib is off: there is no separate documentation checkpoint. Sanad updates the affected documentation',text)
+        self.save([{**r,'enabled':True} for r in team.state()['roles']],1)
+        self.assertEqual(('claude','opus'),(team.state()['roles'][4]['agent'],team.state()['roles'][4]['model']))
+        self.assertNotIn('off. Do not delegate',(self.root/project_references.TEAM).read_text())
+
+    def test_core_roles_stay_on(self):
+        for off,message in [({'qaid':False},'Qaid leads every task'),
+                            ({'sanad_senior':False,'sanad_junior':False},'at least one Sanad'),
+                            ({'raqeeb_senior':False,'raqeeb_junior':False},'at least one Raqeeb')]:
+            with self.subTest(off=off),self.assertRaisesRegex(ValueError,message): self.save(self.roles(**off))
+        for value in ('no',0,None):
+            roles=self.roles(); roles[4]['enabled']=value
+            with self.subTest(enabled=value),self.assertRaisesRegex(ValueError,'on/off'): self.save(roles)
+        self.assertEqual(0,team.state()['revision'])
+        self.save(self.roles(sanad_senior=False,raqeeb_junior=False))
+        self.assertEqual(1,team.state()['revision'])
+
+    def test_parallel_limit_is_validated_saved_and_revision_checked(self):
+        for value in (0,11,1.5,'3',True,None):
+            with self.subTest(value=value),self.assertRaisesRegex(ValueError,'Parallel limit'): self.save(max_parallel=value)
+        self.assertEqual(0,team.state()['revision'])
+        self.save(max_parallel=10)
+        self.assertEqual(10,team.state()['max_parallel'])
+        self.assertIn('at most 10 team sessions run at the same time',(self.root/project_references.TEAM).read_text())
+        with self.assertRaisesRegex(ValueError,'Stale revision'): self.save(revision=0,max_parallel=1)
+        self.save(revision=1,max_parallel=1)
+        self.assertIn('at most 1 team session runs at the same time',(self.root/project_references.TEAM).read_text())
+
+    def test_an_older_page_keeps_saved_switches_and_limit(self):
+        self.save(self.roles(katib=False),max_parallel=4)
+        old=[{k:v for k,v in r.items() if k!='enabled'} for r in copy.deepcopy(team.DEFAULT_ROLES)]
+        old[0]['name']='Lead'
+        self.save(old,1)
+        state=team.state()
+        self.assertEqual((4,False,'Lead'),(state['max_parallel'],state['roles'][3]['enabled'],state['roles'][0]['name']))
 
 if __name__ == '__main__': unittest.main()

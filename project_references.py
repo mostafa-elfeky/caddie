@@ -1,6 +1,9 @@
 """A short project reference index and bounded, topic-specific AI context."""
 from pathlib import Path
+import os
 import re
+import threading
+import uuid
 
 INDEX = '.console/AI.md'
 INDEX_TEXT = '# AI quick reference\nRead only what this task needs. Links are relative to this file.\n\n- Architecture or service connections: [architecture](references/architecture.md).\n- UI, design or frontend skills: [UI](references/ui.md).\n- Backend, APIs or database changes: [backend](references/backend.md).\n- Features, fixes or repository conventions: [development](references/development.md).\n- Tests or verification: [testing](references/testing.md).\n- Team roles or handoffs: [team](TEAM.md).\n\nFollow the user and project instructions. After changes, update only the affected reference with verified facts.\n'
@@ -10,6 +13,23 @@ TOPICS = {'backend':'.console/references/backend.md', 'architecture':'.console/r
           'development':'.console/references/development.md', 'testing':'.console/references/testing.md'}
 BEGIN = '<!-- caddie-project-references -->'
 END = '<!-- /caddie-project-references -->'
+# Every read-modify-write of TEAM.md, AGENTS.md/CLAUDE.md and the index holds this
+# lock; Home reads the team from several request threads at once.
+_WRITE_LOCK = threading.RLock()
+
+
+def _write(path, text):
+    """Replace a file in one step: write a sibling temp file, then os.replace, so a
+    reader or a crash never sees a truncated file. Keeps the existing file's mode."""
+    path = Path(path)
+    temp = path.with_name('.'+path.name+'.'+uuid.uuid4().hex+'.tmp')
+    try:
+        with temp.open('x',encoding='utf-8',newline='') as stream: stream.write(text)
+        if path.exists(): os.chmod(temp, path.stat().st_mode & 0o7777)
+        os.replace(temp, path)
+    except BaseException:
+        temp.unlink(missing_ok=True)
+        raise
 
 
 def _safe(root, relative):
@@ -121,19 +141,21 @@ Update this reference when the verification workflow changes. Store concise comm
     for name,path in destinations.items():
         if path.exists() and not path.is_file():
             raise ValueError('Reference path is not a file: '+name)
-    for name,path in destinations.items():
-        if not path.exists():
-            path.parent.mkdir(parents=True,exist_ok=True)
-            with path.open('x',encoding='utf-8') as stream:stream.write(templates[name])
-            created.append(name)
-    index_path=destinations[INDEX]
-    current=index_path.read_text()
-    legacy_team='- Team roles, model/effort and workflow checkpoints: [team](TEAM.md).'
-    if current.strip() in (LEGACY_INDEX.strip(), LEGACY_INDEX.strip()+'\n\n'+legacy_team):
-        index_path.write_text(INDEX_TEXT)
-    elif '(references/backend.md)' not in current:
-        index_path.write_text(current.rstrip()+'\n\n- Backend, APIs or database changes: [backend](references/backend.md).\n')
-    instructions=sync_team(root)
+    # Same lock and one-step replacement as every other reference write.
+    with _WRITE_LOCK:
+        for name,path in destinations.items():
+            if not path.exists():
+                path.parent.mkdir(parents=True,exist_ok=True)
+                _write(path,templates[name])
+                created.append(name)
+        index_path=destinations[INDEX]
+        current=index_path.read_text()
+        legacy_team='- Team roles, model/effort and workflow checkpoints: [team](TEAM.md).'
+        if current.strip() in (LEGACY_INDEX.strip(), LEGACY_INDEX.strip()+'\n\n'+legacy_team):
+            _write(index_path,INDEX_TEXT)
+        elif '(references/backend.md)' not in current:
+            _write(index_path,current.rstrip()+'\n\n- Backend, APIs or database changes: [backend](references/backend.md).\n')
+        instructions=sync_team(root)
     pointers.extend(instructions['updated'])
     skipped.extend(instructions['skipped'])
     return {'index':INDEX,'files':[INDEX,*TOPICS.values()],'created':created,'instruction_files':pointers,'skipped':skipped}
@@ -141,7 +163,10 @@ Update this reference when the verification workflow changes. Store concise comm
 
 def sync_instructions(root):
     """Maintain only Caddie's marked startup block; never replace user rules."""
-    root=Path(root).resolve()
+    with _WRITE_LOCK: return _sync_instructions(Path(root).resolve())
+
+
+def _sync_instructions(root):
     block=BEGIN+"""
 Read `.console/AI.md` before project work; load only relevant references.
 Direct user conversations start as Qaid: write the brief/card and coordinate the team. Delegated sessions keep their explicitly assigned role.
@@ -165,7 +190,7 @@ Follow user instructions and project rules. Maintain only the affected reference
         else:
             result=content+('\n\n' if content else '')+block+'\n'
         if result!=content:
-            with path.open('w',encoding='utf-8',newline='') as stream: stream.write(result)
+            _write(path,result)
             updated.append(name)
     return {'updated':updated,'skipped':skipped}
 
@@ -212,6 +237,10 @@ def _team_span(content):
     return markers[0].start(), markers[-1].end(), valid
 
 
+MALFORMED = ('TEAM.md has duplicated, reversed or unpaired Caddie team markers. Retry repairs the team section '
+             'and replaces everything between the first and the last marker.')
+
+
 def _saved_team(root):
     """The team record from the project's own workspace database, or the defaults."""
     import json, sqlite3
@@ -233,17 +262,31 @@ def _team_block(saved):
              'In a direct Codex or Claude conversation, Qaid coordinates the configured team using available delegation tools. Delegated sessions keep their assigned roles.',
              'Read this file again before a handoff to pick up saved team changes. Use the specified provider, model and effort when supported; report unavailable settings without silently substituting.',
              'Create or select a task card. Native delegation can happen in the current conversation; Caddie-managed sessions can also launch from Settings → Your assistant → Team sessions.', '']
+    limit = saved.get('max_parallel', 2)
+    enabled = lambda role_id: next((role.get('enabled', True) for role in saved['roles'] if role['id'] == role_id), True)
+    lines.append('Parallel limit: at most '+str(limit)+' team '+('session runs' if limit == 1 else 'sessions run')+' at the same time. '
+                 'In a native conversation, run at most '+str(limit)+' delegated '+('session' if limit == 1 else 'sessions')+' at once; '
+                 'Caddie-managed launches count every running team session and refuse more.')
+    if not all(role.get('enabled', True) for role in saved['roles']):
+        lines.append('Roles marked off are switched off in Caddie: do not delegate to them, and Caddie will not launch them.')
+    lines.append('')
     for role in saved['roles']:
         clean = lambda value: str(value).replace('\n',' ').replace('\r',' ')
+        if not role.get('enabled', True):
+            lines.append('- '+clean(role['name'])+' ('+role['id']+'): off. Do not delegate to this role.')
+            continue
         lines.append('- '+clean(role['name'])+' ('+role['id']+'): '+clean(role['responsibility'])+
                      ' Client: '+clean(role['agent'])+'; model: '+clean(role.get('model') or 'client default')+
                      '; effort: '+clean(role.get('effort') or 'model default')+'.')
+    documentation = ('- Katib: step documentation when contracts_changed is true. Cite the documentation updated before final verification.'
+                     if enabled('katib') else
+                     '- Katib is off: there is no separate documentation checkpoint. Sanad updates the affected documentation as part of implementation and says so in the implementation summary.')
     lines += ['', '## Checkpoints',
               'Caddie-bound sessions: use console_read workspace/help for exact tools. Register via console_session, acquire the task claim, then read workspace/workflow with task_id for expected_revision.',
               'Use console_workflow checkpoint.record with your session credentials, task_id, expected_revision, step and summary:',
               '- Qaid: step brief. Write the scope, acceptance criteria and constraints against the task card.',
               '- Sanad: step implementation, contracts_changed true/false. Build only after the brief. Summarize actual changes and checks; explain the documentation decision.',
-              '- Katib: step documentation when contracts_changed is true. Cite the documentation updated before final verification.',
+              documentation,
               '- Raqeeb: step verification, outcome pass/fail, evidence with actual commands, results and tested scope. Use a fresh session. Never claim human acceptance.',
               'Release the claim before handing off. Changed briefs invalidate downstream checkpoints; changed files invalidate verification. Team-managed cards cannot move to done until the gates pass.',
               '', '## Configuration boundaries',
@@ -261,30 +304,38 @@ def team_status(root, saved=None):
     status = {'path':TEAM,'saved_revision':saved['revision'],'file_revision':None}
     content = path.read_text() if path.is_file() else ''
     span = _team_span(content)
-    if not span or not span[2]:
+    if not span:
         return {**status,'state':'missing'}
+    if not span[2]:
+        # Repairing would drop text between the markers, so it is never done silently.
+        return {**status,'state':'error','reason':'malformed_markers','error':MALFORMED}
     current = content[span[0]:span[1]]
     found = _TEAM_REVISION.search(current)
     if found: status['file_revision'] = int(found.group(1))
     return {**status,'state':'current' if current == _team_block(saved) else 'stale'}
 
 
-def sync_team(root, saved=None):
-    """Update only Caddie's marked team section; preserve all authored instructions."""
+def sync_team(root, saved=None, repair=True):
+    """Update only Caddie's marked team section; preserve all authored instructions.
+    With repair=False (automatic syncs), malformed markers are left untouched and
+    reported as 'malformed'; only an explicit repair replaces first-to-last marker."""
     root = Path(root).resolve()
     if saved is None: saved = _saved_team(root)
-    path = _safe(root,TEAM); path.parent.mkdir(parents=True,exist_ok=True)
-    content = path.read_text() if path.exists() else ''
-    block = _team_block(saved)
-    span = _team_span(content)
-    if span: content = content[:span[0]]+block+content[span[1]:]
-    else: content += ('\n\n' if content else '')+block+'\n'
-    team_changed = not path.exists() or path.read_text()!=content
-    if team_changed: path.write_text(content)
-    index = _safe(root,INDEX)
-    if index.exists():
-        text = index.read_text()
-        if '(TEAM.md)' not in text:
-            index.write_text(text.rstrip()+'\n\n- Team roles, model/effort and workflow checkpoints: [team](TEAM.md).\n')
-
-    return {**sync_instructions(root),'team':'updated' if team_changed else 'current','revision':saved['revision']}
+    with _WRITE_LOCK:
+        path = _safe(root,TEAM); path.parent.mkdir(parents=True,exist_ok=True)
+        original = path.read_text() if path.exists() else None
+        content = original or ''
+        block = _team_block(saved)
+        span = _team_span(content)
+        if span and not span[2] and not repair:
+            return {'updated':[],'skipped':[],'team':'malformed','revision':saved['revision']}
+        if span: content = content[:span[0]]+block+content[span[1]:]
+        else: content += ('\n\n' if content else '')+block+'\n'
+        team_changed = original != content
+        if team_changed: _write(path,content)
+        index = _safe(root,INDEX)
+        if index.exists():
+            text = index.read_text()
+            if '(TEAM.md)' not in text:
+                _write(index,text.rstrip()+'\n\n- Team roles, model/effort and workflow checkpoints: [team](TEAM.md).\n')
+        return {**sync_instructions(root),'team':'updated' if team_changed else 'current','revision':saved['revision']}

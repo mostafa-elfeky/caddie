@@ -828,6 +828,16 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
         for page in sorted(Path(__file__).parent.glob('*.html')):
             self.assertNotIn('Caddie is a provisional', page.read_text(), page.name)
 
+    def test_team_header_sets_the_parallel_limit_and_syncs_instructions_by_itself(self):
+        team_js = (Path(__file__).parent / 'team.js').read_text()
+        self.assertNotIn('Update team instructions', HOME)
+        self.assertIn('<label class="team-limit" id="team-limit" for="team-max-parallel" hidden>Agents at once', HOME)
+        self.assertEqual(10, HOME[HOME.index('id="team-max-parallel"'):HOME.index('</select>', HOME.index('id="team-max-parallel"'))].count('<option'))
+        # The instructions line is shown only for a failed write; the button under it retries.
+        self.assertIn('el(\'team-instructions\').hidden = !problem', team_js)
+        self.assertIn('role="switch"', team_js)
+        self.assertIn("{max_parallel:value}", team_js)
+
     def test_architecture_and_review_actions_live_on_home(self):
         self.assertIn('id="analyse-architecture"', HOME)
         self.assertIn('href="/tasks?column=review">Open Needs your review</a>', HOME)

@@ -13,18 +13,18 @@
     if (!response.ok || result.error) throw new Error(result.error || 'Could not load the team.');
     return result;
   }
-  function instructionsText(info) {
-    if (!info) return '';
-    if (info.state === 'current') return 'Team instructions are up to date.';
-    if (info.state === 'error') return 'Could not check TEAM.md. ' + info.error;
-    if (info.state === 'missing') return 'TEAM.md has no team section; saved team is revision ' + info.saved_revision + '.';
-    if (info.file_revision !== null && info.file_revision !== info.saved_revision) return 'TEAM.md is from revision ' + info.file_revision + '; saved team is ' + info.saved_revision + '.';
-    return 'TEAM.md differs from the saved team (revision ' + info.saved_revision + ').';
+  // TEAM.md follows the saved team by itself (on save and whenever the team is
+  // read). Nothing is shown while that works; a failed write gets a quiet line and Retry.
+  function instructionsProblem(info, sync) {
+    if (sync && !sync.ok) return sync.error;
+    if (info?.state === 'error') return info.reason === 'malformed_markers' ? info.error : 'Could not check TEAM.md. ' + info.error;
+    return '';
   }
-  function renderInstructions(info) {
-    el('team-instructions').hidden = !info;
-    el('team-instructions-state').textContent = instructionsText(info);
-    el('team-instructions-state').dataset.state = info?.state || '';
+  function renderInstructions(info, sync) {
+    const problem = instructionsProblem(info, sync);
+    el('team-instructions').hidden = !problem;
+    el('team-instructions-state').textContent = problem;
+    el('team-instructions-state').dataset.state = problem ? 'error' : '';
   }
   // Empty when TEAM.md was written; otherwise the sentence the status line should carry.
   function syncProblem(sync) {
@@ -37,11 +37,11 @@
     busy = true; el('team-instructions-sync').disabled = true; status('Updating team instructions…');
     try {
       const result = await request('team.sync_instructions', {});
-      saved.instructions = result.instructions; renderInstructions(result.instructions);
+      saved.instructions = result.instructions; renderInstructions(result.instructions, result.instruction_sync);
       const sync = result.instruction_sync, problem = syncProblem(sync);
-      if (!sync.ok) status(problem, true);
-      else status((sync.team === 'updated' ? 'Team instructions updated to revision ' + result.revision + '.' : 'Team instructions were already current.') + (problem ? ' ' + problem : ''), Boolean(problem));
-    } catch (error) { status('Team instructions not updated. ' + error.message, true); }
+      if (!sync.ok) status('');
+      else status('Team instructions updated.' + (problem ? ' ' + problem : ''), Boolean(problem));
+    } catch (error) { renderInstructions(null, {ok:false, error:'Team instructions not updated. ' + error.message}); status(''); }
     finally { busy = false; el('team-instructions-sync').disabled = false; }
   }
   // Names only what was saved: "Claude · Opus · High effort". A role left on
@@ -78,15 +78,29 @@
     const known = models.find(item => item.id === role.model);
     return known ? known.efforts : Object.keys(effortLabels).filter(key => key && (role.agent !== 'claude' || key !== 'ultra'));
   }
+  // Qaid has no switch; a Sanad or Raqeeb whose partner is off cannot be switched off either.
+  const coreGroups = [[['sanad_senior','sanad_junior'],'Keep at least one Sanad switched on to build changes.'],
+                      [['raqeeb_senior','raqeeb_junior'],'Keep at least one Raqeeb switched on to verify changes.']];
+  function lockReason(id) {
+    const role = saved.roles.find(item => item.id === id);
+    if (role.enabled === false) return '';
+    const group = coreGroups.find(([ids]) => ids.includes(id));
+    return group && group[0].every(other => other === id || saved.roles.find(item => item.id === other).enabled === false) ? group[1] : '';
+  }
+  function roleSwitch(id, name, off) {
+    if (id === 'qaid') return '';
+    const lock = lockReason(id);
+    return `<button type="button" class="team-switch" role="switch" id="toggle-${id}" data-toggle-role="${id}" aria-checked="${!off}" aria-label="${escape(name)}"${lock ? ` aria-disabled="true" title="${escape(lock)}"` : ''}><span class="team-switch-track" aria-hidden="true"></span><span class="team-switch-label" aria-hidden="true">${off ? 'Off' : 'On'}</span></button>`;
+  }
   function card(id) {
-    const role = saved.roles.find(item => item.id === id), name = `${role.name}, ${role.level}`;
+    const role = saved.roles.find(item => item.id === id), name = `${role.name}, ${role.level}`, off = role.enabled === false;
     const custom = role.model && !models.some(item => item.id === role.model);
     const options = models.filter(item => item.client === role.agent).map(item => `<option value="${escape(item.id)}" ${role.model === item.id ? 'selected' : ''}>${escape(item.label)}</option>`).join('');
     const efforts = effortsFor(role), config = modelLabel(role);
-    return `<article class="team-person${selected === id || quick === id ? ' is-selected' : ''}" aria-label="${escape(name)}">
-      <div class="team-person-head"><strong>${escape(role.name)}</strong><span class="team-level">${id === 'qaid' ? 'Start here' : escape(role.level)}</span></div>
+    return `<article class="team-person${selected === id || quick === id ? ' is-selected' : ''}${off ? ' is-off' : ''}" aria-label="${escape(name)}${off ? ', off' : ''}">
+      <div class="team-person-head"><strong>${escape(role.name)}</strong><span class="team-person-meta"><span class="team-level">${id === 'qaid' ? 'Start here' : escape(role.level)}</span>${off ? '<span class="team-off">Off</span>' : ''}</span></div>
       <div class="team-duty">${escape(role.responsibility)}</div>
-      <div class="team-person-foot"><span class="team-config${config.isDefault ? ' is-default' : ''}">${escape(config.text)}</span><button type="button" id="edit-${id}" data-quick-edit="${id}" aria-expanded="${quick === id}" aria-controls="preferences-${id}" aria-label="Edit preferences for ${escape(name)}">Edit</button></div>
+      <div class="team-person-foot"><span class="team-config${config.isDefault ? ' is-default' : ''}">${escape(config.text)}</span><div class="team-person-actions">${roleSwitch(id, name, off)}<button type="button" id="edit-${id}" data-quick-edit="${id}" aria-expanded="${quick === id}" aria-controls="preferences-${id}" aria-label="Edit preferences for ${escape(name)}">Edit</button></div></div>
       <div class="team-quick-controls" id="preferences-${id}" ${quick === id ? '' : 'hidden'}>
         <label class="team-provider">Provider<select id="provider-${id}" data-quick-role="${id}" data-field="provider" aria-label="Provider for ${escape(name)}">${[['any','Choose provider'],['codex','OpenAI / Codex'],['claude','Anthropic / Claude'],['other','Other / custom']].map(([value,label]) => `<option value="${value}" ${role.agent === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
         <label>Model<select id="model-${id}" data-quick-role="${id}" data-field="model" aria-label="Model for ${escape(name)}" ${role.agent === 'any' ? 'disabled' : ''}><option value="" ${!role.model ? 'selected' : ''}>${escape(role.agent === 'any' ? 'Choose provider first' : labels[role.agent]+' default')}</option>${options}<option value="__custom__" ${custom ? 'selected' : ''}>Custom model…</option></select></label>
@@ -122,10 +136,29 @@
       saved = await request('team.save',{roles:saved.roles.map(role => role.id === id ? next : role),expected_revision:saved.revision});
       succeeded = true;
       if (selected === id) { el('team-agent').value = next.agent; el('team-custom').value = next.custom_agent; toggleCustom(); modelFields(next.model,next.effort); }
-      const problem = syncProblem(saved.instruction_sync); renderInstructions(saved.instructions);
+      const problem = syncProblem(saved.instruction_sync); renderInstructions(saved.instructions, saved.instruction_sync);
       status(previous.name+' · '+previous.level+' saved.'+(problem ? ' '+problem : ''), Boolean(problem)); el('team-retry').hidden = true;
     } catch (error) { status('Change not saved. '+error.message+' Reload team if another session changed it.',true); el('team-retry').hidden = false; }
     finally { busy = false; enabled.forEach(input => input.disabled = false); if (selected === id) effortFields(el('team-effort').value); el('team-roster').removeAttribute('aria-busy'); render(!succeeded); el(field+'-'+id)?.focus(); }
+  }
+  // Switches and the parallel limit save the whole team, revision-checked like any edit.
+  async function saveTeam(roles, extra, done, focusId) {
+    if (busy) return;
+    if (dirty() || quickDirty()) {
+      render(); el(focusId)?.focus();
+      status(dirty() ? 'Save or cancel the role details before changing the team.' : 'Apply your custom text or choose Done to discard it before changing the team.', true); return;
+    }
+    let succeeded = false;
+    busy = true; el('team-roster').setAttribute('aria-busy','true');
+    const enabled = [...el('project-team').querySelectorAll('button,input,textarea,select')].filter(input => !input.disabled);
+    enabled.forEach(input => input.disabled = true); status('Saving team…');
+    try {
+      saved = await request('team.save',{roles,expected_revision:saved.revision,...extra});
+      succeeded = true;
+      const problem = syncProblem(saved.instruction_sync); renderInstructions(saved.instructions, saved.instruction_sync);
+      status(done+(problem ? ' '+problem : ''), Boolean(problem)); el('team-retry').hidden = true;
+    } catch (error) { status('Change not saved. '+error.message+' Reload team if another session changed it.',true); el('team-retry').hidden = false; }
+    finally { busy = false; enabled.forEach(input => input.disabled = false); el('team-roster').removeAttribute('aria-busy'); render(!succeeded); el(focusId)?.focus(); }
   }
   function render(preserveCustom = true) {
     const customDrafts = quick && preserveCustom && el('provider-name-'+quick) ? ['provider-name','custom-model'].map(prefix => ({prefix, value:el(prefix+'-'+quick).value, visible:!el((prefix === 'provider-name' ? 'provider-custom' : 'custom')+'-'+quick).hidden})) : [];
@@ -139,6 +172,7 @@
     }
     el('team-form').hidden = !selected;
     el('team-layout').classList.toggle('is-editing', Boolean(selected));
+    el('team-max-parallel').value = String(saved.max_parallel ?? 2); el('team-limit').hidden = false;
   }
   function toggleCustom() {
     const other = el('team-agent').value === 'other';
@@ -185,7 +219,7 @@
   }
   async function load() {
     if (busy) return; busy = true; el('team-retry').disabled = true; status('Loading team…');
-    try { saved = await request('team'); models = saved.model_options || []; selected = null; quick = null; render(); renderInstructions(saved.instructions); status(''); el('team-retry').hidden = true; }
+    try { saved = await request('team'); models = saved.model_options || []; selected = null; quick = null; render(); renderInstructions(saved.instructions, saved.instruction_sync); status(''); el('team-retry').hidden = true; }
     catch (error) { status(error.message,true); el('team-retry').hidden = false; el('team-roster').toggleAttribute('data-failed', !saved); }
     finally { busy = false; el('team-retry').disabled = false; }
   }
@@ -242,10 +276,22 @@
     el('team-save').textContent = 'Saving…'; status('Saving role…'); el('team-retry').hidden = true;
     try {
       saved = await request('team.save',{roles,expected_revision:saved.revision}); selected = null; render();
-      const problem = syncProblem(saved.instruction_sync); renderInstructions(saved.instructions); status('Role saved.'+(problem ? ' '+problem : ''), Boolean(problem));
+      const problem = syncProblem(saved.instruction_sync); renderInstructions(saved.instructions, saved.instruction_sync); status('Role saved.'+(problem ? ' '+problem : ''), Boolean(problem));
       el('team-roster').querySelector(`[data-role="${id}"]`).focus();
     } catch (error) { status(error.message + ' Your edits are still here. Reload team to discard them and load the latest version.',true); el('team-retry').hidden = false; }
     finally { busy = false; enabled.forEach(input => input.disabled = false); el('team-form').removeAttribute('aria-busy'); el('team-save').textContent = 'Save role'; }
+  });
+  el('team-roster').addEventListener('click', event => {
+    const button = event.target.closest('[data-toggle-role]'); if (!button || busy) return;
+    const id = button.dataset.toggleRole, role = saved.roles.find(item => item.id === id);
+    if (button.getAttribute('aria-disabled') === 'true') { status(lockReason(id)); return; }
+    const on = role.enabled === false;
+    saveTeam(saved.roles.map(item => item.id === id ? {...item, enabled:on} : item), {}, `${role.name} · ${role.level} switched ${on ? 'on' : 'off'}.`, 'toggle-'+id);
+  });
+  el('team-max-parallel').addEventListener('change', event => {
+    const value = Number(event.target.value);
+    if (value === saved.max_parallel) return;
+    saveTeam(saved.roles, {max_parallel:value}, `Up to ${value} team ${value === 1 ? 'session' : 'sessions'} can run at once.`, 'team-max-parallel');
   });
   el('team-retry').addEventListener('click',load);
   el('team-instructions-sync').addEventListener('click',syncInstructions);

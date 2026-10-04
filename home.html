@@ -523,7 +523,9 @@
     <header class="team-heading home-section-head"><h2 id="team-title">Team</h2>
       <p class="home-section-note" id="team-status" role="status" aria-live="polite">Loading team…</p>
       <div class="home-section-actions"><button type="button" id="team-retry" hidden>Reload team</button>
-        <div class="team-instructions" id="team-instructions" hidden><p id="team-instructions-state"></p><button type="button" id="team-instructions-sync">Update team instructions</button></div></div>
+        <div class="team-instructions" id="team-instructions" hidden><p id="team-instructions-state" role="alert"></p><button type="button" id="team-instructions-sync">Retry</button></div>
+        <label class="team-limit" id="team-limit" for="team-max-parallel" hidden>Agents at once<select id="team-max-parallel" aria-describedby="team-limit-note"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option></select></label>
+        <span class="visually-hidden" id="team-limit-note">The most team sessions that may run at the same time, for native delegation and Caddie launches.</span></div>
     </header>
     <div class="team-layout" id="team-layout">
       <div id="team-roster"></div>

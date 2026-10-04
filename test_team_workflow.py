@@ -1,4 +1,5 @@
 import copy
+from pathlib import Path
 import json
 import shlex
 import sys
@@ -151,6 +152,122 @@ class TeamWorkflowCase(unittest.TestCase):
         self.save_role(agent='other',custom_agent='Fixture')
         with self.assertRaisesRegex(ValueError,'unsupported'):flow.resolve({'team_role':'qaid'})
         with self.assertRaisesRegex(ValueError,'fresh'):flow.resolve({'team_role':'raqeeb_senior','resume_session':'old'})
+
+    def switch(self, max_parallel=None, **enabled):
+        saved=team.state();roles=copy.deepcopy(saved['roles'])
+        for role in roles:
+            if role['id'] in enabled: role['enabled']=enabled[role['id']]
+        extra={} if max_parallel is None else {'max_parallel':max_parallel}
+        return team.save({**self.ident,'roles':roles,'expected_revision':saved['revision'],**extra})
+
+    def running(self, count):
+        for n in range(count):
+            run=SimpleNamespace(id=f'busy-{n}',team_config={'status':'unverified'},done=False)
+            self.addCleanup(runner.RUNS.pop,run.id,None);runner.RUNS[run.id]=run
+
+    def test_katib_off_means_sanad_covers_documentation_and_katib_cannot_launch(self):
+        self.brief();self.checkpoint('sanad_senior','implementation',contracts_changed=True)
+        self.switch(katib=False)
+        state=flow.read('T-1')
+        self.assertFalse(state['katib_enabled'])
+        self.assertNotIn('documentation required because a contract changed',state['blockers'])
+        with self.assertRaisesRegex(ValueError,'switched off'):flow.resolve({'team_role':'katib'})
+        self.checkpoint('raqeeb_senior','verification',outcome='pass',evidence='Contract tests passed')
+        self.assertTrue(flow.read('T-1')['ready'])
+        self.switch(katib=True)
+        self.assertIn('documentation required because a contract changed',flow.read('T-1')['blockers'])
+
+    def test_a_switched_off_role_is_refused_for_launch(self):
+        self.switch(sanad_junior=False)
+        with self.assertRaisesRegex(ValueError,'Sanad · Junior is switched off'):
+            console_app.launch({'team_role':'sanad_junior','task_id':'T-1','executable':sys.executable},'user')
+        self.assertEqual('sanad_senior',flow.resolve({'team_role':'sanad_senior'})['team_role'])
+
+    def test_parallel_limit_refuses_a_launch_beyond_it_at_review_and_at_start(self):
+        self.running(2)
+        with self.assertRaisesRegex(ValueError,'2 team sessions are already running and the team allows 2'):
+            console_app.launch({'team_role':'qaid','task_id':'T-1','executable':sys.executable},'user')
+        self.switch(max_parallel=3)
+        preview=console_app.launch({'team_role':'qaid','task_id':'T-1','executable':sys.executable},'user')
+        approval=console_app.mutate('project','session.approve',{**self.ident,'plan_id':preview['plan_id'],'digest':preview['review']['digest']})['approval']
+        self.running(3)  # another session started after the review
+        with self.assertRaisesRegex(ValueError,'already running and the team allows 3'):
+            console_app.launch({'preview':False,'plan_id':preview['plan_id'],'approval':approval},'user')
+        for run in list(runner.RUNS.values()):
+            if run.id.startswith('busy-'): run.done=True
+        self.assertEqual('qaid',flow.resolve({'team_role':'qaid'})['team_role'])
+
+    def test_a_launch_refused_at_the_limit_leaves_no_records(self):
+        import hashlib, os
+        self.switch(max_parallel=1)
+        preview=console_app.launch({'team_role':'qaid','task_id':'T-1','executable':sys.executable},'user')
+        approval=console_app.mutate('project','session.approve',{**self.ident,'plan_id':preview['plan_id'],'digest':preview['review']['digest']})['approval']
+        runs_dir=Path(runner.RUNS_DIR); runs_dir.mkdir(parents=True,exist_ok=True)
+        before=(sorted(os.listdir(runs_dir)),os.readlink(runs_dir/'latest') if (runs_dir/'latest').is_symlink() else None)
+        other=flow.reserve_slot()  # another approval is mid-start and holds the only slot
+        self.addCleanup(flow.release_slot,other)
+        with self.assertRaisesRegex(ValueError,'already running and the team allows 1'):
+            console_app.launch({'preview':False,'plan_id':preview['plan_id'],'approval':approval},'user')
+        with w.database() as conn:
+            plan=w.get(conn,'launch_plan',preview['plan_id'])
+            self.assertEqual((None,None),(plan.get('run_id'),plan.get('launch_state')))
+            self.assertEqual([],w.rows(conn,'team_launch'))
+            self.assertFalse(w.get(conn,'approval',hashlib.sha256(approval.encode()).hexdigest())['used'])
+        self.assertFalse(flow.read('T-1')['managed'])
+        self.assertEqual(before,(sorted(os.listdir(runs_dir)),os.readlink(runs_dir/'latest') if (runs_dir/'latest').is_symlink() else None))
+        self.assertEqual({other},flow._RESERVED)
+
+    def approved_plan(self):
+        preview=console_app.launch({'team_role':'qaid','task_id':'T-1','executable':sys.executable},'user')
+        approval=console_app.mutate('project','session.approve',{**self.ident,'plan_id':preview['plan_id'],'digest':preview['review']['digest']})['approval']
+        return {'preview':False,'plan_id':preview['plan_id'],'approval':approval}
+
+    def test_a_second_start_of_the_same_plan_cannot_free_the_first_ones_slot(self):
+        import threading
+        start=self.approved_plan()
+        loser_checked=threading.Event(); loser_go=threading.Event(); winner_in_run=threading.Event(); winner_go=threading.Event()
+        real_reserve=flow.reserve_slot
+        def reserve():
+            if threading.current_thread().name=='loser': loser_checked.set(); loser_go.wait(5)
+            return real_reserve()
+        test=self
+        class HeldRun(runner.Run):
+            def __init__(self,*args,**kwargs):
+                winner_in_run.set(); winner_go.wait(5)  # registered nowhere yet; its slot is only a reservation
+                super().__init__(*args,**kwargs); test.addCleanup(runner.RUNS.pop,self.id,None)
+                self.start=lambda:None  # nothing is executed
+        results={}
+        def launch(name):
+            try: results[name]=console_app.launch(start,'user')['status']
+            except ValueError as error: results[name]=str(error)
+        with patch.object(flow,'reserve_slot',reserve),patch.object(runner,'Run',HeldRun):
+            loser=threading.Thread(target=launch,args=('loser',),name='loser'); loser.start()
+            self.assertTrue(loser_checked.wait(5))  # passed the plan check, not yet reserved
+            winner=threading.Thread(target=launch,args=('winner',),name='winner'); winner.start()
+            self.assertTrue(winner_in_run.wait(5))  # holds a slot and the plan reservation
+            loser_go.set(); loser.join(5)
+            self.assertIn('already has an execution reservation',results['loser'])
+            self.assertEqual(1,len(flow._RESERVED))  # the double click did not free the winner's slot
+            winner_go.set(); winner.join(5)
+        self.assertEqual('launched',results['winner'])
+        self.assertEqual(set(),flow._RESERVED)
+        with runner.RUNS_LOCK: self.assertEqual(1,len(flow.running_team_sessions()))
+
+    def test_a_run_that_fails_to_start_is_finished_and_frees_its_slot(self):
+        start=self.approved_plan()
+        test=self
+        class FailingRun(runner.Run):
+            def __init__(self,*args,**kwargs):
+                super().__init__(*args,**kwargs); test.addCleanup(runner.RUNS.pop,self.id,None)
+            def start(self): raise OSError('cannot spawn')
+        with patch.object(runner,'Run',FailingRun), self.assertRaisesRegex(OSError,'cannot spawn'):
+            console_app.launch(start,'user')
+        with w.database() as conn: plan=w.get(conn,'launch_plan',start['plan_id'])
+        run=runner.RUNS[plan['run_id']]
+        self.assertEqual((True,127),(run.done,run.exit_code))
+        self.assertIn('console: failed to start — cannot spawn',run.lines)
+        with runner.RUNS_LOCK: self.assertEqual([],flow.running_team_sessions())
+        self.assertEqual(set(),flow._RESERVED)
 
     def test_reference_sync_preserves_authored_text(self):
         project_references.ensure(self.root)
