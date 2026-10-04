@@ -1308,11 +1308,16 @@ async function addSuggestion(item, button) {
   } catch (err) {
     if (/proposal changed/i.test(err.message)) {
       await loadSuggestions();
+      // The list was redrawn: land on the same item's "+" if it is still there.
+      const again = $('sugg-body').querySelector('.sugg-row[data-id="' + CSS.escape(item.id) + '"] .add');
+      (again || $('sugg-title')).focus();
       return toast('Suggestions changed. Review them and add again.');
     }
     button.disabled = false;
     button.removeAttribute('aria-busy');
     button.innerHTML = ConsoleIcons.icon('plus');
+    // Disabling the button dropped focus to the page; give it back.
+    button.focus();
     return toast(err.message || 'Could not add it.');
   }
   registryIds = null;   // this change is ours; the reload below covers it
@@ -1335,6 +1340,7 @@ async function changeSuggestion(action, item, button) {
     await postSuggestion(action, { recipe_ids: [item.id] });
   } catch (err) {
     button.disabled = false;
+    button.focus();
     return toast(err.message || 'Could not change it.');
   }
   await loadSuggestions();

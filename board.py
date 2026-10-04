@@ -542,6 +542,10 @@ dialog#detail::backdrop,dialog#add::backdrop{background:rgba(8,12,11,.55)}
 .drop-shot.over{border-color:var(--accent);color:var(--accent)}
 .drop-shot input{display:none}
 .drop-shot label{cursor:pointer;color:var(--accent);text-decoration:underline}
+.board-notice{position:fixed;left:16px;bottom:16px;z-index:60;display:flex;align-items:center;gap:12px;max-width:min(560px,calc(100vw - 32px));
+  padding:10px 12px;border:1px solid var(--fail);border-radius:3px;background:var(--fail-bg);color:var(--ink);
+  font-family:"IBM Plex Mono",monospace;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.board-notice[hidden]{display:none}.board-notice span{min-width:0}.board-notice button{flex:none}
 .lightbox{border:0;padding:0;background:transparent;max-width:96vw;max-height:96vh}
 .lightbox::backdrop{background:rgba(8,12,11,.85)}
 .lightbox img{display:block;max-width:96vw;max-height:96vh;cursor:zoom-out}
@@ -558,6 +562,23 @@ const state = { surface:"all", lane:"all", prio:"all", verdict:"all", ever:"all"
 try { Object.assign(state, JSON.parse(localStorage.getItem("qa-board") || "{}")); } catch (e) {}
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+// A failure is said on the page rather than in a browser popup: a toast that
+// stays for a while and can be dismissed, or, when a modal dialog is open (the
+// page behind it is inert), a one-button Caddie dialog the person acknowledges.
+let boardNoticeTimer = 0;
+function boardNotice(summary, reason) {
+  const modal = document.querySelector("dialog:modal");
+  if (modal) { CaddieConfirm.notify({ title: summary, message: reason || "", buttonLabel: "OK" }); return; }
+  document.getElementById("board-notice-text").textContent = reason ? summary + ": " + reason : summary;
+  const box = document.getElementById("board-notice");
+  box.hidden = false;
+  clearTimeout(boardNoticeTimer);
+  boardNoticeTimer = setTimeout(() => { box.hidden = true; }, 12000);
+}
+document.getElementById("board-notice-dismiss").addEventListener("click", () => {
+  document.getElementById("board-notice").hidden = true;
+});
+
 const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
                           .replace(/`([^`]+)`/g, "<code>$1</code>");
 
@@ -837,7 +858,7 @@ document.addEventListener("click", async ev => {
     });
     document.getElementById(body["case"]).scrollIntoView({ block: "nearest" });
   } catch (e) {
-    alert("Could not record that verdict: " + e.message);
+    boardNotice("Could not record that verdict", e.message);
   } finally {
     btn.disabled = false;
   }
@@ -1149,7 +1170,13 @@ document.addEventListener("click", ev => {
 });
 
 document.getElementById("newrun").addEventListener("click", async () => {
-  const title = prompt("Name this run", new Date().toISOString().slice(0, 10) + " round");
+  const title = await CaddieConfirm.prompt({
+    title: "Name this run", label: "Run name",
+    value: new Date().toISOString().slice(0, 10) + " round",
+    validate: value => value ? "" : "Give the run a name.",
+    confirmLabel: "Create run", cancelLabel: "Cancel",
+    returnFocus: () => document.getElementById("newrun"),
+  });
   if (!title) return;
   const res = await fetch("/api/qa/runs", {
     method: "POST",
@@ -1436,8 +1463,11 @@ function taskCard(t) {
 let OPEN_ID = null;
 
 function shotFigure(id, shot) {
-  return '<figure class="shot"><img src="' + esc(shot.url) + '" alt="' + esc(shot.name) +
-    '" data-zoom="' + esc(shot.url) + '">' +
+  // Built with the project prefix here: an <img> written through innerHTML starts
+  // loading before project-routing.js could rewrite its address.
+  const url = window.caddieURL ? window.caddieURL(shot.url) : shot.url;
+  return '<figure class="shot"><img src="' + esc(url) + '" alt="' + esc(shot.name) +
+    '" data-zoom="' + esc(url) + '">' +
     '<button class="rm" type="button" data-shot="' + esc(shot.name) + '" title="Remove this screenshot">&times;</button>' +
     "<figcaption>" + esc(shot.name) + " &middot; " + Math.max(1, Math.round(shot.bytes / 1024)) +
     " KB</figcaption></figure>";
@@ -1597,7 +1627,7 @@ async function attachShots(id, files) {
       await taskApi("/api/tasks/" + encodeURIComponent(id) + "/shots",
                     { name: file.name || "pasted.png", data: data });
     } catch (e) {
-      alert("Could not attach " + (file.name || "that image") + ": " + e.message);
+      boardNotice("Could not attach " + (file.name || "that image"), e.message);
     }
   }
   await reloadTasks();
@@ -1819,7 +1849,7 @@ async function moveTask(id, status) {
   } catch (e) {
     task.status = before;         // the file is the truth; put it back and say why
     renderTasks();
-    alert("Could not move " + id + ": " + e.message);
+    boardNotice("Could not move " + id, e.message);
   }
 }
 
@@ -1903,7 +1933,7 @@ document.getElementById("sprintsw").addEventListener("submit", async ev => {
       " started \u2014 " + made.moved.length + " card" +
       (made.moved.length === 1 ? "" : "s") + " carried over from the last round.";
   } catch (e) {
-    alert("Could not start that sprint: " + e.message);
+    boardNotice("Could not start that sprint", e.message);
   } finally {
     button.disabled = false;
   }
@@ -1917,7 +1947,7 @@ document.addEventListener("click", ev => {
     tabTo("qa");
     const target = document.getElementById(ref.dataset.case);
     if (target) { location.hash = ref.dataset.case; target.scrollIntoView({ block: "center" }); }
-    else alert(ref.dataset.case + " is not a case in this repository.");
+    else boardNotice(ref.dataset.case + " is not a case in this repository.");
     return;
   }
 
@@ -2000,7 +2030,7 @@ document.getElementById("detail").addEventListener("click", ev => {
     tabTo("qa");
     const target = document.getElementById(ref.dataset.case);
     if (target) { location.hash = ref.dataset.case; target.scrollIntoView({ block: "center" }); }
-    else alert(ref.dataset.case + " is not a case in this repository.");
+    else boardNotice(ref.dataset.case + " is not a case in this repository.");
   }
 });
 
@@ -2070,7 +2100,7 @@ document.addEventListener("click", async ev => {
                   encodeURIComponent(rm.dataset.shot) + "/delete", {});
     await reloadTasks();
     openDetail(OPEN_ID);
-  } catch (e) { alert("Could not remove that screenshot: " + e.message); }
+  } catch (e) { boardNotice("Could not remove that screenshot", e.message); }
 });
 
 document.addEventListener("submit", async ev => {
@@ -2093,7 +2123,7 @@ document.addEventListener("submit", async ev => {
         notes: note + (outcome ? (note ? "\n\n" : "") + "How will you know it works: " + outcome : ""),
         by: "board"
       });
-    } catch (e) { alert("Could not add that task: " + e.message); return; }
+    } catch (e) { boardNotice("Could not add that task", e.message); return; }
     ["t-title", "t-notes", "t-outcome", "t-cases", "t-description"].forEach(id => { document.getElementById(id).value = ""; });
     document.getElementById("task-assist-toggle").checked = false;
     document.getElementById("task-describe").hidden = true;
@@ -2124,7 +2154,7 @@ document.addEventListener("submit", async ev => {
       saved.textContent = "Saved";
       setTimeout(() => { if (saved.isConnected) saved.textContent = ""; }, 2200);
     }
-  } catch (e) { alert("Could not save " + id + ": " + e.message); }
+  } catch (e) { boardNotice("Could not save " + id, e.message); }
 });
 
 document.addEventListener("click", async ev => {
@@ -2136,7 +2166,7 @@ document.addEventListener("click", async ev => {
       await taskApi("/api/tasks/" + encodeURIComponent(id), {archived: archived, by: "board"});
       closeDetail();
       await reloadTasks();
-    } catch (e) { alert("Could not " + (archived ? "archive " : "restore ") + id + ": " + e.message); }
+    } catch (e) { boardNotice("Could not " + (archived ? "archive " : "restore ") + id, e.message); }
     return;
   }
   const del = ev.target.closest("#detail [data-del]");
@@ -2149,7 +2179,7 @@ document.addEventListener("click", async ev => {
     await taskApi("/api/tasks/" + encodeURIComponent(task.id) + "/delete", {});
     closeDetail();
     await reloadTasks();
-  } catch (e) { alert("Could not delete " + task.id + ": " + e.message); }
+  } catch (e) { boardNotice("Could not delete " + task.id, e.message); }
 });
 
 // The catalogue, the run and the history are files in the repository. The page
@@ -2447,6 +2477,9 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
 <dialog id="lightbox" class="lightbox"></dialog>
 
 </main>
+
+<div class="board-notice" id="board-notice" role="alert" hidden><span id="board-notice-text"></span>
+  <button type="button" id="board-notice-dismiss">Dismiss</button></div>
 
 <script>
 const RUN_ID = {js_literal(run["id"])};

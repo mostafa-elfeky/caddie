@@ -44,3 +44,12 @@
 @keyframes cc-in{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:none}}
 @keyframes cc-fade{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.caddie-confirm .cc-btn{transition:none}}
+.caddie-confirm .cc-field{margin:14px 0 0}
+.caddie-confirm .cc-label{display:block;margin:0 0 6px;color:var(--cc-text);font-size:13px;font-weight:600;text-transform:none;letter-spacing:normal}
+.caddie-confirm .cc-input{display:block;width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--cc-line);border-radius:7px;background:#0e1014;color:var(--cc-text);font:13.5px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-transform:none;letter-spacing:normal;transition:border-color 150ms ease}
+.caddie-confirm .cc-input:hover{border-color:var(--cc-accent-line)}
+.caddie-confirm .cc-input:focus-visible{outline:2px solid var(--cc-accent);outline-offset:1px;border-color:var(--cc-accent)}
+.caddie-confirm .cc-input[aria-invalid="true"]{border-color:#f87171}
+.caddie-confirm .cc-error{margin:6px 0 0;color:#f87171;font-size:12.5px;overflow-wrap:anywhere}
+.caddie-confirm .cc-error[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){.caddie-confirm .cc-input{transition:none}}

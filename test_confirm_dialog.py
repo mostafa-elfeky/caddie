@@ -19,7 +19,7 @@ HOME = (HERE / 'home.html').read_text()
 SCRIPTS = (HERE / 'scripts.html').read_text()
 SETTINGS = (HERE / 'settings.html').read_text()
 SERVE = (HERE / 'serve.py').read_text()
-NATIVE_CONFIRM = re.compile(r'(?<![\w$.])(?:window\.)?confirm\s*\(|window\.confirm\b')
+NATIVE_POPUP = re.compile(r'(?<![\w$.])(?:window\.)?(?:confirm|alert|prompt)\s*\(|window\.(?:confirm|alert|prompt)\b')
 
 
 def tasks_page():
@@ -32,12 +32,12 @@ def tasks_page():
 
 
 class NoNativeConfirmTest(unittest.TestCase):
-    def test_no_page_or_script_calls_a_native_confirm(self):
+    def test_no_page_or_script_calls_a_native_popup(self):
         sources = {path.name: path.read_text() for pattern in ('*.html', '*.js') for path in HERE.glob(pattern)}
         sources['board.py'] = (HERE / 'board.py').read_text()
         sources['board page'] = tasks_page()
         self.assertIn('home.html', sources)
-        offenders = {name: NATIVE_CONFIRM.findall(text) for name, text in sources.items() if NATIVE_CONFIRM.search(text)}
+        offenders = {name: NATIVE_POPUP.findall(text) for name, text in sources.items() if NATIVE_POPUP.search(text)}
         self.assertEqual({}, offenders)
 
     def test_the_dialog_itself_never_parses_markup(self):
@@ -70,13 +70,16 @@ class SharedAssetsTest(unittest.TestCase):
 
 class DialogContractTest(unittest.TestCase):
     def test_promise_api_resolves_true_only_from_the_primary_button(self):
-        self.assertIn('window.CaddieConfirm = Object.freeze({ask: ask})', DIALOG_JS)
-        self.assertEqual(1, DIALOG_JS.count('finish(true)'))
+        self.assertIn('window.CaddieConfirm = Object.freeze({', DIALOG_JS)
+        self.assertIn("ask: function (options) { return enqueue('ask', options); }", DIALOG_JS)
+        self.assertEqual(1, DIALOG_JS.count("finish(kind === 'ask' ? true : undefined)"))
+        self.assertEqual(1, DIALOG_JS.count('finish(value)'))
         self.assertIn("primary.addEventListener('click', function () {", DIALOG_JS)
+        self.assertIn("window.CaddieConfirm = Object.freeze({", DIALOG_JS)
         # Escape, the backdrop, Cancel, a stray close and a browser without <dialog> all decline.
-        self.assertIn("root.addEventListener('cancel'", DIALOG_JS)
+        self.assertIn("root.addEventListener('cancel', function (event) { event.preventDefault(); finish(cancelValue); })", DIALOG_JS)
         self.assertIn("root.addEventListener('close'", DIALOG_JS)
-        self.assertIn('if (event.target === root && pressedOnBackdrop) finish(false)', DIALOG_JS)
+        self.assertIn('if (!guarded()) finish(cancelValue);', DIALOG_JS)
         self.assertIn("typeof HTMLDialogElement !== 'function'", DIALOG_JS)
 
     def test_accessibility_and_focus(self):
@@ -91,20 +94,21 @@ class DialogContractTest(unittest.TestCase):
 
     def test_held_keys_and_early_clicks_never_confirm(self):
         # A key held from the press that opened the dialog repeats into it.
-        self.assertIn("event.repeat && (event.key === 'Enter' || event.key === ' ')", DIALOG_JS)
+        self.assertIn('event.repeat && isActivationKey(event)', DIALOG_JS)
         self.assertIn('event.preventDefault(); return; }', DIALOG_JS)
         # The primary ignores clicks for GUARD_MS after opening, and the page
         # underneath ignores the tail of a double-click after closing.
         self.assertIn('var GUARD_MS = 300;', DIALOG_JS)
-        self.assertIn('if (Date.now() - openedAt < GUARD_MS) return;', DIALOG_JS)
+        self.assertIn('function guarded() { return Date.now() - openedAt < GUARD_MS; }', DIALOG_JS)
+        self.assertIn('if (guarded()) return;', DIALOG_JS)
         self.assertIn('var openedAt = Infinity;', DIALOG_JS)
         self.assertLess(DIALOG_JS.index('root.showModal()'), DIALOG_JS.index('openedAt = Date.now();'))
-        self.assertIn('shieldClicks();', DIALOG_JS)
+        self.assertIn('shieldGesture();', DIALOG_JS)
         self.assertIn("'dblclick'", DIALOG_JS)
 
     def test_dialog_resets_page_button_styles(self):
         self.assertIn('text-transform:none;letter-spacing:normal', DIALOG_CSS)
-        self.assertEqual(2, DIALOG_CSS.count('text-transform:none'))
+        self.assertGreaterEqual(DIALOG_CSS.count('text-transform:none'), 2)
 
     def test_tasks_detail_form_buttons_never_submit_the_card_form(self):
         source = (HERE / 'board.py').read_text()
@@ -114,8 +118,38 @@ class DialogContractTest(unittest.TestCase):
         # Only the Save button is a submit; the screenshot remove button once had no type.
         self.assertEqual(['<button class="go" type="submit">'], [b for b in buttons if 'type="button"' not in b])
 
+    def test_backdrop_dismissal_obeys_the_opening_guard(self):
+        # A double-click on the trigger must not dismiss the dialog it opened.
+        click = DIALOG_JS[DIALOG_JS.index("root.addEventListener('click'"):DIALOG_JS.index('if (cancel) cancel.addEventListener')]
+        self.assertIn('event.target === root && pressedOnBackdrop', click)
+        self.assertIn('if (!guarded()) finish(cancelValue);', click)
+        self.assertIn('else focusFirst();', click)
+
+    def test_a_held_key_cannot_reopen_the_trigger_after_close(self):
+        shield = DIALOG_JS[DIALOG_JS.index('function shieldGesture'):DIALOG_JS.index('function text(')]
+        self.assertIn("window.addEventListener('keydown', keydown, true)", shield)
+        self.assertIn("window.addEventListener('keyup', keyup, true)", shield)
+        self.assertIn('if (!event.repeat || !isActivationKey(event)) return;', shield)
+        self.assertIn('event.stopImmediatePropagation()', shield)
+        self.assertIn('function keyup(event) { if (isActivationKey(event)) end(); }', shield)
+
+    def test_prompt_variant_contract(self):
+        self.assertIn('prompt: function (options) { return enqueue(\'prompt\', options); }', DIALOG_JS)
+        self.assertIn('notify: function (options) { return enqueue(\'notify\', options); }', DIALOG_JS)
+        self.assertIn('label.htmlFor = input.id', DIALOG_JS)
+        self.assertIn('input.focus(); input.select(); return;', DIALOG_JS)
+        self.assertIn("event.key === 'Enter' && event.target === input && !event.isComposing", DIALOG_JS)
+        self.assertIn('options.validate(value)', DIALOG_JS)
+        self.assertIn("input.setAttribute('aria-invalid', 'true')", DIALOG_JS)
+        self.assertIn("kind === 'prompt' ? null", DIALOG_JS)
+        # The field is built from text only; the typed value is trimmed before it is returned.
+        self.assertIn('input.value = text(options.value)', DIALOG_JS)
+        self.assertIn('input.value.trim()', DIALOG_JS)
+        for rule in ('.caddie-confirm .cc-input', '.caddie-confirm .cc-label', '.caddie-confirm .cc-error'):
+            self.assertIn(rule, DIALOG_CSS)
+
     def test_one_dialog_at_a_time(self):
-        self.assertIn('queue.then(function () { return show(settings, opener); })', DIALOG_JS)
+        self.assertIn('queue.then(function () { return show(kind, settings, opener); })', DIALOG_JS)
 
     def test_style_handles_tones_motion_and_narrow_screens(self):
         for rule in ('[data-tone="caution"]', '[data-tone="danger"]', 'prefers-reduced-motion:no-preference',
@@ -158,6 +192,31 @@ class CallSiteTest(unittest.TestCase):
         handler = HOME[HOME.index('function askBeforeWarnedLink'):HOME.index("addEventListener('auxclick', askBeforeWarnedLink)")]
         self.assertLess(handler.index('event.preventDefault()'), handler.index('openAfterWarning('))
         self.assertIn("event.button !== 1", handler)
+
+    def test_tasks_errors_use_the_page_not_a_popup_and_the_run_name_uses_the_prompt_dialog(self):
+        source = (HERE / 'board.py').read_text()
+        # One definition and eleven former alert sites.
+        self.assertEqual(12, source.count('boardNotice('))
+        self.assertIn('CaddieConfirm.prompt({', source)
+        self.assertIn('title: "Name this run"', source)
+        self.assertIn('validate: value => value ? "" : "Give the run a name."', source)
+        self.assertIn('document.querySelector("dialog:modal")', source)
+        self.assertIn('CaddieConfirm.notify({', source)
+        self.assertIn('textContent = reason ? summary', source)
+
+    def test_task_screenshots_are_addressed_inside_the_project_from_the_start(self):
+        source = (HERE / 'board.py').read_text()
+        figure = source[source.index('function shotFigure'):source.index('function detailHtml')]
+        self.assertIn('window.caddieURL ? window.caddieURL(shot.url) : shot.url', figure)
+        self.assertNotIn('esc(shot.url)', figure)
+        routing = (HERE / 'project-routing.js').read_text()
+        self.assertIn('window.caddieURL = scoped', routing)
+
+    def test_failed_suggestion_add_returns_focus_to_the_plus_button(self):
+        add = SCRIPTS[SCRIPTS.index('async function addSuggestion'):SCRIPTS.index('async function changeSuggestion')]
+        failure = add[add.index("button.innerHTML = ConsoleIcons.icon('plus');"):add.index('registryIds = null;')]
+        self.assertIn('button.focus();', failure)
+        self.assertLess(failure.index('button.focus();'), failure.index("toast(err.message || 'Could not add it.')"))
 
     def test_settings_refresh_asks_before_discarding_and_declines_with_false(self):
         refresh = SETTINGS[SETTINGS.index('async function refreshSettings'):SETTINGS.index('const refreshSettingsNow')]

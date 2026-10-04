@@ -3,13 +3,13 @@
   "kind": "task",
   "sprint": "",
   "title": "Tasks page drops its last native popups and loads screenshot thumbnails",
-  "status": "doing",
-  "notes": "Brief (Qaid): Finish removing the browser's native popups and fix Tasks screenshot thumbnails.\nFound during T-0011 verification (Raqeeb):\n1. Native alert() remains in board.py (Tasks page) at about lines 840, 1600, 1822, 1906, 1920, 2003, 2073, 2096, 2127, 2139, 2152, and prompt(\"Name this run\") at about 1152 - the same \"localhost:7777 says\" box the user dislikes. Replace alerts with Caddie's existing inline/toast messaging (or CaddieConfirm-style dialog for blocking errors) and the prompt with an in-app text dialog built on the shared confirm-dialog (extend it with an input variant: label, default value, validation, Enter submits, Escape cancels).\n2. Tasks screenshot thumbnails request /api/tasks/<id>/shots/<file> without the /p/<checkout-id> prefix and get 404 (pre-existing at HEAD 59382ad). Likely the <img> is created via innerHTML and the browser fetches before project-routing.js rewrites it; build the URL with the project prefix (or create the element and set src after routing).\nAcceptance: no native alert(/prompt(/confirm( in any page or generated HTML (static test); thumbnails load under /p/<id>/ with zero 404s; keyboard and focus behaviour like T-0011; live check at 1440/390.\nDepends on T-0011 (confirm-dialog.js).\n3. Dialog follow-ups from T-0011 verification: (a) a double-click on a trigger (e.g. Run, a warned Home node) dismisses its own dialog because backdrop dismissal is not covered by the 300ms opening guard - apply the guard to backdrop dismissal; (b) holding Enter on the primary or Cancel past the 300ms click shield re-triggers the focused trigger and re-opens the dialog (no action is performed) - ignore repeat keydowns on the returned trigger until keyup. Note in ui.md that the primary silently ignores activation for 300ms after opening.\n4. Run page Suggestions: after a failed Add, keyboard focus falls to BODY (the disabled + loses focus and is restored without refocus, scripts.html addSuggestion failure path) - refocus the restored button.",
+  "status": "done",
+  "notes": "Brief (Qaid): Finish removing the browser's native popups and fix Tasks screenshot thumbnails.\nFound during T-0011 verification (Raqeeb):\n1. Native alert() remains in board.py (Tasks page) at about lines 840, 1600, 1822, 1906, 1920, 2003, 2073, 2096, 2127, 2139, 2152, and prompt(\"Name this run\") at about 1152 - the same \"localhost:7777 says\" box the user dislikes. Replace alerts with Caddie's existing inline/toast messaging (or CaddieConfirm-style dialog for blocking errors) and the prompt with an in-app text dialog built on the shared confirm-dialog (extend it with an input variant: label, default value, validation, Enter submits, Escape cancels).\n2. Tasks screenshot thumbnails request /api/tasks/<id>/shots/<file> without the /p/<checkout-id> prefix and get 404 (pre-existing at HEAD 59382ad). Likely the <img> is created via innerHTML and the browser fetches before project-routing.js rewrites it; build the URL with the project prefix (or create the element and set src after routing).\nAcceptance: no native alert(/prompt(/confirm( in any page or generated HTML (static test); thumbnails load under /p/<id>/ with zero 404s; keyboard and focus behaviour like T-0011; live check at 1440/390.\nDepends on T-0011 (confirm-dialog.js).\n3. Dialog follow-ups from T-0011 verification: (a) a double-click on a trigger (e.g. Run, a warned Home node) dismisses its own dialog because backdrop dismissal is not covered by the 300ms opening guard - apply the guard to backdrop dismissal; (b) holding Enter on the primary or Cancel past the 300ms click shield re-triggers the focused trigger and re-opens the dialog (no action is performed) - ignore repeat keydowns on the returned trigger until keyup. Note in ui.md that the primary silently ignores activation for 300ms after opening.\n4. Run page Suggestions: after a failed Add, keyboard focus falls to BODY (the disabled + loses focus and is restored without refocus, scripts.html addSuggestion failure path) - refocus the restored button.\nDone: junior Sanad (Claude Sonnet) built (CaddieConfirm.prompt and .notify, boardNotice toast for the 11 alerts, prefixed thumbnail URLs, backdrop guard, held-key shield after close, Suggestions refocus incl. failed Dismiss/Show again). Raqeeb (Claude Sonnet) PASS: no native alert/prompt/confirm in any source or rendered page; hostile error and run-name text literal; the after-close key shield only affects auto-repeat on activatable elements (typing in fields unaffected, 10s expiry, no leaked listeners), with a negative control that reopens without it; thumbnails 200 under /p/<id>/; a real QA verdict 400 showed the toast; 673 tests (only the known env flake). Qaid corrected three ui.md lines (shield scope and expiry, stale thumbnail note, verdict check). Noted, not fixed: focus falls to the page after an attach failure notice (the file input is hidden); a zero-interval synthetic double-click can queue two Run approvals (human timing does not); verdict failure text shows the raw JSON body; Tasks page favicon 404. contracts_changed false.",
   "owner": "",
   "priority": "",
   "cases": [],
   "created": "2026-10-04T03:09:41Z",
-  "updated": "2026-10-04T12:15:48Z",
+  "updated": "2026-10-04T12:45:54Z",
   "moves": [
     {
       "to": "todo",
@@ -19,6 +19,11 @@
     {
       "to": "doing",
       "at": "2026-10-04T12:15:48Z",
+      "by": "Qaid"
+    },
+    {
+      "to": "done",
+      "at": "2026-10-04T12:45:54Z",
       "by": "Qaid"
     }
   ]
