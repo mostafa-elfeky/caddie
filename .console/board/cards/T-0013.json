@@ -1,0 +1,20 @@
+{
+  "id": "T-0013",
+  "kind": "task",
+  "sprint": "",
+  "title": "Tasks page drops its last native popups and loads screenshot thumbnails",
+  "status": "todo",
+  "notes": "Brief (Qaid): Finish removing the browser's native popups and fix Tasks screenshot thumbnails.\nFound during T-0011 verification (Raqeeb):\n1. Native alert() remains in board.py (Tasks page) at about lines 840, 1600, 1822, 1906, 1920, 2003, 2073, 2096, 2127, 2139, 2152, and prompt(\"Name this run\") at about 1152 - the same \"localhost:7777 says\" box the user dislikes. Replace alerts with Caddie's existing inline/toast messaging (or CaddieConfirm-style dialog for blocking errors) and the prompt with an in-app text dialog built on the shared confirm-dialog (extend it with an input variant: label, default value, validation, Enter submits, Escape cancels).\n2. Tasks screenshot thumbnails request /api/tasks/<id>/shots/<file> without the /p/<checkout-id> prefix and get 404 (pre-existing at HEAD 59382ad). Likely the <img> is created via innerHTML and the browser fetches before project-routing.js rewrites it; build the URL with the project prefix (or create the element and set src after routing).\nAcceptance: no native alert(/prompt(/confirm( in any page or generated HTML (static test); thumbnails load under /p/<id>/ with zero 404s; keyboard and focus behaviour like T-0011; live check at 1440/390.\nDepends on T-0011 (confirm-dialog.js).",
+  "owner": "",
+  "priority": "",
+  "cases": [],
+  "created": "2026-10-04T03:09:41Z",
+  "updated": "2026-10-04T03:09:41Z",
+  "moves": [
+    {
+      "to": "todo",
+      "at": "2026-10-04T03:09:41Z",
+      "by": "Qaid"
+    }
+  ]
+}
