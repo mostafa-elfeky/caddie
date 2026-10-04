@@ -1,0 +1,20 @@
+{
+  "id": "T-0011",
+  "kind": "task",
+  "sprint": "",
+  "title": "Confirmations use a Caddie dialog instead of the browser popup",
+  "status": "todo",
+  "notes": "Brief (Qaid): Replace the browser's native confirm popups with one Caddie-styled confirmation dialog.\nUser decision: keep confirmations where they matter, but in Caddie's own style (the native \"localhost:7777 says\" box is disliked). The update-local action itself no longer asks (scripts.json confirm false, handled with the update-local fix).\nScope: one shared, reusable dialog (e.g. confirm-dialog.js + .css, served like folder-picker.js/css) used by every current native confirm(): scripts.html:664 (Run approval: name, environment, side effects, exact command shown in monospace), home.html:1295 and :1849 (topology warnings), settings.html:60 (discard unsaved changes). Promise-based API; returns false on Cancel/Escape/backdrop click.\nDesign: matches the established dark UI and T-0009's button style; clear title and primary action label (e.g. \"Run\", \"Discard changes\") instead of OK; Production/destructive actions use a caution-styled primary; long commands wrap/scroll inside the dialog.\nBehaviour: focus moves into the dialog (primary or Cancel per risk; Cancel for Production/destructive), focus trapped while open, Escape cancels, focus returns to the trigger, accessible role=dialog/alertdialog with labelled title and description, honours reduced motion, works at 390px with no overflow. Approval semantics unchanged: approval is still requested from the server only after the user confirms.\nAcceptance: no window.confirm/confirm( left in pages; tests updated/added (including test_settings_page/test_home expectations that mention confirm, and a check that pages include the shared dialog); node --check; live check of all four call sites at 1440/390 (keyboard only and mouse), zero console errors.\nDepends on T-0010 (shares home.html/settings.html) - start after T-0010 is committed.",
+  "owner": "",
+  "priority": "",
+  "cases": [],
+  "created": "2026-10-04T00:36:59Z",
+  "updated": "2026-10-04T00:36:59Z",
+  "moves": [
+    {
+      "to": "todo",
+      "at": "2026-10-04T00:36:59Z",
+      "by": "Qaid"
+    }
+  ]
+}
