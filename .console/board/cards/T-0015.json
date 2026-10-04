@@ -1,0 +1,20 @@
+{
+  "id": "T-0015",
+  "kind": "task",
+  "sprint": "",
+  "title": "Repository follows the standard Python project layout",
+  "status": "doing",
+  "notes": "Brief (Qaid): Restructure the repository to the standard Python project layout. User: \"I don't like how this project is structured, all folders are on the root; check the best practice of Python and apply it.\"\nTarget layout (PyPA src layout, stdlib only, no new dependencies):\n  pyproject.toml            - name caddie, requires-python, no dependencies, setuptools src layout, package data for web assets and bundled skills, [project.scripts] entry points where they fit\n  src/caddie/__init__.py, __main__.py\n  src/caddie/*.py           - every application module (imports converted to package imports; no sys.path hacks inside modules except a documented launcher shim if strictly needed)\n  src/caddie/web/           - all *.html, *.css, *.js served to the browser\n  src/caddie/bundled_skills/\n  tests/                    - all test_*.py; one documented command runs the suite without installing (e.g. PYTHONPATH=src python3 -m unittest discover -s tests)\n  docs/                     - PRODUCT.md, USER_GUIDE.md\n  root keeps only: README.md, LICENSE, AGENTS.md, CLAUDE.md, Dockerfile, .gitignore, .dockerignore, pyproject.toml, and the two user-facing launchers ./console and ./update-local (unchanged usage).\nUse git mv so history follows the files. Grouping modules into subpackages is optional; prefer a flat caddie package now unless grouping is trivial and safe.\nMust keep working (find every path assumption: __file__-relative paths, HERE/ENGINE constants, page/asset paths in serve.py and hub.py, subprocess spawns of serve.py/hub.py, public_package RUNTIME list and zip layout, Dockerfile CMD, bootstrap/suggestions \"is the Caddie engine\" detection, architecture_graph source references, tests that read files by path, the Arabic-character scan, docs links):\n- ./console all subcommands and --project; hub on 7777 spawning per-project workers; every page, asset, API; the Run page action Update and restart Caddie.\n- Upgrade from the CURRENT layout: a user running the old layout clicks Update and restart Caddie (old worker runs ./update-local --detach, git merge replaces files, the detached phase runs the NEW update-local --restart-only). The new update-local must stop this checkout's old-layout processes ($HERE/hub.py, $HERE/serve.py) as well as new-layout ones, then start the new hub; process matching must still identify only THIS checkout's processes (include the checkout path in the spawned command line).\n- MCP: Claude/Codex registrations created by Caddie point at <checkout>/mcp_server.py (agent.py, console_app.py connection instructions). After the move these break - detect a stale registration and tell the user clearly how to reconnect (Settings), or update it if Caddie owns it; report which.\n- Project data in each project's .console/ and the projects registry are untouched; the Caddie repo's own .console/ stays at the root.\n- public_package build/demo still produce a working archive; Dockerfile still builds and runs.\nDocs: README (layout, how to run, how to test), docs/*, .console references (architecture.md file inventory, development.md, testing.md command), AGENTS.md/CLAUDE.md only if they reference paths.\nAcceptance: root contains only the files listed above (plus .console/ and .git); full suite passes from the new tests/ location with the same test count (673) except the known env flake; python3 -m compileall src passes; ./console serve works from a fresh clone; old-layout -> new-layout upgrade via the Run page action verified end to end in a disposable checkout; pip install -e . (if pip available) works and the entry points run; no behaviour change.",
+  "owner": "",
+  "priority": "",
+  "cases": [],
+  "created": "2026-10-04T13:09:12Z",
+  "updated": "2026-10-04T13:09:12Z",
+  "moves": [
+    {
+      "to": "doing",
+      "at": "2026-10-04T13:09:12Z",
+      "by": "Qaid"
+    }
+  ]
+}
