@@ -30,6 +30,10 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# The caddie package, run as a folder: `"$PY" "$CADDIE" <program> ...` (see src/caddie/__main__.py).
+# Its absolute path stays on the process command line, which is how ./update-local finds
+# this checkout's hub and workers.
+CADDIE="$HERE/src/caddie"
 
 # --project <path> anywhere in the arguments picks the project, and is removed
 # before the subcommand sees it. Everything downstream reads the environment.
@@ -48,24 +52,24 @@ LEGACY_PROJECT_VAR="COCKPIT_""PROJECT"
 PROJECT_ROOT="${CADDIE_PROJECT:-${!LEGACY_PROJECT_VAR:-$PWD}}"
 
 if [[ "${1:-serve}" == "state" && -z "${CONSOLE_URL:-}" ]]; then
-  BASE="$("$PY" "$HERE/project_registry.py" url "$PROJECT_ROOT")"
+  BASE="$("$PY" "$CADDIE" project_registry url "$PROJECT_ROOT")"
 fi
 
 case "${1:-serve}" in
   url)
-    exec "$PY" "$HERE/project_registry.py" url "$PROJECT_ROOT" ;;
+    exec "$PY" "$CADDIE" project_registry url "$PROJECT_ROOT" ;;
 
   init)
-    exec "$PY" "$HERE/bootstrap.py" "$PROJECT_ROOT" "${@:2}" ;;
+    exec "$PY" "$CADDIE" bootstrap "$PROJECT_ROOT" "${@:2}" ;;
 
   inspect)
-    exec "$PY" "$HERE/bootstrap.py" "$PROJECT_ROOT" --inspect ;;
+    exec "$PY" "$CADDIE" bootstrap "$PROJECT_ROOT" --inspect ;;
 
   serve)
     if [[ -z "${CADDIE_PROJECT:-${!LEGACY_PROJECT_VAR:-}}" ]]; then
-      exec "$PY" "$HERE/hub.py" "${@:2}"
+      exec "$PY" "$CADDIE" hub "${@:2}"
     fi
-    exec "$PY" "$HERE/project_registry.py" open "$PROJECT_ROOT" "${@:2}" ;;
+    exec "$PY" "$CADDIE" project_registry open "$PROJECT_ROOT" "${@:2}" ;;
 
   state)
     # One call, straight from the running console: ports, QA, open cards.
@@ -75,8 +79,8 @@ case "${1:-serve}" in
 
   scripts)
     "$PY" -c "
-import sys; sys.path.insert(0, '$HERE')
-import runner
+import sys; sys.path.insert(0, '$HERE/src')
+from caddie import runner
 want = '${2:-}'.lower()
 for s in runner.load_scripts():
     where = f\"{s.get('env','Local')}/{s.get('group','')}\"
@@ -86,25 +90,24 @@ for s in runner.load_scripts():
     print(f\"{s['id']:<22} {where:<24} {port:<7} {s.get('name','')}\")" ;;
 
   run)
-    exec "$PY" "$HERE/cli_client.py" run "${@:2}" ;;
+    exec "$PY" "$CADDIE" cli_client run "${@:2}" ;;
 
   package)
-    exec "$PY" "$HERE/public_package.py" build "${@:2}" ;;
+    exec "$PY" "$CADDIE" public_package build "${@:2}" ;;
 
   demo)
-    exec "$PY" "$HERE/public_package.py" demo "${@:2}" ;;
+    exec "$PY" "$CADDIE" public_package demo "${@:2}" ;;
 
   build)
     "$PY" -c "
-import sys; sys.path.insert(0, '$HERE')
-import build
-import project
+import sys; sys.path.insert(0, '$HERE/src')
+from caddie import build, project
 print(build.build()['count'], 'cases compiled to', project.relative(project.CASES_JSON), 'and cases.csv')" ;;
 
   verify)
     "$PY" -c "
-import sys; sys.path.insert(0, '$HERE')
-import verify
+import sys; sys.path.insert(0, '$HERE/src')
+from caddie import verify
 r = verify.run()
 for label, n in r['counts'].items():
     print(f'  {label}: {n}')
@@ -115,8 +118,8 @@ sys.exit(0 if r['ok'] else 1)" ;;
 
   cases)
     "$PY" -c "
-import sys; sys.path.insert(0, '$HERE')
-import build
+import sys; sys.path.insert(0, '$HERE/src')
+from caddie import build
 want = '${2:-}'
 for c in build.read()['cases']:
     if want and want.lower() not in (c['surface'] + c['surface_name']).lower():
@@ -124,13 +127,13 @@ for c in build.read()['cases']:
     print(f\"{c['id']:<22} {c['priority']:<3} {(c['lane'] or 'unlaned'):<11} {c['title']}\")" ;;
 
   record)
-    exec "$PY" "$HERE/record.py" "${@:2}" ;;
+    exec "$PY" "$CADDIE" record "${@:2}" ;;
 
   report)
     run="${2:-${QA_RUN:-current}}"
     "$PY" -c "
-import sys; sys.path.insert(0, '$HERE')
-import store
+import sys; sys.path.insert(0, '$HERE/src')
+from caddie import store
 run = store.read('$run')
 if not run:
     print('no run named $run'); sys.exit(1)
@@ -146,8 +149,8 @@ print('  ' + '  '.join(f'{k}={v}' for k, v in sorted(tally.items())) or '  nothi
     # Across every run, not one of them: has this case ever been executed, when,
     # and what did it say then.
     "$PY" -c "
-import sys; sys.path.insert(0, '$HERE')
-import build, store
+import sys; sys.path.insert(0, '$HERE/src')
+from caddie import build, store
 want = '${2:-}'
 hist = store.history()
 cases = [c for c in build.read()['cases'] if not want or want.upper() in c['id']]
@@ -166,8 +169,8 @@ print(f'  {ever} of {len(cases)} have ever been executed')" ;;
 
   tasks)
     "$PY" -c "
-import sys; sys.path.insert(0, '$HERE')
-import tasks
+import sys; sys.path.insert(0, '$HERE/src')
+from caddie import tasks
 want = '${2:-}'.lower()
 rows = [t for t in tasks.read()['tasks'] if not want or t['status'] == want]
 for col, title in [(c, tasks.COLUMN_TITLES[c]) for c in tasks.COLUMNS]:
@@ -188,8 +191,8 @@ print(f\"  {s['total']} task(s) — {s['open']} open, {s['columns']['done']} don
     # "Where was I": the open cards, then the cases this run has not judged.
     # Same answer the board's Continue button gives, from the same code path.
     "$PY" -c "
-import sys; sys.path.insert(0, '$HERE')
-import build, store, tasks
+import sys; sys.path.insert(0, '$HERE/src')
+from caddie import build, store, tasks
 run_id = '${2:-${QA_RUN:-}}'
 if not run_id:
     runs = store.list_runs()
@@ -220,7 +223,7 @@ print()
 print(f'  QA_RUN={run_id} ./console record <case> <environment> <PASS|FAIL|BLOCKED> <note>')" ;;
 
   task)
-    exec "$PY" "$HERE/task.py" "${@:2}" ;;
+    exec "$PY" "$CADDIE" task "${@:2}" ;;
 
   *)
     echo "usage: console serve | state | scripts [where] | run <script> | build | verify |" >&2

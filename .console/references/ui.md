@@ -1,9 +1,11 @@
 # UI updates and skills
 Preserve the project's established interface unless the user requests a redesign. Inspect the real components and the running screen before choosing changes.
 
+Paths: browser files named in this reference (`*.html`, `*.js`, `*.css`) are in `src/caddie/web/`, Python modules (`nav.py`, `serve.py`, `board.py`, ...) in `src/caddie/`, tests in `tests/` (layout since T-0015).
+
 ## Design references
 - [README.md](../../README.md)
-- [PRODUCT.md](../../PRODUCT.md)
+- [PRODUCT.md](../../docs/PRODUCT.md)
 
 ## Installed skill references
 Read the relevant SKILL.md before applying its guidance. These are local setup discoveries, not a claim that every skill applies. Recheck availability if the machine changes.
@@ -17,12 +19,12 @@ Verify the affected interaction in the running app. After an update, record the 
 
 
 ## Current Caddie UI
-- `projects.html`: saved projects, folder selection, ten setup-progress steps, and the removal confirmation with optional data deletion.
-- `nav.py`: shared navigation and project switcher. Outside clicks and Escape dismiss the menu; Add project links to `/projects`.
-- `home.html`: an architecture overview independent of the optional service map. Keep it visible for projects without configured services.
-- `project-routing.js`: keeps requests, links and browser history inside the selected project's URL path.
-- `folder-picker.js` and `folder-picker.css`: shared folder-selection dialog.
-- `confirm-dialog.js` and `confirm-dialog.css`: shared confirmation dialog (`CaddieConfirm.ask`), served by `serve.py` and linked by Home, Run, Settings and Tasks.
+- `src/caddie/web/projects.html`: saved projects, folder selection, ten setup-progress steps, and the removal confirmation with optional data deletion.
+- `src/caddie/nav.py`: shared navigation and project switcher. Outside clicks and Escape dismiss the menu; Add project links to `/projects`.
+- `src/caddie/web/home.html`: an architecture overview independent of the optional service map. Keep it visible for projects without configured services.
+- `src/caddie/web/project-routing.js`: keeps requests, links and browser history inside the selected project's URL path.
+- `src/caddie/web/folder-picker.js` and `.css`: shared folder-selection dialog.
+- `src/caddie/web/confirm-dialog.js` and `.css`: shared confirmation dialog (`CaddieConfirm.ask`), served by `src/caddie/serve.py` and linked by Home, Run, Settings and Tasks.
 - Keep the established dark interface. Use the installed Impeccable skill for UI work; respect reduced motion, keyboard focus and actual loading/error state.
 
 ## Editable project team

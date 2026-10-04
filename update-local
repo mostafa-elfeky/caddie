@@ -195,12 +195,15 @@ update_git() {
 }
 
 restart() {
-  # 5) stop the Caddie that runs from this checkout (hub and its project workers)
+  # 5) stop the Caddie that runs from this checkout (hub and its project workers). They are
+  #    started as "python3 $HERE/src/caddie hub|serve ..."; before the src layout they were
+  #    "python3 $HERE/hub.py|serve.py ...", which an update from that layout still has to stop.
   PIDS=""
   PSOUT="$(ps -axo pid=,command=)"
   while read -r pid cmd; do
-    case "$cmd" in
-      *"$HERE/hub.py"*|*"$HERE/serve.py"*) [ "$pid" != "$$" ] && PIDS="$PIDS $pid" ;;
+    case "$cmd " in
+      *"$HERE/src/caddie hub "*|*"$HERE/src/caddie serve "*|*"$HERE/hub.py "*|*"$HERE/serve.py "*)
+        [ "$pid" != "$$" ] && PIDS="$PIDS $pid" ;;
     esac
   done <<< "$PSOUT"
   if [ -n "$PIDS" ]; then

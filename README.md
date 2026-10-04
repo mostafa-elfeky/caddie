@@ -37,10 +37,62 @@ Starting Caddie without `--project` or `CADDIE_PROJECT` always opens the project
 list. No project data is created in Caddie's own source folder by that launcher.
 
 
-Stdlib Python only — the system `python3` is enough, no venv, no dependencies,
-no login. Project configuration and records stay in each managed project’s `.console/`.
+Stdlib Python only — the system `python3` (3.10 or newer) is enough, no venv, no
+dependencies, no login. Project configuration and records stay in each managed project’s `.console/`.
 
-Run the engine tests with `python3 -m unittest discover -s . -p 'test_*.py'`.
+## Repository layout
+
+The standard Python `src` layout:
+
+| Path | What is in it |
+|---|---|
+| `console`, `update-local` | the two launchers you run; their usage is unchanged |
+| `src/caddie/` | the `caddie` package: every application module (`hub.py`, `serve.py`, `project_registry.py`, `mcp_server.py`, …) |
+| `src/caddie/web/` | the pages, styles and scripts served to the browser (`home.html`, `scripts.html`, `team.js`, …) |
+| `src/caddie/bundled_skills/` | the skills Caddie offers to install |
+| `tests/` | the test suite, `test_*.py` |
+| `docs/` | [`PRODUCT.md`](docs/PRODUCT.md) and the [user guide](docs/USER_GUIDE.md) |
+| `pyproject.toml` | package metadata (setuptools, no dependencies) and the `caddie` entry point |
+| `.console/` | this repository's own Caddie project data (Caddie manages itself as a project) |
+| `README.md`, `LICENSE`, `AGENTS.md`, `CLAUDE.md`, `Dockerfile`, `.dockerignore`, `.gitignore` | the rest of the root |
+
+**How it starts.** `./console` runs the package folder by its absolute path,
+`python3 <checkout>/src/caddie <program> [args]`; `src/caddie/__main__.py` puts
+`src/` on the import path and runs `caddie.<program>` (`hub`, `serve`,
+`project_registry`, `bootstrap`, `cli_client`, `record`, `task`, `public_package`,
+`mcp_server`, …). The hub starts each project worker and the assistant
+registrations start the MCP adapter the same way, so the checkout path is always
+on the process command line: that is how `./update-local` stops only this
+checkout's processes. Nothing needs installing; `PYTHONPATH=src python3 -m caddie
+<program>` starts the same program, and `pip install -e .` (Python 3.10 or newer)
+adds a `caddie <program>` command (for example `caddie hub --port 7777`).
+
+**Tests.** From the repository root, without installing anything:
+
+```bash
+PYTHONPATH=src python3 -m unittest discover -s tests
+```
+
+The suite writes test runs into the project it is pointed at, so for a clean
+run use a copy of the checkout with `CADDIE_PROJECT` and `CADDIE_PROJECTS_FILE`
+set to temporary fixtures (see `.console/references/testing.md`). One file:
+`PYTHONPATH=src python3 -m unittest discover -s tests -p 'test_team*.py'`.
+
+**Docker.** The `Dockerfile` starts the console with
+`python3 src/caddie serve --no-open` in `/caddie`. Known gap, older than the src
+layout and not fixed by it: `.dockerignore` is `*`, so the build context is empty,
+`COPY . /caddie` copies nothing and the image does not contain Caddie.
+
+**Updating from the flat layout.** Run → Caddie → **Update and restart Caddie**
+(or `./update-local`) moves an older checkout to this layout: the restart stops
+the old `hub.py`/`serve.py` processes of this checkout and starts the new hub.
+An assistant connection made before the update still names
+`<checkout>/mcp_server.py`, which no longer exists; Settings then shows
+"Project connection needs reconnecting". Choose **Review connection** and connect
+again (**Connect this project**: Caddie replaces its own entry, and refuses with
+"Connection was edited; preserve and resolve manually" if you changed it since),
+then reload the assistant. A registration you wrote by hand is not detected and
+needs its args changed to `["<checkout>/src/caddie", "mcp_server"]`.
 
 ## It is a tool you point at a project
 
@@ -64,7 +116,7 @@ registry are that project's record and have to travel with the repository.
 `var/runs/latest/output.log` is always the newest script output.
 
 **Adding a project** is one directory: create `.console/config.json` with a
-name, and the five pages work. `python3 migrate.py --apply` is
+name, and the five pages work. `python3 src/caddie migrate --apply` is
 what moved this project's data out of the tool, and is idempotent.
 
 ### What a project describes about itself
@@ -120,7 +172,7 @@ says so in its tooltip, rather than sitting bright over content it is not
 touching. `nav.ENV_SCOPED` is the list.
 
 All five carry the same bar across the top — brand mark, the destinations,
-the repo path — written once in [`nav.py`](nav.py) and injected into the static
+the repo path — written once in [`nav.py`](src/caddie/nav.py) and injected into the static
 pages and the generated board alike. It names its colours literally rather than
 through each page's tokens, because the pages call the same palette by
 different names (`--panel` in one, `--surface` in another) and the bar is the
@@ -202,7 +254,7 @@ where it came from. **Add** puts the entry in `scripts.json` for you; **Dismiss*
 hides it for this project, and *Show dismissed* brings it back. Nothing runs
 until you add it and press Run.
 
-Or append to [`scripts/scripts.json`](scripts/scripts.json) yourself. It is
+Or append to [`.console/scripts/scripts.json`](.console/scripts/scripts.json) yourself. It is
 re-read on every request, so a new entry shows up on the next refresh — no restart.
 
 ```json
@@ -463,9 +515,10 @@ its verdicts to a stopped server.
 While the console is running on :7777, Claude can drive it directly instead of
 waiting to be told what happened — no copying, no screenshots.
 
-**As tools.** [`mcp_server.py`](mcp_server.py) exposes thirteen, registered in
-`.mcp.json` at the repo root, so a new Claude Code session finds them in its
-tool list without being told the console exists:
+**As tools.** [`mcp_server.py`](src/caddie/mcp_server.py) exposes thirteen. Settings →
+**Review connection** registers it in the project's `.mcp.json` (Claude Code) or
+`.codex/config.toml` (Codex) as `python3 <checkout>/src/caddie mcp_server`, so a
+new session finds them in its tool list without being told the console exists:
 
 | Tool | What it does |
 |---|---|

@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "caddie"
+version = "0.1.0.dev0"
+description = "A local console for one project's scripts, QA cases, tasks and AI team"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+# `caddie <program> [args]`, e.g. `caddie hub --port 7777`; see src/caddie/__main__.py.
+caddie = "caddie.__main__:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+packages = ["caddie"]
+include-package-data = false
+
+[tool.setuptools.package-data]
+caddie = ["web/*.html", "web/*.css", "web/*.js", "bundled_skills/**/*"]

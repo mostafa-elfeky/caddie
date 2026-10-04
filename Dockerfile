@@ -5,8 +5,9 @@
 # that answers "what is running, what failed, what is open" is the thing that
 # is not running. In the Compose project it restarts with Docker.
 #
-# The engine is copied into /caddie. The managed project is bind-mounted at
-# /repo, and Caddie reads that project's .console/ off disk on every request.
+# The engine checkout is copied into /caddie (the package in /caddie/src/caddie).
+# The managed project is bind-mounted at /repo, and Caddie reads that project's
+# .console/ off disk on every request.
 # A script added to the project registry still needs no image rebuild.
 #
 # CADDIE_PROJECT names the project inside the container. It is the one thing
@@ -55,4 +56,4 @@ WORKDIR /caddie
 EXPOSE 7777
 
 # --no-open: there is no browser in here to open.
-CMD ["python3", "serve.py", "--no-open"]
+CMD ["python3", "src/caddie", "serve", "--no-open"]
