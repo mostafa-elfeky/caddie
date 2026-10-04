@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Caddie console — run</title>
+<link rel="icon" href="data:,">
 <style>
   :root {
     --bg: #0e1014;
@@ -204,6 +205,96 @@
   }
   footer .path { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+  /* ---------- empty rail ---------- */
+  .list .empty-actions { padding: 14px 10px; display: grid; gap: 8px; justify-items: start; }
+  .list .empty-actions strong { font-size: 13px; font-weight: 600; color: var(--text); }
+  .list .empty-actions p { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+  .list .empty-actions code { font: 11px/1.4 var(--mono); color: var(--muted); word-break: break-all; }
+
+  /* ---------- suggestions ---------- */
+  /* A third column beside the output while it is shown; the header button
+     hides it, and the choice is remembered per project in this browser. */
+  .shell.with-sugg { grid-template-columns: 260px minmax(0, 1fr) 320px; }
+  /* Clear the sticky bar when the panel is scrolled to on narrow layouts. */
+  .sugg { scroll-margin-top: 76px; }
+  .sugg-toggle .pill {
+    font: 600 10.5px/1 var(--mono); padding: 3px 6px; border-radius: 999px;
+    background: var(--panel-2); border: 1px solid var(--line); color: var(--muted);
+  }
+  .sugg-toggle[aria-expanded="true"] { border-color: #3a2f5e; }
+  .sugg-head {
+    display: flex; align-items: center; gap: 8px; flex: none;
+    padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--line);
+  }
+  .sugg-head h2 { flex: 1; margin: 0; font-size: 13.5px; font-weight: 600; }
+  .sugg-head h2:focus { outline: none; }
+  .sugg-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 12px 16px; }
+  .sugg-body h3 {
+    margin: 14px 2px 8px; color: var(--faint);
+    font-size: 10.5px; font-weight: 600; line-height: 1; text-transform: uppercase; letter-spacing: .1em;
+  }
+  .sugg-status { margin: 12px 2px; font-size: 12px; color: var(--muted); }
+  .sugg-status.error { color: var(--fail); }
+  .sugg-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  /* Compact cards: name and buttons on one line, the command, then one muted
+     paragraph (source, reason, side effects) and, for Make and package.json,
+     what the manifest declares. */
+  .sugg-item {
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 7px 9px 8px 10px; display: grid; gap: 4px; min-width: 0;
+  }
+  .sugg-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .sugg-name { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+  .sugg-cmd {
+    display: block; font: 11.5px/1.4 var(--mono); color: #ccd2e0;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 5px;
+    padding: 2px 6px; overflow-wrap: anywhere; white-space: pre-wrap;
+  }
+  .sugg-info { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+  .sugg-info .src { font: 10.5px/1.45 var(--mono); color: var(--faint); }
+  .sugg-declared { font: 10.5px/1.45 var(--mono); color: #aab1c2; white-space: pre-wrap; tab-size: 2; }
+  .sugg-actions { display: flex; gap: 4px; flex: none; }
+  .sugg-more { margin-top: 14px; }
+  .sugg-more .sugg-items { margin-top: 8px; }
+  .sugg-more .sugg-item { background: transparent; }
+  .sugg-foot { margin: 14px 2px 0; font-size: 11.5px; line-height: 1.5; color: var(--faint); }
+  /* Quiet 32px buttons with a violet hover and focus ring, as on Home. */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 32px; padding: 0 12px; border-radius: 7px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--panel); color: var(--text);
+    font-family: inherit; font-size: 12.5px; line-height: 1; white-space: nowrap;
+    transition: border-color .15s ease, background-color .15s ease, color .15s ease;
+  }
+  .btn:hover:not(:disabled) { border-color: #5b4a8f; background: var(--panel-2); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn.quiet { color: var(--muted); }
+  .btn.quiet:hover:not(:disabled) { color: var(--text); }
+  .btn.icon { width: 32px; padding: 0; color: var(--muted); }
+  .btn svg { width: 14px; height: 14px; }
+  .btn:focus-visible, button.action:focus-visible, .sidehead .fold:focus-visible, .list .sec:focus-visible, .go:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+
+  /* Narrower: the suggestions take a row under the rail and the output. */
+  @media (max-width: 1180px) {
+    .shell.with-sugg { grid-template-columns: 260px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+    .shell.with-sugg .sugg { grid-column: 1 / -1; max-height: 42vh; }
+  }
+  /* Phone width: one column that scrolls as a page. */
+  @media (max-width: 720px) {
+    body { height: auto; min-height: 100vh; overflow: visible; }
+    .shell, .shell.with-sugg { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+    .shell .rail { max-height: 45vh; }
+    main { min-height: 70vh; }
+    #log { min-height: 260px; }
+    .shell.with-sugg .sugg { grid-column: auto; max-height: none; }
+    .sugg-body { overflow: visible; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .btn, .go, .list .sec .chev, .toast { transition: none; }
+  }
+
   /* Last-resort copy: a textarea the browser will always let you ⌘C out of. */
   .sheet {
     position: fixed; inset: 0; z-index: 10; padding: 40px;
@@ -241,9 +332,9 @@
 
 <!--NAV-->
 
-<div class="shell cshell">
+<div class="shell cshell" id="shell">
 
-<aside>
+<aside class="rail">
   <div class="sidehead">
     <input type="search" id="find" placeholder="find an action…" autocomplete="off" spellcheck="false">
     <button class="fold" id="fold" type="button" title="Collapse all"></button>
@@ -262,6 +353,7 @@
     <button class="action primary" id="btn-run" aria-label="Run" title="Run" disabled><span data-console-icon="play"></span><span>Run</span></button>
     <button class="action" id="btn-stop" aria-label="Stop" title="Stop" disabled><span data-console-icon="stop"></span><span>Stop</span></button>
     <button class="action" id="btn-copy" disabled><span data-console-icon="copy"></span><span>Copy</span></button>
+    <button class="action sugg-toggle" id="btn-sugg" type="button" aria-controls="sugg" aria-expanded="false"><span>Suggestions</span><span class="pill" id="sugg-count" hidden></span></button>
   </header>
 
   <div id="note" hidden></div>
@@ -272,6 +364,14 @@
     <span id="f-meta"></span>
   </footer>
 </main>
+
+<aside class="sugg" id="sugg" aria-labelledby="sugg-title" hidden>
+  <div class="sugg-head">
+    <h2 id="sugg-title" tabindex="-1">Suggestions</h2>
+    <button class="btn icon" id="sugg-close" type="button" aria-label="Hide suggestions" title="Hide suggestions"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+  </div>
+  <div class="sugg-body" id="sugg-body"></div>
+</aside>
 
 </div>
 
@@ -291,8 +391,10 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
-function actionLabel(id,glyph,label){$(id).innerHTML=ConsoleIcons.icon(glyph)+'<span>'+label+'</span>';$(id).setAttribute('aria-label',label);$(id).title=label;}
+// Labels and every project-derived string are set as text; only the trusted icon SVG is markup.
+function actionLabel(id,glyph,label){const b=$(id);b.innerHTML=ConsoleIcons.icon(glyph);b.appendChild(document.createElement('span')).textContent=label;b.setAttribute('aria-label',label);b.title=label;}
 let state = { scripts: [], runs: [] };
+let scriptsLoaded = false;   // nothing is called empty before the first answer
 let env = window.CONSOLE_ENV || 'Local';   // the tab in the bar that is lit
 let selected = null;   // script id
 let pages = [];        // standalone pages under pages/
@@ -324,11 +426,17 @@ const isForeign = (t) => !!t.foreign && !(t.run && t.run.status === 'running');
 
 async function refresh() {
   state = await (await fetch('/api/scripts/state')).json();
+  scriptsLoaded = true;
   // Pages change only when an agent writes one, so a failed fetch keeps the
   // list we already drew rather than emptying the rail.
   try { pages = (await (await fetch('/api/scripts/pages')).json()).pages; } catch (e) {}
   const envs = [...new Set(state.scripts.map(t => t.env))];
-  if (!envs.includes(env)) env = envs[0];
+  if (!envs.includes(env)) env = envs[0] || env;
+  // Something added or removed an action (another tab, an edit to scripts.json):
+  // what is still worth suggesting may have changed with it.
+  const registry = state.scripts.map(t => t.id).sort().join('\n');
+  if (registryIds !== null && registry !== registryIds && sugg.loaded && !sugg.busy) loadSuggestions();
+  registryIds = registry;
   adoptHash();
   markLive(envs);
   renderList();
@@ -385,15 +493,17 @@ function markLive(envs) {
 // lands mid-render and reset the sidebar's scroll position.
 let listSig = null;
 function renderList(force) {
+  if (!scriptsLoaded) return;
   const shown = state.scripts.filter(t => t.env === env)
     .filter(t => !query || hit(t.name) || hit(t.group));
-  const sig = JSON.stringify([env, selected, opened, query, shown.map(t =>
+  const sig = JSON.stringify([env, selected, opened, query, state.scripts.length, sugg.loaded, sugg.items.length, shown.map(t =>
     [t.id, t.name, t.group, t.port_open, t.run && t.run.status])]);
   if (!force && sig === listSig) return;
   listSig = sig;
 
   const host = $('list');
   host.innerHTML = '';
+  if (!shown.length && !query) host.appendChild(emptyActions());
   // Sections in registry order, so the file is the thing you edit to reorder
   // the sidebar. Nothing is pinned above them: a script that is running says so
   // with its own dot, and the tab above says which environment it is in.
@@ -401,12 +511,45 @@ function renderList(force) {
     host.appendChild(section(name, shown.filter(t => t.group === name)));
   }
   host.appendChild(pageSection());
-  if (!host.childNodes.length) {
+  if (!host.childNodes.length && query) {
     const none = host.appendChild(document.createElement('div'));
     none.className = 'none';
     none.textContent = 'Nothing here matches “' + query + '”.';
   }
   renderFold();
+}
+
+// No actions in this environment: say what actions are and where to get some,
+// rather than reporting that an empty search matched nothing.
+function emptyActions() {
+  const box = document.createElement('div');
+  box.className = 'empty-actions';
+  const title = box.appendChild(document.createElement('strong'));
+  const text = box.appendChild(document.createElement('p'));
+  if (state.scripts.length) {
+    title.textContent = 'No actions in ' + env;
+    text.textContent = 'This project\'s actions are all in another environment. Use the switch at the top to see them.';
+    return box;
+  }
+  title.textContent = 'No actions yet';
+  text.textContent = 'Actions are the commands you run here: tests, builds, servers.';
+  if (sugg.items.length) {
+    const more = box.appendChild(document.createElement('p'));
+    more.textContent = sugg.items.length === 1 ? 'There is 1 suggestion for this project.' : 'There are ' + sugg.items.length + ' suggestions for this project.';
+    const go = box.appendChild(document.createElement('button'));
+    go.type = 'button';
+    go.className = 'btn';
+    go.textContent = 'Show suggestions';
+    go.onclick = () => openSuggestions();
+  } else {
+    const more = box.appendChild(document.createElement('p'));
+    more.textContent = sugg.loaded ? 'Nothing to suggest right now. Add one to' : 'Looking for suggestions…';
+    if (sugg.loaded) {
+      const file = box.appendChild(document.createElement('code'));
+      file.textContent = '.console/scripts/scripts.json';
+    }
+  }
+  return box;
 }
 
 // Pages sit under every environment: they belong to the repo, not to one column
@@ -463,9 +606,17 @@ function section(title, scripts) {
     row.className = 'script' + (script.id === selected ? ' selected' : '');
     // A declared port that answers beats our own run record — the service may
     // have been started in another terminal.
-    row.innerHTML = `<span class="dot ${script.port_open ? 'ok' : (script.run ? script.run.status : '')}"></span>
-                     <span class="name">${script.name}</span>`;
+    const dot = row.appendChild(document.createElement('span'));
+    dot.className = 'dot';
+    const tone = script.port_open ? 'ok' : (script.run ? String(script.run.status || '') : '');
+    if (/^[a-z]+$/.test(tone)) dot.classList.add(tone);
+    row.appendChild(document.createElement('span')).className = 'name';
+    row.lastChild.textContent = script.name;
     row.onclick = () => select(script.id);
+    row.tabIndex = 0;
+    row.onkeydown = (e) => {
+      if (e.target === row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(script.id); }
+    };
 
     const go = document.createElement('button');
     go.className = 'go' + (live ? ' stop' : '');
@@ -513,7 +664,7 @@ function renderOptions(script) {
   for (const opt of script.options || []) {
     const wrap = document.createElement('div');
     wrap.className = 'opt';
-    wrap.innerHTML = `<label>${opt.label}</label>`;
+    wrap.appendChild(document.createElement('label')).textContent = opt.label;
     const picks = document.createElement('div');
     picks.className = 'picks';
     for (const choice of opt.choices) {
@@ -535,7 +686,10 @@ function renderOptions(script) {
 function renderHeader() {
   const script = scriptById(selected);
   $('btn-run').disabled = !script;
-  if (!script) return;
+  if (!script) {
+    if (scriptsLoaded) $('h-cmd').textContent = state.scripts.length ? 'Choose an action on the left.' : 'No actions yet. Add one from Suggestions.';
+    return;
+  }
 
   const run = script.run, live = isLive(script);
   // The script name stays whole and readable here; what it points at goes on
@@ -583,7 +737,8 @@ function renderHeader() {
 // ---------- log ----------
 
 function clearLog(message) {
-  $('log').innerHTML = message ? `<div class="empty">${message}</div>` : '';
+  $('log').textContent = '';
+  if (message) { const empty = $('log').appendChild(document.createElement('div')); empty.className = 'empty'; empty.textContent = message; }
 }
 
 function appendLine(text) {
@@ -819,6 +974,250 @@ $('find').addEventListener('keydown', (e) => {
 });
 
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+
+// ---------- suggestions ----------
+
+// Read from project files and the curated set; nothing here runs. Add goes
+// through the reviewed import (the digest of exactly what is on screen), and
+// Dismiss hides an item for this project until it is shown again.
+const SUGG_KEY = (window.CADDIE_PROJECT_PREFIX||'') + 'console.suggestions.panel';
+let suggPref = null;    // 'shown' | 'hidden' | null (not chosen yet)
+try { suggPref = localStorage.getItem(SUGG_KEY); } catch (e) {}
+let sugg = { loaded: false, busy: false, error: '', items: [], dismissed: [], digest: '', registry_error: '' };
+let showDismissed = false;
+let registryIds = null;
+// Until you choose, the panel is shown when the page opens with something to
+// suggest. Decided once per page, so it never vanishes under your last Dismiss.
+let suggDefault = null;
+
+function panelShown() {
+  if (suggPref === 'shown') return true;
+  if (suggPref === 'hidden') return false;
+  return suggDefault !== false;
+}
+
+function setPanel(shown) {
+  suggPref = shown ? 'shown' : 'hidden';
+  try { localStorage.setItem(SUGG_KEY, suggPref); } catch (e) {}
+  renderPanel();
+}
+
+// Narrow layouts put the panel under the output: bring its top into view
+// (clear of the sticky bar) and move focus there.
+function revealPanel(target) {
+  const below = $('sugg').getBoundingClientRect().top > window.innerHeight - 80;
+  target.focus({ preventScroll: below });
+  if (below) {
+    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $('sugg').scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' });
+  }
+}
+
+function openSuggestions() {
+  setPanel(true);
+  revealPanel($('sugg-body').querySelector('.sugg-item .btn') || $('sugg-title'));
+}
+
+async function loadSuggestions() {
+  sugg.busy = true;
+  try {
+    const res = await fetch('/api/v1/project/suggestions');
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || 'Could not load suggestions.');
+    sugg = { loaded: true, busy: false, error: '', items: data.items || [], dismissed: data.dismissed || [],
+             digest: data.digest, registry_error: data.registry_error || '' };
+    if (suggDefault === null) suggDefault = sugg.items.length > 0;
+  } catch (err) {
+    sugg = { ...sugg, loaded: true, busy: false, error: err.message || 'Could not load suggestions.' };
+  }
+  renderPanel();
+  renderList(true);
+  renderHeader();
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+const sentence = (text) => { text = String(text || '').trim(); return !text || /[.!?)]$/.test(text) ? text : text + '.'; };
+
+function suggestionCard(item, dismissed) {
+  const li = el('li', 'sugg-item');
+  li.dataset.id = item.id;
+  const top = li.appendChild(el('div', 'sugg-top'));
+  top.appendChild(el('div', 'sugg-name', item.name));
+  const actions = top.appendChild(el('div', 'sugg-actions'));
+  li.appendChild(el('code', 'sugg-cmd', item.cmd));
+  // One paragraph: where it came from, what it declares, why (where the name
+  // does not say), and what running it does, all before it is added.
+  const declaredCode = item.group === 'Make' || /package\.json$/.test(item.source || '');
+  const info = li.appendChild(el('p', 'sugg-info'));
+  const where = (item.cwd && item.cwd !== '.' ? 'in ' + item.cwd + '/ · ' : '') + (item.source ? 'from ' + item.source : '');
+  const reason = item.group === 'Python' ? item.declared_command : (item.origin === 'curated' ? item.why : '');
+  const text = [sentence(reason), sentence(item.side_effects)].filter(Boolean).join(' ');
+  const parts = [];
+  if (where) parts.push(el('span', 'src', where));
+  if (declaredCode && item.declared_command) parts.push(el('code', 'sugg-declared', item.declared_command));
+  if (text) parts.push(document.createTextNode(text));
+  parts.forEach((part, index) => { if (index) info.appendChild(document.createTextNode(' · ')); info.appendChild(part); });
+  if (dismissed) {
+    const restore = actions.appendChild(el('button', 'btn quiet', 'Show again'));
+    restore.type = 'button';
+    restore.setAttribute('aria-label', 'Show ' + item.name + ' again');
+    restore.onclick = () => changeSuggestion('setup.restore', item, restore);
+  } else {
+    const add = actions.appendChild(el('button', 'btn', 'Add'));
+    add.type = 'button';
+    add.setAttribute('aria-label', 'Add ' + item.name + ' to actions');
+    add.disabled = !!sugg.registry_error;
+    add.onclick = () => addSuggestion(item, add);
+    const dismiss = actions.appendChild(el('button', 'btn quiet', 'Dismiss'));
+    dismiss.type = 'button';
+    dismiss.setAttribute('aria-label', 'Dismiss ' + item.name);
+    dismiss.onclick = () => changeSuggestion('setup.dismiss', item, dismiss);
+  }
+  return li;
+}
+
+function suggestionGroup(host, title, items) {
+  if (!items.length) return;
+  const id = 'sugg-h-' + title.toLowerCase().replace(/[^a-z]+/g, '-');
+  const section = host.appendChild(el('section'));
+  section.setAttribute('aria-labelledby', id);
+  section.appendChild(el('h3', '', title)).id = id;
+  const list = section.appendChild(el('ul', 'sugg-items'));
+  items.forEach(item => list.appendChild(suggestionCard(item, false)));
+}
+
+function renderPanel() {
+  const shown = panelShown();
+  $('sugg').hidden = !shown;
+  $('shell').classList.toggle('with-sugg', shown);
+  $('btn-sugg').setAttribute('aria-expanded', String(shown));
+  const label = shown ? 'Hide suggestions' : 'Show suggestions';
+  $('btn-sugg').title = label;
+  $('btn-sugg').setAttribute('aria-label', label + (sugg.loaded && !sugg.error ? ' (' + sugg.items.length + ')' : ''));
+  $('sugg-count').hidden = !sugg.loaded || !!sugg.error;
+  $('sugg-count').textContent = sugg.items.length;
+
+  const body = $('sugg-body');
+  body.innerHTML = '';
+  if (!sugg.loaded) { body.appendChild(el('p', 'sugg-status', 'Looking for suggestions…')).setAttribute('role', 'status'); return; }
+  if (sugg.error) {
+    const p = body.appendChild(el('p', 'sugg-status error', sugg.error + ' '));
+    p.setAttribute('role', 'alert');
+    const retry = body.appendChild(el('button', 'btn', 'Try again'));
+    retry.type = 'button';
+    retry.onclick = () => { sugg.loaded = false; renderPanel(); loadSuggestions(); };
+    return;
+  }
+  if (sugg.registry_error) {
+    body.appendChild(el('p', 'sugg-status error', 'Fix .console/scripts/scripts.json before adding: ' + sugg.registry_error)).setAttribute('role', 'alert');
+  }
+  suggestionGroup(body, 'From this project', sugg.items.filter(item => item.origin === 'project'));
+  suggestionGroup(body, 'Nice to have', sugg.items.filter(item => item.origin === 'curated'));
+  if (!sugg.items.length) {
+    body.appendChild(el('p', 'sugg-status', sugg.dismissed.length
+      ? 'Nothing else to suggest. You dismissed the rest.'
+      : 'Nothing to suggest. Everything found in this project is already an action.'));
+  }
+  if (sugg.dismissed.length) {
+    const more = body.appendChild(el('div', 'sugg-more'));
+    const toggle = more.appendChild(el('button', 'btn quiet', (showDismissed ? 'Hide dismissed' : 'Show dismissed') + ' (' + sugg.dismissed.length + ')'));
+    toggle.type = 'button';
+    toggle.id = 'sugg-show-dismissed';
+    toggle.setAttribute('aria-expanded', String(showDismissed));
+    toggle.setAttribute('aria-controls', 'sugg-dismissed');
+    toggle.onclick = () => { showDismissed = !showDismissed; renderPanel(); $('sugg-show-dismissed').focus(); };
+    const list = more.appendChild(el('ul', 'sugg-items'));
+    list.id = 'sugg-dismissed';
+    list.hidden = !showDismissed;
+    sugg.dismissed.forEach(item => list.appendChild(suggestionCard(item, true)));
+  }
+  body.appendChild(el('p', 'sugg-foot', 'Suggestions are read from this project\'s files and never run until you add them. Added actions keep their usual confirmation.'));
+}
+
+// After a card leaves, keep the keyboard where it was: the card that took its
+// place, or the one before it, or the panel heading.
+function focusAfter(index) {
+  const cards = [...$('sugg-body').querySelectorAll('.sugg-item')].filter(card => !card.closest('[hidden]'));
+  const card = cards[Math.min(index, cards.length - 1)];
+  (card ? card.querySelector('.btn') : $('sugg-title')).focus();
+}
+
+const cardIndex = (id) => [...$('sugg-body').querySelectorAll('.sugg-item')]
+  .filter(card => !card.closest('[hidden]')).findIndex(card => card.dataset.id === id);
+
+async function postSuggestion(action, body) {
+  const res = await fetch('/api/v1/project/' + action, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...window.CONSOLE_IDENTITY, ...body }),
+  });
+  const data = await res.json();
+  if (!res.ok || data.error) throw new Error(data.error || 'The request failed.');
+  return data;
+}
+
+async function addSuggestion(item, button) {
+  const index = cardIndex(item.id);
+  button.disabled = true;
+  button.textContent = 'Adding…';
+  try {
+    await postSuggestion('setup.import', { digest: sugg.digest, recipe_ids: [item.id] });
+  } catch (err) {
+    if (/proposal changed/i.test(err.message)) {
+      await loadSuggestions();
+      return toast('Suggestions changed. Review them and add again.');
+    }
+    button.disabled = false;
+    button.textContent = 'Add';
+    return toast(err.message || 'Could not add it.');
+  }
+  registryIds = null;   // this change is ours; the reload below covers it
+  await refresh();
+  // The new action is in the list now: open its section and select it.
+  const added = scriptById(item.id) || state.scripts.find(t => t.cmd === item.cmd && (t.cwd || '.') === (item.cwd || '.'));
+  if (added) {
+    setOpen(added.env + '/' + added.group, true);
+    if (added.env === env) select(added.id);
+  }
+  await loadSuggestions();
+  focusAfter(index);
+  toast('Added “' + item.name + '” to ' + ((added && added.group) || 'actions'));
+}
+
+async function changeSuggestion(action, item, button) {
+  const index = cardIndex(item.id);
+  button.disabled = true;
+  try {
+    await postSuggestion(action, { recipe_ids: [item.id] });
+  } catch (err) {
+    button.disabled = false;
+    return toast(err.message || 'Could not change it.');
+  }
+  await loadSuggestions();
+  if (action === 'setup.dismiss') {
+    focusAfter(index);
+    toast('Dismissed “' + item.name + '”. Show dismissed brings it back.');
+  } else {
+    const back = $('sugg-body').querySelector('.sugg-item[data-id="' + CSS.escape(item.id) + '"] .btn');
+    (back || $('sugg-show-dismissed') || $('sugg-title')).focus();
+    toast('“' + item.name + '” is back in Suggestions');
+  }
+}
+
+$('btn-sugg').onclick = () => {
+  const show = !panelShown();
+  setPanel(show);
+  // Where the panel opens below the fold, take the reader to it; otherwise focus stays here.
+  if (show && $('sugg').getBoundingClientRect().top > window.innerHeight - 80) revealPanel($('sugg-title'));
+};
+$('sugg-close').onclick = () => { setPanel(false); $('btn-sugg').focus(); };
+renderPanel();
+loadSuggestions();
 
 const refreshScripts = ConsoleNav.registerRefresh(refresh);
 refreshScripts();

@@ -833,7 +833,7 @@ def tool_console_read(args):
 
 def tool_console_mutate(args):
     action = args['action']
-    if action in {'action.approve', 'decision.select', 'skill.install', 'skill.disable', 'skill.remove', 'connection.install', 'connection.remove', 'session.launch', 'session.approve', 'setup.import', 'stop.request'}:
+    if action in {'action.approve', 'decision.select', 'skill.install', 'skill.disable', 'skill.remove', 'connection.install', 'connection.remove', 'session.launch', 'session.approve', 'setup.import', 'setup.dismiss', 'setup.restore', 'stop.request'}:
         raise ValueError('This action requires the user in the console. Assistants cannot grant their own approval or human review.')
     payload = dict(args.get('args', {}))
     ident = bootstrap.identity(project.ROOT)

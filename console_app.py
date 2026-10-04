@@ -23,6 +23,7 @@ import tasks
 import workspace as w
 import supervised
 import integrations
+import suggestions
 import team
 
 MODULES={'workspace':w,'architecture':advisor,'skills':skill_hub,'supervised':supervised,'integrations':integrations}
@@ -90,9 +91,9 @@ def read(domain, section='state', args=None):
             instructions,sync=team.current_instructions(saved)
             return {**saved,'instructions':instructions,**({'instruction_sync':sync} if sync else {})}
         if section=='inspect':
-            result=bootstrap.inspect(project.ROOT)
-            result['digest']=hashlib.sha256(json.dumps(result['recipes'],sort_keys=True).encode()).hexdigest()
-            return result
+            result,curated,digest=suggestions.proposal(project.ROOT)
+            return {**result,'curated':curated,'digest':digest}
+        if section=='suggestions': return suggestions.view(project.ROOT)
         if section=='capabilities': return capabilities()
         if section=='settings': return settings(args.get('check_model')=='1')
         if section=='model.status': return integrations.model_status(args.get('client','codex'),args.get('model',''))
@@ -144,22 +145,9 @@ def mutate(domain, action, args, actor='user'):
         notes='Expected outcome: '+outcome
         if args.get('actual'): notes+='\nActual behavior: '+w.clean(args['actual'],3000)
         return tasks.create(title,notes=notes,kind=args.get('kind','task'),priority=urgency.get(args.get('urgency','normal'),'P2'),by=actor)
-    if action=='setup.import':
-        if actor!='user': raise ValueError('Recipe import requires user review')
-        proposal=bootstrap.inspect(project.ROOT)
-        digest=hashlib.sha256(json.dumps(proposal['recipes'],sort_keys=True).encode()).hexdigest()
-        if args.get('digest')!=digest: raise ValueError('Setup proposal changed; inspect and review it again')
-        path=Path(project.SCRIPTS_FILE)
-        existing=runner.load_scripts()
-        chosen=args.get('recipe_ids',[])
-        added=[r for r in proposal['recipes'] if r['id'] in chosen and not any(e['id']==r['id'] for e in existing)]
-        if len(chosen)>30 or any(k not in {r['id'] for r in proposal['recipes']} for k in chosen): raise ValueError('Unknown recipe selected')
-        if path.is_symlink() or not path.resolve().is_relative_to(Path(project.ROOT).resolve()): raise ValueError('Registry path leaves project')
-        raw=json.loads(path.read_text()) if path.exists() else {'scripts':[]}
-        if isinstance(raw,list): raw+=added
-        else: raw['scripts']=existing+added
-        bootstrap.write_json(path,raw)
-        return {'added':[r['id'] for r in added],'requires_execution_review':True}
+    if action=='setup.import': return suggestions.import_recipes(args,actor)
+    if action=='setup.dismiss': return suggestions.dismiss(args,actor)
+    if action=='setup.restore': return suggestions.restore(args,actor)
     if action=='connection.install': return install_connection(args,actor)
     if action=='connection.remove': return remove_connection(args,actor)
     if action=='team.save': return team.save(args,actor)

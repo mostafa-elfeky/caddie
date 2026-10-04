@@ -18,6 +18,7 @@ MANIFEST_NAMES = {
     "package.json", "pubspec.yaml", "pyproject.toml", "requirements.txt",
     "build.gradle", "build.gradle.kts", "pom.xml", "go.mod", "Cargo.toml",
     "Dockerfile", "docker-compose.yml", "compose.yaml", "schema.prisma",
+    "docker-compose.yaml", "compose.yml", "Makefile", "makefile", "GNUmakefile",
 }
 MANIFEST_FILE_BUDGET = 200
 MANIFEST_DEPTH_BUDGET = 8
@@ -125,6 +126,292 @@ def identity(root):
             "checkout_id": checkout, "root": str(root), "name": value.get("name") or root.name}
 
 
+# Detectors below only read files, within the manifest budgets above; nothing
+# they find is executed or installed. Commands they propose avoid fetching
+# dependencies where the tool has a flag for it (like Flutter's --no-pub).
+PYTHON_TEST_FILE_BUDGET = 10
+PYTHON_TEST_COUNT_BUDGET = 500
+MAKE_TARGETS = ('test', 'check', 'lint', 'typecheck', 'build', 'run', 'dev', 'serve', 'start', 'clean')
+MAKE_SERVICES = {'run', 'dev', 'serve', 'start'}
+MAKEFILE_NAMES = ('GNUmakefile', 'makefile', 'Makefile')  # make's own lookup order
+MAKE_LINE_LIMIT = 4096
+_MAKE_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]*')  # no nested repetition: linear
+COMPOSE_NAMES = ('compose.yaml', 'compose.yml', 'docker-compose.yaml', 'docker-compose.yml')  # compose's order
+
+
+def _read_bounded(path, limit=100000):
+    try:
+        with open(path, encoding='utf-8', errors='replace') as stream:
+            return stream.read(limit)
+    except OSError:
+        return ''
+
+
+def _scoped_id(prefix, cwd):
+    """A readable id that stays the same for the same folder on every inspection."""
+    return prefix if cwd == '.' else prefix + '-' + hashlib.sha256(cwd.encode()).hexdigest()[:8]
+
+
+def _inside(path, root):
+    return not path.is_symlink() and path.resolve().is_relative_to(root)
+
+
+def _top_most(paths):
+    """Drop declarations nested under another one of the same family (workspace members)."""
+    folders = [path.parent for path in paths]
+    return [path for path in paths if not any(other != path.parent and path.parent.is_relative_to(other) for other in folders)]
+
+
+def _test_files(folder, pattern, root):
+    found = []
+    for path in sorted(folder.glob(pattern)):
+        if path.is_file() and _inside(path, root):
+            found.append(path)
+            if len(found) >= PYTHON_TEST_COUNT_BUDGET:
+                break
+    return found
+
+
+def _python_framework(folder, files, config):
+    texts = [_read_bounded(path, 10000) for path in files[:PYTHON_TEST_FILE_BUDGET]]
+    # [ \t] rather than \s: \s also matches newlines, which makes ^\s* quadratic on blank lines.
+    if (any(re.search(r'(?m)^[ \t]*(?:import|from)[ \t]+pytest\b', text) for text in texts)
+            or any((place / name).is_file() for place in {folder, files[0].parent} for name in ('conftest.py', 'pytest.ini'))
+            or '[tool.pytest' in config):
+        return 'pytest'
+    if any('unittest' in text for text in texts):
+        return 'unittest'
+    if any(re.search(r'(?m)^def test_', text) for text in texts):
+        return 'pytest'
+    return None
+
+
+def _python_test_recipes(root, manifests):
+    """Python tests in tests/ or at the top of a Python folder (the project root always counts)."""
+    folders = {}
+    for path in manifests:
+        if path.name in {'pyproject.toml', 'requirements.txt'}:
+            folders.setdefault(path.parent, str(path.relative_to(root)))
+    folders.setdefault(root, None)
+    recipes = []
+    for folder, manifest in sorted(folders.items(), key=lambda item: str(item[0])):
+        tests = folder / 'tests'
+        files, layout = [], ''
+        if tests.is_dir() and _inside(tests, root):
+            files, layout = _test_files(tests, 'test*.py', root), 'tests'
+        if not files:
+            files, layout = _test_files(folder, 'test_*.py', root), 'top'
+        if not files:
+            continue
+        config = _read_bounded(folder / 'pyproject.toml', 100000) if (folder / 'pyproject.toml').is_file() else ''
+        framework = _python_framework(folder, files, config)
+        if not framework:
+            continue
+        cwd = str(folder.relative_to(root))
+        python = './.venv/bin/python' if (folder / '.venv/bin/python').is_file() else 'python3'
+        shown = ', '.join(str(path.relative_to(folder)) for path in files[:2]) + (', …' if len(files) > 2 else '')
+        where = 'tests/' if layout == 'tests' else 'the top of this folder' if cwd != '.' else 'the repository root'
+        count = ('%d+ test files' % len(files)) if len(files) >= PYTHON_TEST_COUNT_BUDGET else '1 test file' if len(files) == 1 else '%d test files' % len(files)
+        side_effects = 'Runs the test suite with %s; installs nothing.' % ('the installed pytest' if framework == 'pytest' else python)
+        if cwd == '.' and is_caddie_engine(root):
+            # Caddie's own suite, run in place, writes into this checkout's project data.
+            side_effects += (' In this Caddie checkout it also adds test runs to .console/var/runs and checks'
+                             ' Codex and Claude sign-in; testing.md describes a clean run from an isolated copy.')
+        if framework == 'unittest':
+            # The tests/ form keeps the id, name and command it had before root-level detection.
+            cmd = python + (' -m unittest discover -s tests -v' if layout == 'tests' else ' -m unittest discover -v')
+            declared = 'Discovered unittest imports in tests/' if layout == 'tests' else 'Discovered unittest imports in %s at %s (%s)' % (count, where, shown)
+            recipes.append({'id': _scoped_id('python-unittest', cwd), 'role': 'check', 'name': 'Python unittest checks', 'cmd': cmd, 'cwd': cwd, 'service': False,
+                            'env': 'Local', 'group': 'Python', 'source': manifest or str(files[0].relative_to(root)), 'declared_command': declared, 'confirm': True,
+                            'purpose': 'Execute the existing standard-library unittest suite', 'side_effects': side_effects,
+                            'recipe_version': '1', 'compatibility': 'Requires a compatible Python interpreter and already-installed project dependencies.'})
+        else:
+            cmd = python + ' -m pytest' + (' tests' if layout == 'tests' else '')
+            recipes.append({'id': _scoped_id('python-pytest', cwd), 'role': 'check', 'name': 'Python pytest checks', 'cmd': cmd, 'cwd': cwd, 'service': False,
+                            'env': 'Local', 'group': 'Python', 'source': manifest or str(files[0].relative_to(root)),
+                            'declared_command': 'Discovered pytest tests in %s at %s (%s)' % (count, where, shown), 'confirm': True,
+                            'purpose': 'Execute the existing pytest suite', 'side_effects': side_effects,
+                            'recipe_version': '1', 'compatibility': 'Requires a compatible Python interpreter with pytest and project dependencies already installed.'})
+    return recipes
+
+
+def _make_recipes(root, manifests):
+    """Common targets declared in a Makefile at the root or one folder down."""
+    chosen = {}
+    for path in manifests:
+        if path.name in MAKEFILE_NAMES and len(path.relative_to(root).parts) <= 2:
+            current = chosen.get(path.parent)
+            if current is None or MAKEFILE_NAMES.index(path.name) < MAKEFILE_NAMES.index(current.name):
+                chosen[path.parent] = path
+    recipes = []
+    for folder, path in sorted(chosen.items(), key=lambda item: str(item[0])):
+        relative = str(path.relative_to(root))
+        cwd = str(folder.relative_to(root))
+        lines = _read_bounded(path, 200000).splitlines()
+        declared = {}
+        for index, line in enumerate(lines):
+            targets = _make_rule_targets(line)
+            if not targets:
+                continue
+            body = []
+            for following in lines[index + 1:index + 6]:
+                if not following.startswith('\t') or len(following) > MAKE_LINE_LIMIT:
+                    break
+                command = following.strip().lstrip('@-+').strip()
+                if command:
+                    body.append(command)
+            # The rule line (target and its prerequisites), then the first commands, as Make spells them.
+            rule = line.split('#')[0].strip()[:200]
+            summary = '\n'.join([rule] + ['\t' + command[:200] for command in body])
+            for target in targets:
+                if target in MAKE_TARGETS and target not in declared:
+                    declared[target] = summary
+        for target in MAKE_TARGETS:
+            if target not in declared:
+                continue
+            service = target in MAKE_SERVICES
+            recipes.append({'id': _scoped_id('make-' + target, cwd), 'name': 'Make ' + target + ('' if cwd == '.' else ' · ' + cwd),
+                            'cmd': 'make ' + target, 'cwd': cwd, 'service': service,
+                            'role': 'preview' if service else 'operation' if target == 'clean' else 'check',
+                            'env': 'Local', 'group': 'Make', 'source': relative, 'declared_command': declared[target], 'confirm': True,
+                            'purpose': 'Runs the %s target this project declares in %s' % (target, relative),
+                            **({'side_effects': 'Usually deletes build output; check the commands below.'} if target == 'clean' else {})})
+    return recipes
+
+
+def _make_rule_targets(line):
+    """Targets a Makefile rule line names, parsed without backtracking; [] for anything else."""
+    if len(line) > MAKE_LINE_LIMIT or not line[:1].isalnum():
+        return []
+    head, colon, rest = line.partition(':')
+    if not colon or rest.startswith('=') or rest.startswith(':='):   # := and ::= are assignments
+        return []
+    names = head.split()
+    if not names or not all(_MAKE_NAME.fullmatch(name) for name in names):
+        return []
+    return names
+
+
+def _compose_recipes(root, manifests):
+    """Everyday docker compose commands for each folder with a compose file."""
+    chosen = {}
+    for path in manifests:
+        if path.name in COMPOSE_NAMES:
+            current = chosen.get(path.parent)
+            if current is None or COMPOSE_NAMES.index(path.name) < COMPOSE_NAMES.index(current.name):
+                chosen[path.parent] = path
+    recipes = []
+    actions = [
+        ('up', 'Compose up', 'docker compose up -d --pull never', 'operation',
+         'Starts the declared services in the background', 'Uses images already on this machine (--pull never); services with a build section may still build one.'),
+        ('down', 'Compose down', 'docker compose down', 'operation',
+         'Stops the declared services', 'Removes this project\'s containers and networks; named volumes are kept.'),
+        ('logs', 'Compose logs', 'docker compose logs --tail 200', 'check',
+         'Shows the last 200 log lines of the declared services', 'Read-only.'),
+        ('ps', 'Compose status', 'docker compose ps', 'check',
+         'Lists the declared services and whether they are running', 'Read-only.'),
+    ]
+    for folder, path in sorted(chosen.items(), key=lambda item: str(item[0])):
+        relative = str(path.relative_to(root))
+        cwd = str(folder.relative_to(root))
+        for action, name, cmd, role, purpose, side_effects in actions:
+            recipes.append({'id': _scoped_id('compose-' + action, cwd), 'name': name + ('' if cwd == '.' else ' · ' + cwd),
+                            'cmd': cmd, 'cwd': cwd, 'service': False, 'role': role, 'env': 'Local', 'group': 'Docker',
+                            'source': relative, 'declared_command': 'Services declared in ' + relative, 'confirm': True,
+                            'purpose': purpose, 'side_effects': side_effects})
+    return recipes
+
+
+def _toolchain_recipes(root, manifests):
+    """go test, cargo test/build, Gradle and Maven tests, offline so nothing is fetched."""
+    recipes = []
+
+    def add(prefix, path, name, cmd, group, purpose, side_effects):
+        cwd = str(path.parent.relative_to(root))
+        relative = str(path.relative_to(root))
+        recipes.append({'id': _scoped_id(prefix, cwd), 'name': name + ('' if cwd == '.' else ' · ' + cwd), 'cmd': cmd, 'cwd': cwd,
+                        'service': False, 'role': 'check', 'env': 'Local', 'group': group, 'source': relative,
+                        'declared_command': 'Declared by ' + relative, 'confirm': True, 'purpose': purpose, 'side_effects': side_effects})
+
+    for path in (path for path in manifests if path.name == 'go.mod'):
+        add('go-test', path, 'Go test', 'GOPROXY=off go test ./...', 'Go', 'Runs the tests of this Go module',
+            'GOPROXY=off: uses only modules already downloaded.')
+    for path in _top_most([path for path in manifests if path.name == 'Cargo.toml']):
+        add('cargo-test', path, 'Cargo test', 'cargo test --offline', 'Rust', 'Runs the tests of this Rust package or workspace',
+            '--offline: uses only crates already downloaded.')
+        add('cargo-build', path, 'Cargo build', 'cargo build --offline', 'Rust', 'Builds this Rust package or workspace',
+            'Writes to target/; --offline: no crate downloads.')
+    for path in _top_most([path for path in manifests if path.name in {'build.gradle', 'build.gradle.kts'}]):
+        wrapper = (path.parent / 'gradlew').is_file()
+        add('gradle-test', path, 'Gradle test', ('./gradlew' if wrapper else 'gradle') + ' test --offline', 'Gradle', 'Runs this Gradle build\'s tests',
+            '--offline: no dependency downloads.' + (' The wrapper may download Gradle itself on first use.' if wrapper else ''))
+    for path in _top_most([path for path in manifests if path.name == 'pom.xml']):
+        wrapper = (path.parent / 'mvnw').is_file()
+        add('maven-test', path, 'Maven test', ('./mvnw' if wrapper else 'mvn') + ' -o test', 'Maven', 'Runs this Maven project\'s tests',
+            '-o (offline): no dependency downloads.' + (' The wrapper may download Maven itself on first use.' if wrapper else ''))
+    return recipes
+
+
+def _git_dir(root):
+    """The repository's git folder, read from .git (a folder, or a file naming one); None when absent."""
+    marker = root / '.git'
+    if marker.is_dir():
+        return marker
+    if not marker.is_file():
+        return None
+    text = _read_bounded(marker, 4096).strip()
+    if not text.startswith('gitdir:'):
+        return None
+    target = Path(text[len('gitdir:'):].strip())
+    target = target if target.is_absolute() else root / target
+    if not target.is_dir():
+        return None
+    common = target / 'commondir'
+    if common.is_file():
+        shared = Path(_read_bounded(common, 4096).strip())
+        shared = shared if shared.is_absolute() else target / shared
+        if shared.is_dir():
+            return shared
+    return target
+
+
+def is_caddie_engine(root):
+    """True when this project is the Caddie checkout that is serving it."""
+    root = Path(root).resolve()
+    script = root / 'update-local'
+    return root == Path(__file__).resolve().parent and script.is_file() and os.access(script, os.X_OK)
+
+
+def curated(root):
+    """A short list of generally useful actions, each only when its prerequisite exists."""
+    root = Path(root).resolve()
+    items = []
+    git = _git_dir(root)
+    if git is not None and shutil.which('git'):
+        config = _read_bounded(git / 'config', 65536)
+        base = {'cwd': '.', 'env': 'Local', 'group': 'Git', 'service': False, 'confirm': True, 'source': '.git'}
+        items.append({**base, 'id': 'git-status', 'name': 'Changed files', 'cmd': 'git status --short', 'role': 'check',
+                      'declared_command': 'This folder is a git repository',
+                      'purpose': 'Lists files you have changed, added or deleted since the last commit', 'side_effects': 'Read-only.'})
+        items.append({**base, 'id': 'git-log', 'name': 'Recent commits', 'cmd': 'git log --oneline -20', 'role': 'check',
+                      'declared_command': 'This folder is a git repository',
+                      'purpose': 'Shows the last 20 commits, one line each', 'side_effects': 'Read-only.'})
+        if re.search(r'(?m)^[ \t]*\[remote[ \t]+"origin"\]', config):
+            items.append({**base, 'id': 'git-fetch', 'name': 'Fetch from origin', 'cmd': 'git fetch --prune', 'role': 'operation',
+                          'declared_command': 'The repository has an origin remote',
+                          'purpose': 'Downloads new commits and branches from origin without changing your files',
+                          'side_effects': 'Contacts origin; updates and prunes remote-tracking branches. Your files and branches are untouched.'})
+    if is_caddie_engine(root):
+        # The same entry Caddie's own registry ships, so adding it matches a fresh checkout.
+        items.append({'id': 'update-local', 'name': 'Update and restart Caddie', 'env': 'Local', 'group': 'Caddie',
+                      'cmd': './update-local --detach', 'cwd': '.', 'service': False, 'role': 'operation',
+                      'note': 'Fetch this branch from GitHub and restart Caddie', 'confirm': False, 'source': 'update-local',
+                      'declared_command': 'This project is the Caddie checkout serving this page',
+                      'purpose': 'Fetches this branch, fast-forwards it and restarts Caddie',
+                      'side_effects': 'Restarts this Caddie hub and its workers; services they started stop too. Never stashes or resets.'})
+    return items
+
+
 def inspect(root):
     root = Path(root).resolve()
     findings, recipes = [], []
@@ -171,10 +458,10 @@ def inspect(root):
     for path in (path for path in manifests if path.name == "pubspec.yaml"):
         relative = str(path.relative_to(root))
         content = path.read_text(errors="replace")[:100000]
-        is_flutter = bool(re.search(r"(?m)^\s+flutter\s*:", content) and re.search(r"sdk\s*:\s*flutter", content))
+        is_flutter = bool(re.search(r"(?m)^[ \t]+flutter[ \t]*:", content) and re.search(r"sdk\s*:\s*flutter", content))
         findings.append({"path": relative, "frameworks": ["flutter"] if is_flutter else ["dart"],
                          "declarations_digest": hashlib.sha256(content.encode()).hexdigest(),
-                         "version_constraints": re.findall(r"(?m)^\s+(?:sdk|flutter):\s*['\"]?([^\n]+)", content)[:5]})
+                         "version_constraints": re.findall(r"(?m)^[ \t]+(?:sdk|flutter):\s*['\"]?([^\n]+)", content)[:5]})
         if not is_flutter:
             continue
         cwd = str(path.parent.relative_to(root))
@@ -188,17 +475,7 @@ def inspect(root):
         relative = str(path.relative_to(root))
         content=path.read_text(errors='replace')[:100000]
         findings.append({'path':relative,'frameworks':['python'],'declarations_digest':hashlib.sha256(content.encode()).hexdigest()})
-        tests=path.parent/'tests'
-        if tests.is_dir() and tests.resolve().is_relative_to(root):
-            unittest_files=[p for p in sorted(tests.glob('test*.py'))[:10] if p.is_file() and p.resolve().is_relative_to(root) and 'unittest' in p.read_text(errors='replace')[:10000]]
-            if unittest_files:
-                cwd = str(path.parent.relative_to(root))
-                python='./.venv/bin/python' if (path.parent/'.venv/bin/python').is_file() else 'python3'
-                recipe_id = 'python-unittest' if cwd == '.' else 'python-unittest-' + hashlib.sha256(cwd.encode()).hexdigest()[:8]
-                recipes.append({'id':recipe_id,'role':'check','name':'Python unittest checks','cmd':python+' -m unittest discover -s tests -v','cwd':cwd,'service':False,
-                                'env':'Local','group':'Python','source':relative,'declared_command':'Discovered unittest imports in tests/','confirm':True,
-                                'purpose':'Execute the existing standard-library unittest suite','side_effects':'Executes project tests with the selected Python interpreter; no dependency installation.',
-                                'recipe_version':'1','compatibility':'Requires a compatible Python interpreter and already-installed project dependencies.'})
+        # Test recipes for this folder come from _python_test_recipes below.
     for path in (path for path in manifests if path.name in {'build.gradle', 'build.gradle.kts', 'pom.xml'}):
         relative = str(path.relative_to(root))
         content = path.read_text(errors='replace')[:100000]
@@ -214,8 +491,13 @@ def inspect(root):
         content = path.read_text(errors='replace')[:100000]
         findings.append({'path': relative, 'frameworks': ['go'] if path.name == 'go.mod' else ['rust'],
                          'declarations_digest': hashlib.sha256(content.encode()).hexdigest()})
+    recipes.extend(_python_test_recipes(root, manifests))
+    recipes.extend(_make_recipes(root, manifests))
+    recipes.extend(_compose_recipes(root, manifests))
+    recipes.extend(_toolchain_recipes(root, manifests))
     declaration_categories = {'Dockerfile': 'container', 'docker-compose.yml': 'deployment',
-                              'compose.yaml': 'deployment', 'schema.prisma': 'database'}
+                              'compose.yaml': 'deployment', 'docker-compose.yaml': 'deployment',
+                              'compose.yml': 'deployment', 'schema.prisma': 'database'}
     for path in (path for path in manifests if path.name in declaration_categories):
         relative = str(path.relative_to(root))
         content = path.read_text(errors='replace')[:50000]

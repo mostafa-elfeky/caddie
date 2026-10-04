@@ -195,8 +195,15 @@ If you'd rather have Claude run the thing itself, the footer shows the log path
 
 ### Adding a script
 
-Append to [`scripts/scripts.json`](scripts/scripts.json). It is re-read on every
-request, so a new entry shows up on the next refresh — no restart.
+The quickest way is the Suggestions panel on the Run page. It reads your
+project's files (tests, Makefile targets, compose files, go, cargo, Gradle and
+Maven, plus a few git commands) and lists what it found with the command and
+where it came from. **Add** puts the entry in `scripts.json` for you; **Dismiss**
+hides it for this project, and *Show dismissed* brings it back. Nothing runs
+until you add it and press Run.
+
+Or append to [`scripts/scripts.json`](scripts/scripts.json) yourself. It is
+re-read on every request, so a new entry shows up on the next refresh — no restart.
 
 ```json
 {
