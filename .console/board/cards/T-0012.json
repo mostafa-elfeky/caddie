@@ -1,0 +1,20 @@
+{
+  "id": "T-0012",
+  "kind": "task",
+  "sprint": "",
+  "title": "Run page suggests actions in a side panel",
+  "status": "todo",
+  "notes": "Brief (Qaid): The Run page offers suggested actions in a right-side panel the user can show or hide.\nLayout: scripts.html keeps the action list (left) and output (middle); add a Suggestions panel on the right with a header toggle to hide/show it (remembered per project in the browser; panel defaults to shown while there are suggestions). Narrow widths: panel stacks below or opens as a drawer; no horizontal overflow at 390px.\nTwo groups:\n1. From this project's structure - reuse bootstrap.inspect recipes (console_app section 'inspect' + action 'setup.import' with its digest review; keep actor=user and existing safety). Extend detection where obviously missing, each with source file shown: Python unittest/pytest test files at the repo root or tests/ (Caddie itself is missed today), Makefile targets (common ones: test, lint, build, run/dev, clean), docker compose (up -d, down, logs, ps), go test, cargo test/build, Gradle/Maven test, existing package.json and Flutter recipes. Commands must be read-only discovery of declared things - no installs, no dependency fetching.\n2. Nice to have - a small curated set shown only when its prerequisite exists (e.g. git repo: \"Changed files\" git status --short, \"Recent commits\" git log --oneline -20, \"Fetch from origin\" git fetch --prune; the Caddie checkout: Update and restart Caddie if not already added). Keep it short and useful; each explains why.\nEach suggestion: name, command (monospace), working dir, where it came from / why, Add (adds to .console/scripts/scripts.json through the reviewed import flow; added items move to the action list and leave the panel) and Dismiss (hidden for this project, stored in project data, with a way to show dismissed again). Suggestions never run until added. Recipe confirm defaults stay as they are.\nAlso fix the Run empty state: with no actions it says 'Nothing here matches \"\"' - show a proper empty state pointing to Suggestions.\nAcceptance: tests for new detectors (each source, cwd/ids stable, nothing executed during inspection), curated set prerequisites, add/dismiss persistence and digest/actor checks, empty state; node --check; live at 1440/390 on Caddie and a fixture project (e.g. Makefile + compose + package.json): toggle persists across reload, Add moves item to the list, Dismiss persists, keyboard accessible, zero console errors. Katib documents the new contract (dismiss storage, extended recipes).\nCoordination: shares scripts.html with T-0011 - do not run concurrently with T-0011.",
+  "owner": "",
+  "priority": "",
+  "cases": [],
+  "created": "2026-10-04T00:39:59Z",
+  "updated": "2026-10-04T00:39:59Z",
+  "moves": [
+    {
+      "to": "todo",
+      "at": "2026-10-04T00:39:59Z",
+      "by": "Qaid"
+    }
+  ]
+}
