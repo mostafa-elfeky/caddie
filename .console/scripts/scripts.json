@@ -7,7 +7,7 @@
       "group": "Caddie",
       "cmd": "./update-local --detach",
       "note": "Fetch this branch from GitHub and restart Caddie",
-      "confirm": true
+      "confirm": false
     }
   ]
 }

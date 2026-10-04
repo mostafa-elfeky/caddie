@@ -5,7 +5,12 @@
 #   ./update-local <branch>           # switch to <branch> (tracking origin) and update it
 #   ./update-local --open [<branch>]  # also open the browser once Caddie is up
 #   ./update-local --detach           # for the Run page: update now, restart in the background
+#   ./update-local --log [N]          # show the last N logged updates (N a number, default 5)
 #   ./update-local --restart-only     # internal: just the stop + start half, no git
+#
+# Every run is appended to .console/var/updates.log, one block each: when, branch,
+# old -> new, a run id, the result (updated / no new commits / FAILED: why), the new commits
+# oldest first, the commit now checked out, and whether Caddie came up.
 #
 # Only ever fast-forwards: nothing is stashed, reset or forced, and git itself refuses
 # if the update would overwrite a local edit. Restarting Caddie stops the project
@@ -17,21 +22,127 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PORT="${CONSOLE_PORT:-7777}"
 URL="http://localhost:$PORT/"
 LOG="$HERE/.console/var/hub.log"
-BRANCH="" OPEN=0 DETACH=0 RESTART_ONLY=0
+HIST="$HERE/.console/var/updates.log"
+BRANCH="" OPEN=0 DETACH=0 RESTART_ONLY=0 SHOWLOG=0 LOGN=5 RUNID=""
+MYID="$(date +%s)-$$"
 
 die() { echo "update-local: $*" >&2; exit 1; }
 
+# History: one block per run, a blank line before every block but the first, a run id
+# (#<id>) ending its header. A block is built once the update is known and written once
+# the restart outcome is known; the detached restart inserts its own "caddie:" line into
+# the block with its run id. Writers take a mkdir lock; if the log cannot be written the
+# run only warns. Everything goes through printf '%s', so odd characters in commit
+# subjects or author names stay literal.
+NL=$'\n'
+BLOCK=""
+stamp() { date '+%Y-%m-%d %H:%M:%S %z'; }
+head_line() { git log -1 --date='format:%Y-%m-%d %H:%M' --format='%h  %ad  %an  %s' 2>/dev/null || true; }
+hist_warn() { echo "update-local: warning: could not write $HIST (continuing)" >&2; }
+hist_lock() {
+  local lock="$HIST.lock" n=0 p broke=0
+  mkdir -p "$(dirname "$HIST")" 2>/dev/null && [ -w "$(dirname "$HIST")" ] || return 1
+  until mkdir "$lock" 2>/dev/null; do
+    p="$(cat "$lock/pid" 2>/dev/null || true)"
+    # stale: its owner is gone (or never recorded itself within 10s)
+    if [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null; then rm -rf "$lock"; continue; fi
+    n=$((n + 1))
+    if [ "$n" -ge 100 ]; then
+      [ -z "$p" ] && [ "$broke" = 0 ] || return 1
+      broke=1; n=0; rm -rf "$lock"
+    fi
+    sleep 0.1
+  done
+  { echo "$$" > "$lock/pid"; } 2>/dev/null || true
+}
+hist_unlock() { rm -rf "$HIST.lock"; }
+# hist_append <line>...: add a block (blank line first unless the file is empty).
+hist_append() {
+  local rc
+  hist_lock || return 1
+  { [ ! -s "$HIST" ] || echo; printf '%s\n' "$@"; } 2>/dev/null >> "$HIST"
+  rc=$?; hist_unlock; return $rc
+}
+# hist_insert <run id> <line>: put <line> at the end of that run's block.
+hist_insert() {
+  local rc tmp="$HIST.tmp.$$"
+  [ -f "$HIST" ] || return 1
+  hist_lock || return 1
+  INS="$2" awk -v tag=" #$1" '{ L[NR] = $0 }
+    END {
+      for (i = 1; i <= NR; i++)
+        if (substr(L[i], 1, 3) == "== " && length(L[i]) >= length(tag) && substr(L[i], length(L[i]) - length(tag) + 1) == tag) k = i
+      if (!k) exit 3
+      n = NR + 1
+      for (j = k + 1; j <= NR; j++) if (substr(L[j], 1, 3) == "== ") { n = j; break }
+      e = n - 1; while (e > k && L[e] == "") e--
+      for (i = 1; i <= e; i++) print L[i]
+      print ENVIRON["INS"]
+      for (i = e + 1; i <= NR; i++) print L[i]
+    }' "$HIST" 2>/dev/null > "$tmp" && mv -f "$tmp" "$HIST" 2>/dev/null
+  rc=$?; rm -f "$tmp"; hist_unlock; return $rc
+}
+# build_block <old> <new> <result> [commit lines]: sets BLOCK (shown later, with the end).
+build_block() {
+  BLOCK="== $(stamp)  ${BRANCH:-?}  $(git rev-parse --short "$1" 2>/dev/null || echo "$1") -> $(git rev-parse --short "$2" 2>/dev/null || echo "$2")  #$MYID${NL}result: $3"
+  [ -z "${4:-}" ] || BLOCK="$BLOCK${NL}$4"
+  BLOCK="$BLOCK${NL}now at: $(head_line)"
+}
+# emit_caddie <text>: the run's last line. Shows and writes the pending block with it, or,
+# in the detached restart (which has no block), inserts it into its run's block.
+emit_caddie() {
+  local line="caddie: $1"
+  if [ -n "$BLOCK" ]; then
+    printf '%s\n%s\n' "$BLOCK" "$line"
+    if hist_append "$BLOCK" "$line"; then echo "Logged to .console/var/updates.log"; else hist_warn; fi
+    BLOCK=""
+  elif [ -n "$RUNID" ]; then
+    hist_insert "$RUNID" "$line" || hist_warn
+  fi
+  return 0
+}
+# A refused update is logged with its reason, then reported like any other error.
+ufail() {
+  local h; h="$(git rev-parse HEAD 2>/dev/null || echo "?")"
+  build_block "$h" "$h" "FAILED: $*"
+  emit_caddie "not restarted (update refused)"
+  die "$*"
+}
+# A restart that did not work is logged too. $1 is the outcome text, $2 the error.
+rfail() { emit_caddie "did not start ($1)"; die "$2"; }
+
 while [ $# -gt 0 ]; do
   case "$1" in
-    -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,/^set -euo/{/^set -euo/!p;}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --log) SHOWLOG=1
+           case "${2:-}" in
+             "") ;;
+             -*) ;;   # another option follows: show the default 5
+             *[!0-9]*) die "--log takes a number of runs, e.g. --log 3" ;;
+             *) [ "${#2}" -le 6 ] || die "--log takes a number of runs up to 999999"
+                LOGN=$((10#$2)); [ "$LOGN" -ge 1 ] || die "--log takes a number of runs, 1 or more"
+                shift ;;
+           esac ;;
     --open) OPEN=1 ;;
     --detach) DETACH=1 ;;
     --restart-only) RESTART_ONLY=1 ;;
+    --run-id) [ $# -ge 2 ] || die "--run-id needs a value"; RUNID="$2"; shift
+                case "$RUNID" in ""|*[!0-9-]*) die "--run-id is internal" ;; esac ;;
     -*) die "unknown option $1 (try --help)" ;;
     *) [ -z "$BRANCH" ] || die "only one branch, got '$BRANCH' and '$1'"; BRANCH="$1" ;;
   esac
   shift
 done
+
+show_log() {
+  [ -s "$HIST" ] || { echo "No updates logged yet ($HIST)"; return 0; }
+  local total; total="$(grep -c '^== ' "$HIST" || true)"
+  awk -v skip=$((total - LOGN)) '/^== /{c++} c > skip' "$HIST"
+}
+if [ "$SHOWLOG" = 1 ]; then
+  show_log || true
+  exit 0
+fi
 
 cd "$HERE"
 git rev-parse --git-dir >/dev/null 2>&1 || die "$HERE is not a git checkout"
@@ -48,22 +159,22 @@ update_git() {
 
   CURRENT="$(git symbolic-ref --short -q HEAD || true)"
   [ -n "$BRANCH" ] || BRANCH="$CURRENT"
-  [ -n "$BRANCH" ] || die "detached HEAD; name a branch: ./update-local <branch>"
+  [ -n "$BRANCH" ] || ufail "detached HEAD; name a branch: ./update-local <branch>"
 
   # 2) fetch, retrying a flaky network
   echo "Fetching origin/$BRANCH ..."
   n=1
   until git fetch origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"; do
-    [ "$n" -lt 3 ] || die "git fetch failed 3 times; check the branch name and your network."
+    [ "$n" -lt 3 ] || ufail "git fetch of origin/$BRANCH failed 3 times; check the branch name and your network."
     n=$((n + 1)); echo "fetch failed, retrying ($n/3) ..."; sleep 2
   done
 
   # 3) switch branch if asked
   if [ "$BRANCH" != "$CURRENT" ]; then
     if git show-ref --verify --quiet "refs/heads/$BRANCH"; then
-      git checkout -q "$BRANCH" || die "could not switch to $BRANCH (local edits in the way?). Nothing was discarded."
+      git checkout -q "$BRANCH" || ufail "could not switch to $BRANCH (local edits in the way?). Nothing was discarded."
     else
-      git checkout -q -b "$BRANCH" --track "origin/$BRANCH" || die "could not switch to $BRANCH. Nothing was discarded."
+      git checkout -q -b "$BRANCH" --track "origin/$BRANCH" || ufail "could not switch to $BRANCH. Nothing was discarded."
     fi
     echo "Switched to $BRANCH"
   fi
@@ -71,13 +182,15 @@ update_git() {
   # 4) fast-forward only
   OLD="$(git rev-parse HEAD)"
   git merge --ff-only -q "origin/$BRANCH" ||
-    die "cannot fast-forward $BRANCH to origin/$BRANCH: local commits diverge, or local edits would be overwritten. Resolve by hand; nothing was reset or discarded."
+    ufail "cannot fast-forward $BRANCH to origin/$BRANCH: local commits diverge, or local edits would be overwritten. Resolve by hand; nothing was reset or discarded."
   NEW="$(git rev-parse HEAD)"
   if [ "$OLD" = "$NEW" ]; then
-    echo "$BRANCH is already up to date at $(git rev-parse --short HEAD)"
+    build_block "$OLD" "$NEW" "no new commits"
   else
-    echo "$BRANCH: $(git rev-parse --short "$OLD") -> $(git rev-parse --short "$NEW")"
-    git log --oneline "$OLD..$NEW"
+    COUNT="$(git rev-list --count "$OLD..$NEW")"
+    PLURAL=s; [ "$COUNT" = 1 ] && PLURAL=""
+    build_block "$OLD" "$NEW" "updated, $COUNT new commit$PLURAL" \
+      "$(git log --reverse --date='format:%Y-%m-%d %H:%M' --format='%h  %ad  %an  %s' "$OLD..$NEW")"
   fi
 }
 
@@ -101,7 +214,7 @@ restart() {
       [ -n "$alive" ] || break
       sleep 1
     done
-    [ -z "$alive" ] || die "still running after 25s (pid$alive); stop it yourself, then re-run."
+    [ -z "$alive" ] || rfail "the old Caddie did not stop, pid$alive" "still running after 25s (pid$alive); stop it yourself, then re-run."
     echo "Stopped."
   fi
   if command -v lsof >/dev/null 2>&1; then
@@ -109,7 +222,7 @@ restart() {
     if [ -n "$OTHER" ]; then
       echo "Port $PORT is held by something that is not this checkout's Caddie:" >&2
       ps -p "$OTHER" -o pid=,command= >&2 || true
-      die "not touching it. Stop it or set CONSOLE_PORT to another port."
+      rfail "port $PORT is held by pid $OTHER" "not touching it. Stop it or set CONSOLE_PORT to another port."
     fi
   fi
 
@@ -121,7 +234,7 @@ restart() {
   # 7) wait until it answers
   for _ in $(seq 1 40); do
     if curl -fsS -o /dev/null "http://localhost:${PORT}/api/projects" 2>/dev/null; then
-      echo "Caddie is running at $URL"
+      emit_caddie "running at $URL"
       # 8) optionally open the browser
       if [ "$OPEN" = 1 ]; then
         if command -v open >/dev/null 2>&1; then open "$URL"
@@ -132,7 +245,7 @@ restart() {
     fi
     sleep 0.5
   done
-  die "Caddie did not come up on port $PORT within 20s; see $LOG"
+  rfail "no answer on port $PORT within 20s; see .console/var/hub.log" "Caddie did not come up on port $PORT within 20s; see $LOG"
 }
 
 cd "$HERE"
@@ -146,10 +259,11 @@ if [ "$DETACH" = 1 ]; then
   # The Run page's action lives in the worker's process group, and restarting Caddie stops
   # the worker (and with it that group), so the restart runs in a session of its own.
   mkdir -p "$(dirname "$LOG")"
+  emit_caddie "restart scheduled (--detach)"
   python3 -c 'import subprocess, sys
 subprocess.Popen(sys.argv[2:], start_new_session=True, stdin=subprocess.DEVNULL,
                  stdout=open(sys.argv[1], "ab"), stderr=subprocess.STDOUT)' \
-    "$LOG" "$HERE/update-local" --restart-only $([ "$OPEN" = 1 ] && echo --open)
+    "$LOG" "$HERE/update-local" --restart-only --run-id "$MYID" $([ "$OPEN" = 1 ] && echo --open)
   echo "Caddie is restarting; reload this page in a few seconds (log: $LOG)"
   exit 0
 fi
