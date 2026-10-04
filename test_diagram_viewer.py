@@ -211,7 +211,7 @@ console.log(JSON.stringify({none: scopeClasses(), one: scopeClasses('drawing'),
         self.assertIn("node.removeAttribute('href')", clone)
         self.assertIn("pointer-events: none", VIEWER_CSS)
         renderer = HOME[HOME.index("function renderTopology"):HOME.index("function problemsFor")]
-        self.assertIn("node.warn && !window.confirm(node.warn)", renderer)
+        self.assertIn("openAfterWarning(body.getAttribute('href'), node.warn", renderer)
 
     def test_viewer_clamps_content_and_reduced_motion_stays_still(self):
         self.assertIn("clamp(x, keep - width, vw - keep)", VIEWER)

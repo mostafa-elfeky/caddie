@@ -514,7 +514,8 @@ class Handler(BaseHTTPRequestHandler):
             self._guard()
             if path == '/api/folders':
                 return self._json(folder_browser.folders((query.get('path') or [''])[0]))
-            if path in {'/folder-picker.js', '/folder-picker.css', '/team.js', '/team.css'}:
+            if path in {'/folder-picker.js', '/folder-picker.css', '/team.js', '/team.css',
+                        '/confirm-dialog.js', '/confirm-dialog.css'}:
                 kind = 'text/javascript' if path.endswith('.js') else 'text/css'
                 return self._file(os.path.join(HERE, path[1:]), kind + '; charset=utf-8')
             if path == '/studio':

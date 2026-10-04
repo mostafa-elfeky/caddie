@@ -313,16 +313,20 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
         self.assertIn('if (!openable)', body_click)
         self.assertIn('showTopologyTooltip(node, target)', body_click)
         self.assertEqual(1, body_click.count('showTopologyTooltip(node, target)'))
-        self.assertIn('else if (node.warn && !window.confirm(node.warn))', body_click)
+        self.assertIn('else if (node.warn)', body_click)
+        # The answer is asynchronous, so the click is cancelled first.
+        self.assertLess(body_click.index('event.preventDefault()', body_click.index('else if (node.warn)')),
+                        body_click.index('openAfterWarning('))
 
     def test_warning_is_drawn_and_confirmed_before_its_node_opens(self):
         renderer = HOME[HOME.index('function renderTopology'):HOME.index('function problemsFor')]
         tooltip = HOME[HOME.index('function topologyTooltip'):HOME.index('let topologyCloseTimer')]
         self.assertIn('class="node-warning"', renderer)
         self.assertIn('${esc(node.warn)}</text>', renderer)
-        self.assertIn('node.warn && !window.confirm(node.warn)', renderer)
+        self.assertIn("openAfterWarning(body.getAttribute('href'), node.warn", renderer)
         self.assertIn('data-topology-warn="${esc(node.warn)}"', tooltip)
-        self.assertIn('!window.confirm(link.dataset.topologyWarn)', HOME)
+        self.assertIn('link.dataset.topologyWarn', HOME)
+        self.assertIn("addEventListener('click', askBeforeWarnedLink)", HOME)
         self.assertNotIn('This is production.', renderer)
 
     def test_view_switch_lives_in_the_map_header_not_the_verdict(self):

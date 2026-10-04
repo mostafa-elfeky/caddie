@@ -7,7 +7,9 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/diagram-viewer.css">
 <link rel="stylesheet" href="/team.css">
+<link rel="stylesheet" href="/confirm-dialog.css">
 <script src="/team.js" defer></script>
+<script src="/confirm-dialog.js"></script>
 <style>
   /* Same tokens as ui.html; the two pages are one surface. */
   :root {
@@ -1075,7 +1077,23 @@ function topologyTooltip(node) {
 }
 
 let topologyCloseTimer = null;
+let topologyTooltipTarget = null;
+
+// A warned link (a production address, say) opens only after the person has
+// agreed in Caddie's dialog. The click is cancelled first because the answer
+// arrives later, so the new tab is opened here, with the same target and
+// rel (noopener noreferrer) the link carries.
+async function openAfterWarning(href, warning, returnFocus) {
+  const address = new URL(href, location.href).href;
+  const agreed = await CaddieConfirm.ask({
+    title: 'Open this address?', message: warning, detail: address,
+    confirmLabel: 'Open anyway', cancelLabel: 'Cancel', tone: 'caution', focus: 'cancel', returnFocus,
+  });
+  if (agreed) window.open(address, '_blank', 'noopener,noreferrer');
+}
+
 function showTopologyTooltip(node, target) {
+  topologyTooltipTarget = target;
   clearTimeout(topologyCloseTimer);
   const panel = $('topology-tooltip');
   const canvas = $('topology-canvas');
@@ -1292,9 +1310,15 @@ function renderTopology(topology) {
       if (!openable) {
         event.preventDefault();
         showTopologyTooltip(node, target);
-      } else if (node.warn && !window.confirm(node.warn)) {
+      } else if (node.warn) {
         event.preventDefault();
+        openAfterWarning(body.getAttribute('href'), node.warn, () => body);
       }
+    });
+    body.addEventListener('auxclick', event => {
+      if (event.button !== 1 || !openable || !node.warn) return;
+      event.preventDefault();
+      openAfterWarning(body.getAttribute('href'), node.warn, () => body);
     });
     info.addEventListener('pointerenter', () => showTopologyTooltip(node, target));
     info.addEventListener('pointerleave', scheduleTopologyTooltipClose);
@@ -1844,10 +1868,19 @@ document.addEventListener('submit', async (event) => {
 
 $('topology-tooltip').addEventListener('pointerenter', () => clearTimeout(topologyCloseTimer));
 $('topology-tooltip').addEventListener('pointerleave', scheduleTopologyTooltipClose);
-$('topology-tooltip').addEventListener('click', event => {
+// The tooltip closes when focus moves into the dialog, so return focus to the
+// link if it is still there and otherwise to the node's info button.
+function askBeforeWarnedLink(event) {
+  if (event.type === 'auxclick' && event.button !== 1) return;
   const link = event.target.closest('a[data-topology-warn]');
-  if (link && !window.confirm(link.dataset.topologyWarn)) event.preventDefault();
-});
+  if (!link) return;
+  event.preventDefault();
+  const info = topologyTooltipTarget && topologyTooltipTarget.querySelector('.node-info');
+  openAfterWarning(link.getAttribute('href'), link.dataset.topologyWarn,
+    () => link.isConnected && !$('topology-tooltip').hidden ? link : info);
+}
+$('topology-tooltip').addEventListener('click', askBeforeWarnedLink);
+$('topology-tooltip').addEventListener('auxclick', askBeforeWarnedLink);
 $('topology-tooltip').addEventListener('focusout', event => {
   if (!event.currentTarget.contains(event.relatedTarget)) scheduleTopologyTooltipClose();
 });

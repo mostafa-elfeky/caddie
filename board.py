@@ -1438,7 +1438,7 @@ let OPEN_ID = null;
 function shotFigure(id, shot) {
   return '<figure class="shot"><img src="' + esc(shot.url) + '" alt="' + esc(shot.name) +
     '" data-zoom="' + esc(shot.url) + '">' +
-    '<button class="rm" data-shot="' + esc(shot.name) + '" title="Remove this screenshot">&times;</button>' +
+    '<button class="rm" type="button" data-shot="' + esc(shot.name) + '" title="Remove this screenshot">&times;</button>' +
     "<figcaption>" + esc(shot.name) + " &middot; " + Math.max(1, Math.round(shot.bytes / 1024)) +
     " KB</figcaption></figure>";
 }
@@ -2062,7 +2062,9 @@ document.addEventListener("drop", ev => {
 document.addEventListener("click", async ev => {
   const rm = ev.target.closest("#detail [data-shot]");
   if (!rm || !OPEN_ID) return;
-  if (!confirm("Remove " + rm.dataset.shot + " from " + OPEN_ID + "?")) return;
+  if (!await CaddieConfirm.ask({title: "Remove this screenshot?",
+      message: rm.dataset.shot + " will be removed from " + OPEN_ID + ".",
+      confirmLabel: "Remove", cancelLabel: "Cancel", tone: "danger", focus: "cancel"})) return;
   try {
     await taskApi("/api/tasks/" + encodeURIComponent(OPEN_ID) + "/shots/" +
                   encodeURIComponent(rm.dataset.shot) + "/delete", {});
@@ -2140,8 +2142,9 @@ document.addEventListener("click", async ev => {
   const del = ev.target.closest("#detail [data-del]");
   if (!del || !OPEN_ID) return;
   const task = TASKS.find(t => t.id === OPEN_ID);
-  if (!confirm("Delete " + task.id + " — " + task.title +
-               "?\n\nIts screenshots go with it.")) return;
+  if (!await CaddieConfirm.ask({title: "Delete " + task.id + "?",
+      message: [task.title, "Its screenshots go with it."],
+      confirmLabel: "Delete task", cancelLabel: "Cancel", tone: "danger", focus: "cancel"})) return;
   try {
     await taskApi("/api/tasks/" + encodeURIComponent(task.id) + "/delete", {});
     closeDetail();
@@ -2196,7 +2199,9 @@ async function boot() {
 }
 
 async function refreshBoardPage() {
-  if (boardBusy() && !window.confirm('Refresh and discard your unsaved changes?')) return false;
+  if (boardBusy() && !await CaddieConfirm.ask({title: "Discard your unsaved changes?",
+      message: "Refreshing reloads the saved board. What you changed on this page since the last save will be lost.",
+      confirmLabel: "Discard changes", cancelLabel: "Cancel", tone: "danger", focus: "cancel"})) return false;
   return boot();
 }
 const refreshBoardNow = ConsoleNav.registerRefresh(refreshBoardPage);
@@ -2283,6 +2288,7 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<link rel="stylesheet" href="/confirm-dialog.css">
 <style>{nav.CSS}{CSS}</style></head><body>
 
 {nav_bar}
@@ -2450,5 +2456,6 @@ const TASK_ASSISTANT = {js_literal({"ready": assistant_ready, "label": assistant
 let CATALOGUE, ENVIRONMENTS, RUN, HISTORY;
 </script>
 <script src="/question-asker.js"></script>
+<script src="/confirm-dialog.js"></script>
 <script>{JS}</script>
 </body></html>"""

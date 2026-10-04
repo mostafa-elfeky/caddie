@@ -1,0 +1,46 @@
+/* Caddie confirmation dialog (confirm-dialog.js). Self-contained: it carries its
+   own colours so every page gets the same dialog whatever tokens the page defines. */
+.caddie-confirm{--cc-bg:#15181f;--cc-raised:#1b1f28;--cc-line:#323846;--cc-text:#e6e8ee;--cc-muted:#9ba4b9;--cc-accent:#8b5cf6;--cc-accent-line:rgba(139,92,246,.6);--cc-tone:#8b5cf6;--cc-mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;
+  box-sizing:border-box;width:min(520px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px);margin:auto;padding:0;overflow:hidden;
+  border:1px solid var(--cc-line);border-radius:12px;background:var(--cc-bg);color:var(--cc-text);color-scheme:dark;text-transform:none;letter-spacing:normal;
+  font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;box-shadow:0 18px 48px rgba(0,0,0,.55)}
+.caddie-confirm[data-tone="caution"]{--cc-tone:#fbbf24}
+.caddie-confirm[data-tone="danger"]{--cc-tone:#f87171}
+.caddie-confirm::backdrop{background:rgba(6,8,12,.66)}
+.caddie-confirm *{box-sizing:border-box}
+.caddie-confirm .cc-panel{display:flex;flex-direction:column;max-height:calc(100dvh - 32px);min-width:0}
+.caddie-confirm .cc-body{padding:20px 20px 4px;min-width:0;overflow-y:auto}
+.caddie-confirm .cc-tag{display:inline-block;margin:0 0 10px;padding:1px 8px;border:1px solid var(--cc-line);border-radius:999px;color:var(--cc-muted);font-size:11.5px;line-height:18px;letter-spacing:.02em}
+.caddie-confirm[data-tone="caution"] .cc-tag{color:#fbbf24;border-color:rgba(251,191,36,.45)}
+.caddie-confirm[data-tone="danger"] .cc-tag{color:#f87171;border-color:rgba(248,113,113,.45)}
+.caddie-confirm .cc-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.caddie-confirm .cc-title{margin:0;font-size:17px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.caddie-confirm .cc-message{margin:8px 0 0;color:var(--cc-muted);font-size:13.5px;overflow-wrap:anywhere}
+.caddie-confirm .cc-message+.cc-message{margin-top:6px}
+.caddie-confirm .cc-detail{display:block;margin:14px 0 0;padding:10px 12px;max-height:min(40dvh,260px);overflow:auto;border:1px solid var(--cc-line);border-radius:8px;background:#0e1014;color:var(--cc-text);
+  font:12px/1.5 var(--cc-mono);white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+.caddie-confirm .cc-detail:focus-visible{outline:2px solid var(--cc-accent);outline-offset:2px}
+.caddie-confirm .cc-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding:16px 20px 20px}
+.caddie-confirm .cc-btn{text-transform:none;letter-spacing:normal;font-weight:400;min-height:32px;padding:0 14px;border:1px solid #323846;border-radius:7px;background:var(--cc-raised);color:var(--cc-text);font:inherit;font-size:13px;line-height:1.2;cursor:pointer;transition:border-color 150ms ease,background-color 150ms ease,color 150ms ease}
+.caddie-confirm .cc-btn:hover{border-color:var(--cc-accent-line);background:#1f2430}
+.caddie-confirm .cc-btn:focus-visible{outline:2px solid var(--cc-accent);outline-offset:2px}
+.caddie-confirm .cc-confirm{border-color:#8250e5;background:#8250e5;color:#fff;font-weight:600}
+.caddie-confirm .cc-confirm:hover{border-color:#a78bfa;background:#7545dc}
+.caddie-confirm[data-tone="caution"] .cc-confirm{border-color:#fbbf24;background:#fbbf24;color:#1a1405}
+.caddie-confirm[data-tone="caution"] .cc-confirm:hover{border-color:#fde68a;background:#f5b60f}
+.caddie-confirm[data-tone="caution"] .cc-confirm:focus-visible{outline-color:#fde68a}
+.caddie-confirm[data-tone="danger"] .cc-confirm{border-color:#f87171;background:#f87171;color:#2a0a0a}
+.caddie-confirm[data-tone="danger"] .cc-confirm:hover{border-color:#fecaca;background:#ef5f5f}
+.caddie-confirm[data-tone="danger"] .cc-confirm:focus-visible{outline-color:#fecaca}
+@media (max-width:440px){
+  .caddie-confirm .cc-body{padding:16px 16px 4px}
+  .caddie-confirm .cc-actions{padding:14px 16px 16px}
+  .caddie-confirm .cc-btn{flex:1 1 auto}
+}
+@media (prefers-reduced-motion:no-preference){
+  .caddie-confirm[open]{animation:cc-in 150ms ease-out}
+  .caddie-confirm[open]::backdrop{animation:cc-fade 150ms ease-out}
+}
+@keyframes cc-in{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes cc-fade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.caddie-confirm .cc-btn{transition:none}}

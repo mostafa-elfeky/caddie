@@ -515,6 +515,9 @@ SCRIPT = """
   button.addEventListener('click', async function () {
     if (!handler || running) return;
     running = true;
+    // Disabling the button while it works drops focus to the page; it is given
+    // back below so a keyboard user (or a dialog the refresh asks) lands here.
+    var hadFocus = document.activeElement === button;
     button.disabled = true;
     button.setAttribute('aria-busy', 'true');
     try {
@@ -525,6 +528,8 @@ SCRIPT = """
       running = false;
       button.disabled = false;
       button.removeAttribute('aria-busy');
+      var active = document.activeElement;
+      if (hadFocus && (!active || active === document.body)) button.focus({preventScroll: true});
     }
   });
   window.ConsoleNav = Object.freeze({registerRefresh: registerRefresh, status: status});

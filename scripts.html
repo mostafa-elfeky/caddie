@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Caddie console — run</title>
 <link rel="icon" href="data:,">
+<link rel="stylesheet" href="/confirm-dialog.css">
+<script src="/confirm-dialog.js"></script>
 <style>
   :root {
     --bg: #0e1014;
@@ -648,7 +650,7 @@ function chosenEnv(script) {
   return env;
 }
 
-// Only for the confirm dialog: the whole line, env and all.
+// Only for the approval dialog: the whole line, env and all.
 function resolvedCmd(script) {
   const env = chosenEnv(script);
   const prefix = Object.keys(env).sort().map(k => k + '=' + env[k]).join(' ');
@@ -816,7 +818,19 @@ async function runScript(scriptId) {
     const preview = await (await fetch('/api/v1/project/action?script='+encodeURIComponent(scriptId)+'&options='+encodeURIComponent(JSON.stringify(options)))).json();
     if (preview.error) return toast(preview.error);
     if (preview.requires_approval) {
-      if (!confirm(`Run "${preview.name}" in ${preview.environment}?\n\n${preview.side_effects}\n\n${resolvedCmd(script)}`)) return;
+      // Asked in Caddie's own dialog; the server hears nothing until Run is pressed.
+      const trigger = document.activeElement;
+      const careful = String(preview.environment).toLowerCase() !== 'local';
+      const agreed = await CaddieConfirm.ask({
+        title: `Run "${preview.name}"?`,
+        tag: preview.environment, tagLabel: 'Environment',
+        message: preview.side_effects,
+        detail: resolvedCmd(script),
+        confirmLabel: 'Run', cancelLabel: 'Cancel',
+        tone: careful ? 'caution' : 'default', focus: careful ? 'cancel' : 'confirm',
+        returnFocus: () => trigger && trigger.isConnected ? trigger : $('btn-run'),
+      });
+      if (!agreed) return;
       const result = await (await fetch('/api/v1/project/action.approve', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...window.CONSOLE_IDENTITY,script:scriptId,options,digest:preview.digest})})).json();
       if (result.error) return toast(result.error);
       approval=result.approval;
