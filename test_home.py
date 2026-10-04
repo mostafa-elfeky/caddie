@@ -761,11 +761,14 @@ const $ = id => { if (!elements.has(id)) elements.set(id, {textContent: '', clas
                                                HOME.index('.work-list li:first-child')])
 
     def test_overview_cards_keep_equal_height_in_loading_empty_and_full_states(self):
-        # The floor is the placeholder's, so the page does not jump when data
-        # arrives; a card with nothing more to say is no longer padded out to
-        # it, which is what put a quarter-screen of empty panel above a button.
+        # The placeholder reserves about a populated card's height (300px), so
+        # data arriving moves Team and Architecture only by what a tall card
+        # overflows. Loaded cards keep a smaller floor (240px): an empty card
+        # is not padded out to the placeholder, and shrinks by at most 60px.
+        # Neither state is shift-free; both stay at or below the old page.
         overview_rule = HOME[HOME.index('.overview section {'):
                              HOME.index('.areas {')]
+        self.assertIn('min-height: 240px;', overview_rule[:overview_rule.index('}')])
         self.assertIn('.overview section.awaiting { min-height: 300px; }', overview_rule)
         self.assertNotIn('min-height: 367px', overview_rule)
         self.assertIn('<section class="awaiting">', HOME)

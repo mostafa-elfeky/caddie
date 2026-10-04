@@ -44,11 +44,15 @@
     } catch (error) { status('Team instructions not updated. ' + error.message, true); }
     finally { busy = false; el('team-instructions-sync').disabled = false; }
   }
+  // Names only what was saved: "Claude · Opus · High effort". A role left on
+  // every default reads as one quiet phrase instead of three default labels.
   function modelLabel(role) {
-    const provider = role.agent === 'any' ? 'Any provider' : role.agent === 'other' ? role.custom_agent || 'Other' : labels[role.agent];
-    const model = models.find(item => item.id === role.model)?.label || role.model || 'Client default';
-    const effort = effortLabels[role.effort || ''] || role.effort;
-    return `${provider} · ${model} · ${effort} effort`;
+    const parts = [];
+    if (role.agent !== 'any') parts.push(role.agent === 'other' ? role.custom_agent || 'Other' : labels[role.agent]);
+    if (role.model) parts.push(models.find(item => item.id === role.model)?.label || role.model);
+    else if (parts.length) parts.push('Default model');
+    if (role.effort) parts.push((effortLabels[role.effort] || role.effort) + ' effort');
+    return parts.length ? {text:parts.join(' · '), isDefault:false} : {text:'Any provider · defaults', isDefault:true};
   }
   function customDirty(field) {
     if (!quick) return false;
@@ -78,11 +82,11 @@
     const role = saved.roles.find(item => item.id === id), name = `${role.name}, ${role.level}`;
     const custom = role.model && !models.some(item => item.id === role.model);
     const options = models.filter(item => item.client === role.agent).map(item => `<option value="${escape(item.id)}" ${role.model === item.id ? 'selected' : ''}>${escape(item.label)}</option>`).join('');
-    const efforts = effortsFor(role);
+    const efforts = effortsFor(role), config = modelLabel(role);
     return `<article class="team-person${selected === id || quick === id ? ' is-selected' : ''}" aria-label="${escape(name)}">
       <div class="team-person-head"><strong>${escape(role.name)}</strong><span class="team-level">${id === 'qaid' ? 'Start here' : escape(role.level)}</span></div>
       <div class="team-duty">${escape(role.responsibility)}</div>
-      <div class="team-person-foot"><span>${escape(modelLabel(role))}</span><button type="button" id="edit-${id}" data-quick-edit="${id}" aria-expanded="${quick === id}" aria-controls="preferences-${id}" aria-label="Edit preferences for ${escape(name)}">Edit</button></div>
+      <div class="team-person-foot"><span class="team-config${config.isDefault ? ' is-default' : ''}">${escape(config.text)}</span><button type="button" id="edit-${id}" data-quick-edit="${id}" aria-expanded="${quick === id}" aria-controls="preferences-${id}" aria-label="Edit preferences for ${escape(name)}">Edit</button></div>
       <div class="team-quick-controls" id="preferences-${id}" ${quick === id ? '' : 'hidden'}>
         <label class="team-provider">Provider<select id="provider-${id}" data-quick-role="${id}" data-field="provider" aria-label="Provider for ${escape(name)}">${[['any','Choose provider'],['codex','OpenAI / Codex'],['claude','Anthropic / Claude'],['other','Other / custom']].map(([value,label]) => `<option value="${value}" ${role.agent === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
         <label>Model<select id="model-${id}" data-quick-role="${id}" data-field="model" aria-label="Model for ${escape(name)}" ${role.agent === 'any' ? 'disabled' : ''}><option value="" ${!role.model ? 'selected' : ''}>${escape(role.agent === 'any' ? 'Choose provider first' : labels[role.agent]+' default')}</option>${options}<option value="__custom__" ${custom ? 'selected' : ''}>Custom model…</option></select></label>
@@ -182,7 +186,7 @@
   async function load() {
     if (busy) return; busy = true; el('team-retry').disabled = true; status('Loading team…');
     try { saved = await request('team'); models = saved.model_options || []; selected = null; quick = null; render(); renderInstructions(saved.instructions); status(''); el('team-retry').hidden = true; }
-    catch (error) { status(error.message,true); el('team-retry').hidden = false; }
+    catch (error) { status(error.message,true); el('team-retry').hidden = false; el('team-roster').toggleAttribute('data-failed', !saved); }
     finally { busy = false; el('team-retry').disabled = false; }
   }
   el('team-roster').addEventListener('click', event => { const button = event.target.closest('[data-role]'); if (button) edit(button.dataset.role); });

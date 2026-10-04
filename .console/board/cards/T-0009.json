@@ -3,17 +3,22 @@
   "kind": "task",
   "sprint": "",
   "title": "Simplify and smooth the Home page design",
-  "status": "doing",
-  "notes": "Brief (Qaid): Simplify and smooth the Home page design without removing features.\nScope: home.html, team.css, team.js (Home team view), shared tokens only if Home needs them. Keep DOM order summary cards -> Team -> Architecture, all inline team editing behavior, architecture viewer/fullscreen, project routing.\nFindings: inconsistent section headings (Team vs uppercase ARCHITECTURE); summary cards have uneven internal spacing, floating counters, double dividers and mixed text sizes; empty branch renders \"0 untracked on .\"; team tree is narrower than its section; repeated default-config text is noisy; Architecture header button is oversized and the canvas has large empty padding; dashed yellow node borders and a COMPONENT label on every node read as warnings/noise; at 390px team cards are two cramped columns with 4-line metadata.\nAcceptance: one consistent heading/spacing/typography scale; summary cards share structure with actions aligned at the bottom; no broken sentences in empty states; calm hover/focus transitions that respect reduced motion; single-column team cards on narrow widths; no horizontal overflow at 390px; no layout shift on load; existing tests pass; live check desktop 1440 and 390px with zero browser errors.",
+  "status": "done",
+  "notes": "Brief (Qaid): Simplify and smooth the Home page design without removing features.\nScope: home.html, team.css, team.js (Home team view), shared tokens only if Home needs them. Keep DOM order summary cards -> Team -> Architecture, all inline team editing behavior, architecture viewer/fullscreen, project routing.\nFindings: inconsistent section headings (Team vs uppercase ARCHITECTURE); summary cards have uneven internal spacing, floating counters, double dividers and mixed text sizes; empty branch renders \"0 untracked on .\"; team tree is narrower than its section; repeated default-config text is noisy; Architecture header button is oversized and the canvas has large empty padding; dashed yellow node borders and a COMPONENT label on every node read as warnings/noise; at 390px team cards are two cramped columns with 4-line metadata.\nAcceptance: one consistent heading/spacing/typography scale; summary cards share structure with actions aligned at the bottom; no broken sentences in empty states; calm hover/focus transitions that respect reduced motion; single-column team cards on narrow widths; no horizontal overflow at 390px; no layout shift on load; existing tests pass; live check desktop 1440 and 390px with zero browser errors.\nDone: Sanad (Claude Opus) built; Raqeeb (Claude Sonnet) found 2 defects (layout shift with late summary data; Katib join read as a stray box edge); Sanad fixed; fresh Raqeeb re-verification PASS. 595 tests OK (2 skipped); node --check passed; CLS with summary APIs delayed 0.4s at or below HEAD in every state at 1440/390 (full@1440 0.009 vs HEAD 0.014-0.164); join legs mirror the split within 0.5px; one column with no connectors at <=720px; declared service map kept state colours/legend/Simple-Full (first round). Effort level could not be pinned for Claude subagents in this cloud session.",
   "owner": "",
   "priority": "",
   "cases": [],
   "created": "2026-10-03T23:42:42Z",
-  "updated": "2026-10-03T23:42:42Z",
+  "updated": "2026-10-04T00:31:36Z",
   "moves": [
     {
       "to": "doing",
       "at": "2026-10-03T23:42:42Z",
+      "by": "Qaid"
+    },
+    {
+      "to": "done",
+      "at": "2026-10-04T00:31:36Z",
       "by": "Qaid"
     }
   ]

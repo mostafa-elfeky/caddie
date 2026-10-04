@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Caddie console — home</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="/diagram-viewer.css">
 <link rel="stylesheet" href="/team.css">
 <script src="/team.js" defer></script>
@@ -25,6 +26,12 @@
     --ok: #34d399;
     --fail: #f87171;
     --warn: #fbbf24;
+    /* Home's quiet controls: a slightly stronger rule for outlines, and the
+       accent at reduced strength for hover so violet stays restrained. */
+    --line-strong: #323846;
+    --accent-line: rgba(139,92,246,.6);
+    --home-gap: 24px;
+    --home-pad: 20px;
     --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
   }
   * { box-sizing: border-box; }
@@ -32,14 +39,13 @@
   body {
     background: var(--bg); color: var(--text);
     font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    padding-bottom: 48px;
   }
   a { color: var(--accent); text-decoration: none; }
   a:hover { text-decoration: underline; }
 
   /* The bar across the top is injected from nav.py before this page is served. */
 
-  .panels { padding-block: 0 22px; }
+  .panels { padding-block: 0 40px; }
   .status-strip {
     position: sticky; top: var(--cnav-h); z-index: 50;
     margin-inline: -30px; padding: 14px 30px 12px;
@@ -77,11 +83,34 @@
                    gap: 10px 18px; padding: 13px 16px 11px; border-bottom: 1px solid var(--line); }
   .topology-head-main { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 18px; min-width: 0; }
   .topology-head .topology-view-switch { flex: none; margin-inline-start: auto; }
-  .architecture-action { display: inline-flex; align-items: center; gap: 7px; min-height: 32px;
-                         padding: 5px 9px; border: 1px solid var(--line); border-radius: 6px;
-                         background: var(--panel); color: var(--text); font: inherit; cursor: pointer; }
-  .architecture-action:hover { border-color: var(--accent); }
+  /* One quiet secondary button for Home: summary-card links, the architecture
+     header action and the diagram opener share size, outline and hover. */
+  .action, .architecture-action { display: inline-flex; align-items: center; justify-content: center;
+                         gap: 7px; min-height: 32px; padding: 0 12px; border: 1px solid var(--line-strong);
+                         border-radius: 7px; background: var(--panel-2); color: var(--text);
+                         font: inherit; font-size: 13px; line-height: 1.2; white-space: nowrap;
+                         text-decoration: none; cursor: pointer; }
+  .action:hover, .architecture-action:hover:not([disabled]) { border-color: var(--accent-line);
+                         background: #1f2430; text-decoration: none; }
+  .action:focus-visible, .architecture-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .architecture-action[disabled] { cursor: not-allowed; opacity: .62; }
+  .architecture-action .console-icon { width: 16px; height: 16px; }
+  .architecture-overview-actions .diagram-viewer-open { width: 32px; height: 32px; border-color: var(--line-strong); }
+  .architecture-overview-actions .diagram-viewer-open:hover { border-color: var(--accent-line); color: var(--text); }
+  /* One heading and one spacing scale for every Home section. */
+  .home-section-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px;
+                       min-height: 32px; margin: 0 0 16px; }
+  .home-section-head h2 { flex: none; margin: 0; color: var(--text); font-size: 17px; font-weight: 600;
+                          line-height: 1.3; letter-spacing: -.01em; text-transform: none; }
+  .home-section-note { flex: 1 1 14ch; min-width: 0; margin: 0; color: var(--muted); font-size: 12px; }
+  .home-section-note:empty { display: none; }
+  .home-section-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
+                          margin-inline-start: auto; min-width: 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    .action, .architecture-action, .architecture-overview-actions .diagram-viewer-open, .overview > section {
+      transition: border-color .15s ease, background-color .15s ease, color .15s ease; }
+    .topology-art .node-box { transition: stroke .15s ease, stroke-width .15s ease; }
+  }
   .topology-head h2 { flex: none; margin: 0; color: var(--text); font-size: 14px; line-height: 1.3;
                       text-transform: none; letter-spacing: 0; white-space: nowrap; }
   .topology-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--faint); font-size: 10.5px; }
@@ -89,6 +118,9 @@
   .topology-legend span[hidden] { display: none; }
   .topology-canvas { position: relative; overflow-x: auto; overscroll-behavior-inline: contain; }
   .topology.home-awaiting .topology-canvas { height: var(--home-topology-height); }
+  /* Until the map is known, its header (seven legend states for a drawing not
+     yet made) is not shown; most projects draw a source map, which has none. */
+  .topology.home-awaiting > .topology-head { display: none; }
   .topology-summary { margin: 0; padding: 10px 16px 12px; border-top: 1px solid var(--line);
                       color: var(--muted); font-size: 12px; text-align: center; }
   .topology-canvas > svg { display: block; max-width: 100%; height: auto; margin-inline: auto; background: var(--panel); }
@@ -128,6 +160,15 @@
   .topology-art .node-body:focus-visible .node-box { filter: drop-shadow(0 0 3px var(--accent)); }
   .topology-art .node-info:focus-visible .node-info-ring { stroke: var(--accent); stroke-width: 2; }
   .diagram-viewer-clone .node-info { display: none; }
+  /* A source map describes code, not service health: its nodes carry
+     node-source instead of a state class, so every component gets the same
+     neutral outline (in the fullscreen viewer too), and the renderer omits the
+     state dot and the per-node kind label. Service maps keep the state colours. */
+  .topology-art .node-source .node-box { stroke: #485062; stroke-width: 1.25; }
+  .topology-art .node-source:hover .node-box,
+  .topology-art .node-source:focus-within .node-box { stroke: var(--muted); stroke-width: 1.5; }
+  .topology.source-map .edge { stroke: #606979; }
+  .topology.source-map marker path { fill: #606979; }
   .topology-tooltip { position: absolute; z-index: 4; width: min(330px, calc(100% - 24px));
                       padding: 13px 14px; border: 1px solid var(--line); border-radius: 10px;
                       background: var(--panel-2); box-shadow: 0 12px 30px rgba(0,0,0,.35); }
@@ -156,15 +197,22 @@
   .legend-dot.failing { background: var(--fail); }
   .legend-dot.unchecked { background: var(--warn); }
   .overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;
-              margin-top: 30px; }
-  .overview section { min-width: 0; }
-  /* The floor belongs to the placeholder, not to every card forever: a card
-     with nothing more to say used to be padded out to 367px and show a
-     quarter-screen of empty panel above its button. */
+              margin-top: var(--home-gap); }
+  /* Every summary card has one shape: title, short content, then a footer
+     holding the meta line and the action, pinned to the bottom so footers
+     line up across the row. The placeholder reserves 300px, about what a
+     populated card draws (5 work rows, both QA bars, 4 commits run 260-365px),
+     so data arriving moves Team and Architecture only by the overflow above
+     that. Loaded cards keep a 240px floor: an empty card is not padded to the
+     placeholder, yet shrinks only 60px when it arrives. */
+  .overview section { min-width: 0; display: flex; flex-direction: column; min-height: 240px;
+                      padding: 18px var(--home-pad) var(--home-pad); }
   .overview section.awaiting { min-height: 300px; }
-  .architecture-overview { margin: 24px 0; padding: 20px 0; border-top: 1px solid var(--line); }
-  .architecture-overview-head { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
-  .architecture-overview h2 { font-size: 20px; margin: 0; }
+  .overview > section:hover { border-color: var(--line-strong); }
+  .architecture-overview { margin: var(--home-gap) 0 0; padding: var(--home-pad) 0 0; }
+  .architecture-overview-head { padding-inline: var(--home-pad); }
+  .architecture-overview-head.home-section-head { margin-bottom: 12px; }
+  #architecture-load-status { margin: 0; }
   .architecture-overview p { color: var(--muted); max-width: 72ch; margin: 12px 0; }
   .architecture-overview code { overflow-wrap: anywhere; white-space: normal; }
   .architecture-overview ul { padding-inline-start: 20px; }
@@ -272,30 +320,29 @@
                 border-top: 1px solid var(--line); padding: 6px 0; min-width: 0; }
   .commits li:first-child { border-top: 0; }
   .commits .sha { font: 11.5px/1 var(--mono); color: var(--accent); flex: none; }
-  .commits .commit-subject { color: var(--muted); font-size: 12.5px; min-width: 0;
+  .commits .commit-subject { color: var(--muted); font-size: 13px; min-width: 0;
                              overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .commits .commit-when { margin-inline-start: auto; color: var(--faint); font-size: 11px;
                           white-space: nowrap; flex: none; }
   .card-bars { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
   .card-bars .summary-state { margin: 0 0 6px; }
   .card-bars > :last-child { margin-bottom: 0; }
-  .overview section { display: flex; flex-direction: column; }
-  .overview h2 { color: var(--text); font-size: 18px; line-height: 1.3;
-                 text-transform: none; letter-spacing: -.01em; }
-  .overview-copy { color: var(--muted); margin: 8px 0; }
+  .overview h2 { margin: 0 0 10px; color: var(--text); font-size: 15px; font-weight: 600; line-height: 1.35;
+                 text-transform: none; letter-spacing: -.005em; }
+  .overview-copy { color: var(--muted); margin: 0 0 10px; font-size: 13px; line-height: 1.5; }
   .overview-list { margin: 0; padding: 0; list-style: none; }
   .overview-list li { border-top: 1px solid var(--line); padding: 8px 0; }
   .overview-list li:first-child { border-top: 0; }
   .overview-list a { display: flex; align-items: center; justify-content: space-between;
                      gap: 12px; }
-  .work-list { min-height: 90px; margin: 0; padding: 0; list-style: none; }
+  .work-list { margin: 0; padding: 0; list-style: none; }
   .work-list li { display: flex; align-items: baseline; gap: 9px; min-width: 0;
                   height: 30px; padding: 5px 0; border-top: 1px solid var(--line); }
   .work-list li:first-child { border-top: 0; }
   .work-id { flex: none; color: var(--faint); font: 11.5px/1 var(--mono); }
-  .work-title { min-width: 0; overflow: hidden; color: var(--muted); font-size: 12.5px;
+  .work-title { min-width: 0; overflow: hidden; color: var(--muted); font-size: 13px;
                 text-overflow: ellipsis; white-space: nowrap; }
-  .work-empty { margin: 5px 0 0; color: var(--muted); font-size: 12.5px; }
+  .work-empty { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
   .board-column-bar { display: flex; height: 6px; margin-top: 10px; overflow: hidden;
                       border-radius: 3px; background: var(--panel-2); }
   .board-column-bar span { min-width: 0; background: var(--accent); }
@@ -305,12 +352,10 @@
                       margin-top: 6px; overflow: hidden; color: var(--faint); font-size: 10.5px; }
   .board-column-key span { white-space: nowrap; }
   .board-column-key b { color: var(--muted); font-weight: 500; }
-  .board-counts { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
-  .action { display: inline-flex; align-items: center; min-height: 36px; padding: 7px 11px;
-            border: 1px solid #493a70; border-radius: 7px;
-            background: #211a33; color: #c7b8ff; }
-  .action:hover { border-color: var(--accent); text-decoration: none; }
-  .card-action { display: flex; align-items: center; gap: 10px; margin-top: auto; padding-top: 10px; }
+  .board-counts { margin: 0; color: var(--muted); font-size: 12px; }
+  .card-action { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: auto; padding-top: 16px; }
+  .card-action > p { flex: 1 1 16ch; min-width: 0; margin: 0; }
+  .overview .card-action > .action { margin-inline-start: auto; }
   .card-action .summary-state { margin: 0; }
   .summary-state { color: var(--muted); font-size: 12px; }
   .summary-state.good { color: var(--ok); }
@@ -318,7 +363,7 @@
   /* A case nobody has run is a gap in the proof, not a failure: it stops
      borrowing the failure red, which is the card's only red. */
   .summary-state.unproved { color: var(--warn); }
-  .summary-state.quiet { color: var(--faint); font-size: 11px; }
+  .summary-state.quiet { color: var(--muted); font-size: 12px; }
   .areas .area-more { color: var(--faint); }
   .dense { display: grid; gap: 28px; grid-template-columns: repeat(2, minmax(0, 1fr));
            margin-top: 28px; align-items: start; }
@@ -334,13 +379,18 @@
     .status-line { align-items: flex-start; }
     .status-verdict { flex-wrap: wrap; justify-content: flex-end; white-space: normal; }
     .topology-canvas > svg { min-width: 0; } }
+  /* Narrow headings put their actions on a row of their own, start-aligned,
+     and the architecture row keeps its height before its button arrives. */
+  @media (max-width: 720px) {
+    .home-section-actions { flex-basis: 100%; margin-inline-start: 0; }
+    .architecture-overview-actions { min-height: 32px; } }
   @media (max-width: 720px) { .status-strip { margin-inline: -12px; padding-inline: 12px; }
     .status-line { display: block; }
     .status-verdict { justify-content: flex-start; margin-top: 8px; }
     .status-note { text-align: left; } }
   section {
     background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
-    padding: 14px 16px 16px;
+    padding: var(--home-pad);
   }
   .wide { grid-column: 1 / -1; }
   /* Descendant, not child: a panel may render sub-headings inside a wrapper. */
@@ -469,9 +519,12 @@
   <div class="overview" id="overview"></div>
 
   <section class="project-team" id="project-team" aria-labelledby="team-title">
-    <header class="team-heading"><h2 id="team-title">Team</h2><div class="team-instructions" id="team-instructions" hidden><p id="team-instructions-state"></p><button type="button" id="team-instructions-sync">Update team instructions</button></div></header>
-    <p id="team-status" role="status" aria-live="polite">Loading team…</p>
-    <button type="button" id="team-retry" hidden>Reload team</button>
+    <!-- Status sits in the heading row so a message appearing or clearing never moves the team below it. -->
+    <header class="team-heading home-section-head"><h2 id="team-title">Team</h2>
+      <p class="home-section-note" id="team-status" role="status" aria-live="polite">Loading team…</p>
+      <div class="home-section-actions"><button type="button" id="team-retry" hidden>Reload team</button>
+        <div class="team-instructions" id="team-instructions" hidden><p id="team-instructions-state"></p><button type="button" id="team-instructions-sync">Update team instructions</button></div></div>
+    </header>
     <div class="team-layout" id="team-layout">
       <div id="team-roster"></div>
       <form id="team-form" hidden aria-labelledby="team-editor-title">
@@ -490,9 +543,9 @@
   </section>
 
   <section class="architecture-overview" id="architecture-overview" aria-labelledby="architecture-title" hidden>
-    <p id="architecture-load-status" role="status" hidden></p>
-    <header class="architecture-overview-head"><h2 id="architecture-title">Architecture</h2>
-      <div class="architecture-overview-actions">
+    <header class="architecture-overview-head home-section-head"><h2 id="architecture-title">Architecture</h2>
+      <p class="home-section-note" id="architecture-load-status" role="status" hidden></p>
+      <div class="architecture-overview-actions home-section-actions">
         <button class="architecture-action" id="analyse-architecture" type="button" hidden>
           <span data-console-icon="search"></span>Analyse architecture</button>
         <span id="architecture-diagram-control"></span>
@@ -618,6 +671,17 @@ const HOME_READINESS_COPY = Object.freeze({
   error: 'server unreachable',
 });
 const homeReadiness = { phase: 'loading', revealTimer: null };
+// Set when the first architecture read fails; until it answers either way, a
+// Local page without a declared service map keeps the map's reserved space
+// instead of collapsing it and then pushing it back open.
+let architectureFailed = false;
+function mapDecided() {
+  return IS_PROD || architectureFailed || Boolean(current.architecture) || Boolean(current.topology?.nodes?.length);
+}
+function releaseMapReservation() {
+  $('topology').classList.remove('home-awaiting');
+  $('topology-placeholder').hidden = true;
+}
 // The lower Home region is a Production capability. Capture its elements once
 // before Local removes the subtree; every writer reads this one fact instead
 // of rediscovering the environment beside a node that may no longer exist.
@@ -664,8 +728,7 @@ function setHomeReadiness(phase) {
   clearTimeout(homeReadiness.revealTimer);
   document.body.classList.toggle('home-readiness-visible', phase === 'error');
   if (phase === 'ready') {
-    $('topology').classList.remove('home-awaiting');
-    $('topology-placeholder').hidden = true;
+    if (mapDecided()) releaseMapReservation();
     return;
   }
   renderHomeReadiness();
@@ -953,7 +1016,9 @@ function topologyLayout(topology, compact) {
   const width = compact ? 620 : Math.min(1320, Math.max(minimumWidth, left + widestTier + right));
   const tierStep = compact ? null : Math.min(142, 94 + Math.max(0, widestCount - 2) * 12);
   const positions = new Map();
-  let y = 48;
+  // The fullscreen control lives in the section header now, so the drawing no
+  // longer reserves a band above its first tier for it.
+  let y = 16;
   for (const tier of topology.tiers || []) {
     const nodes = topologyTierNodes(topology, tier);
     if (!nodes.length) continue;
@@ -1099,6 +1164,8 @@ function edgeLabelPosition(route, label, positions) {
 function renderTopology(topology) {
   const root = $('topology');
   if (!topology?.nodes?.length) topology = current.architecture?.graph || null;
+  if (!topology?.nodes?.length && !mapDecided()) return;
+  if (homeReadiness.phase === 'ready') releaseMapReservation();
   const sourceMap = topology?.mode === 'source';
   root.classList.toggle('source-map',sourceMap);
   if (!topology || !(topology.nodes || []).length ||
@@ -1167,19 +1234,23 @@ function renderTopology(topology) {
     const state = node.presentation?.state || 'unchecked';
     const name = String(node.name || node.id);
     const kind = node.kind === 'container' ? 'DOCKER' : String(node.kind || 'external').toUpperCase();
+    // Source components are all one kind and carry no health, so they drop the
+    // dot and the kind caption and centre their name instead.
+    const stateClass = sourceMap ? 'node-source' : `state-${esc(state)}`;
+    const middle = pos.y + pos.height / 2;
     const openable = topologyNodeOpenable(node);
     const bodyStart = openable
       ? `<a class="node-body" href="${esc(node.link)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(name)}">`
       : '<g class="node-body">';
     const bodyEnd = openable ? '</a>' : '</g>';
-    const infoX = pos.x + pos.width - 15, infoY = pos.y + 17;
-    return `<g class="node state-${esc(state)}${openable ? ' node-openable' : ''}" data-node="${esc(node.id)}" data-index="${index}">
+    const infoX = pos.x + pos.width - 15, infoY = sourceMap ? middle : pos.y + 17;
+    return `<g class="node ${stateClass}${openable ? ' node-openable' : ''}" data-node="${esc(node.id)}" data-index="${index}">
       ${bodyStart}
         <rect class="node-box" x="${pos.x}" y="${pos.y}" width="${pos.width}" height="${pos.height}" />
-        <circle class="state-dot" cx="${pos.x + 16}" cy="${pos.y + 18}" />
+        ${sourceMap ? `<text class="node-name" x="${pos.x + 16}" y="${middle + 4}">${esc(name)}</text>` : `<circle class="state-dot" cx="${pos.x + 16}" cy="${pos.y + 18}" />
         <text class="node-name" x="${pos.x + 28}" y="${pos.y + 22}">${esc(name)}</text>
         <text class="node-kind" x="${pos.x + 14}" y="${pos.y + 45}">${esc(kind)}</text>
-        <text class="node-state" x="${pos.x + pos.width - 14}" y="${pos.y + 45}" text-anchor="end">${esc(sourceMap ? '' : node.kind === 'group' ? node.presentation.label : topologyNodeStateLabel(state))}</text>
+        <text class="node-state" x="${pos.x + pos.width - 14}" y="${pos.y + 45}" text-anchor="end">${esc(node.kind === 'group' ? node.presentation.label : topologyNodeStateLabel(state))}</text>`}
         ${node.warn ? `<text class="node-warning" x="${pos.x + 14}" y="${pos.y + 59}">${esc(node.warn)}</text>` : ''}
       ${bodyEnd}
       <g class="node-info" tabindex="0" role="button" aria-label="More information about ${esc(name)}">
@@ -1256,8 +1327,12 @@ function renderBuilderOverview() {
   const git = current.git;
   const qa = current.qa;
   const verdicts = qa?.verdicts || {};
+  // The branch clause is said only when there is a branch to name; an empty
+  // one used to leave "… untracked on ." on the card.
+  const branch = String(git?.branch || '').trim();
   const changeText = !git ? HOME_READINESS_COPY.loading
-    : `${num(git.dirty)} files changed and ${num(git.untracked)} untracked on ${esc(git.branch)}.`;
+    : git.error ? `${esc(git.error)}.`
+    : `${num(git.dirty)} ${git.dirty === 1 ? 'file' : 'files'} changed and ${num(git.untracked)} untracked${branch ? ` on ${esc(branch)}` : ''}.`;
   const cases = qa?.cases || 0, everRun = qa?.ever_executed || 0;
   const pass = verdicts.PASS || 0, fail = verdicts.FAIL || 0, blocked = verdicts.BLOCKED || 0;
   // Every result the round recorded, blocked ones included. A bar drawn over
@@ -1306,30 +1381,30 @@ function renderBuilderOverview() {
     ? areas.map(area => `<span>${esc(area.path)}<span class="area-n">${num(area.files)}</span></span>`).join('') +
       (git?.areas_more ? `<span class="area-more">+${num(git.areas_more)} more</span>` : '')
     : '';
-  return `<section><h2>What is being worked on</h2>${workList}${boardBar}${boardCounts}
-      <div class="card-action"><a class="action" href="/tasks">Open the board</a></div></section>
-    <section><h2>What has been proved</h2><p class="overview-copy">${provedText}</p>
-      <div class="card-bars">
+  // With no cases and no recorded verdicts the copy above already says so;
+  // two empty tracks and their zero captions only drew stray rules.
+  const casesBar = qa && cases ? `
         <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${cases}" aria-valuenow="${everRun}"
              aria-label="Cases ever run"><span style="width:${pct(everRun, cases)}%"></span></div>
-        <p class="summary-state${qa && cases && qa.never_executed ? ' unproved' : ''}">${qa
-          ? (!cases
-              ? 'No QA cases exist yet.'
-              : qa.never_executed
+        <p class="summary-state${qa.never_executed ? ' unproved' : ''}">${qa.never_executed
               ? esc(num(qa.never_executed) + (qa.never_executed === 1 ? ' case has' : ' cases have') + ' never been run')
-              : 'Every case has been executed at least once.')
-          : ''}</p>
+              : 'Every case has been executed at least once.'}</p>` : '';
+  const roundBar = qa && (cases || judged) ? `
         <div class="bar" role="img" aria-label="This round: ${num(pass)} passed, ${num(fail)} failed, ${num(blocked)} blocked"><span class="bar-pass" style="width:${pct(pass, judged)}%"></span><span class="bar-fail" style="width:${pct(fail, judged)}%"></span><span class="bar-blocked" style="width:${pct(blocked, judged)}%"></span></div>
-        <p class="summary-state">${num(pass)} passed · <b class="${fail ? 'bad' : ''}">${num(fail)} failed</b>${blocked ? ' · ' + num(blocked) + ' blocked' : ''}${qa?.run && qa.run !== 'current' ? ' in ' + esc(qa.run) : ' in this round'}</p>
-        ${!qa ? '' : qa.problems?.length
-          ? `<p class="summary-state unproved">${num(qa.problems.length)} shipped ${qa.problems.length === 1 ? 'route has' : 'routes have'} no case to prove ${qa.problems.length === 1 ? 'it' : 'them'}</p>`
-          : qa.verified && qa.traced
-          ? '<p class="summary-state good">Every shipped route has a case behind it</p>'
-          : ''}
-      </div>
-      <div class="card-action"><a class="action" href="/qa">Open QA cases</a>${qa?.last_execution_at
+        <p class="summary-state">${num(pass)} passed · <b class="${fail ? 'bad' : ''}">${num(fail)} failed</b>${blocked ? ' · ' + num(blocked) + ' blocked' : ''}${qa?.run && qa.run !== 'current' ? ' in ' + esc(qa.run) : ' in this round'}</p>` : '';
+  const routes = !qa ? '' : qa.problems?.length
+    ? `<p class="summary-state unproved">${num(qa.problems.length)} shipped ${qa.problems.length === 1 ? 'route has' : 'routes have'} no case to prove ${qa.problems.length === 1 ? 'it' : 'them'}</p>`
+    : qa.verified && qa.traced
+    ? '<p class="summary-state good">Every shipped route has a case behind it</p>'
+    : '';
+  const qaDetail = casesBar + roundBar + routes;
+  return `<section><h2>What is being worked on</h2>${workList}${boardBar}
+      <div class="card-action">${boardCounts}<a class="action" href="/tasks">Open the board</a></div></section>
+    <section><h2>What has been proved</h2><p class="overview-copy">${provedText}</p>
+      ${qaDetail ? `<div class="card-bars">${qaDetail}</div>` : ''}
+      <div class="card-action">${qa?.last_execution_at
         ? `<p class="summary-state quiet">Last result ${esc(qaWhen(qa.last_execution_at))} · ${num(qa.runs || 0)} ${qa.runs === 1 ? 'run' : 'runs'} on record</p>`
-        : ''}</div></section>
+        : ''}<a class="action" href="/qa">Open QA cases</a></div></section>
     <section><h2>Check my changes</h2>
       <p class="overview-copy">${changeText}</p>
       ${areaText ? `<div class="areas">${areaText}</div>` : ''}
@@ -1518,6 +1593,10 @@ async function refreshArchitecture() {
     message.hidden = true;
     return true;
   } catch (err) {
+    if (!current.architecture && !architectureFailed) {
+      architectureFailed = true;
+      if (homeReadiness.phase === 'ready') renderTopology(current.topology);
+    }
     message.hidden = false; message.textContent = 'Could not load architecture. Use Refresh to retry.';
     ConsoleNav.status('Could not inspect architecture');
     return false;
