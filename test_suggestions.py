@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -428,9 +429,86 @@ class RunPageCase(unittest.TestCase):
         self.assertNotIn('outerHTML', self.PAGE)
         self.assertNotIn('<span class="name">${script.name}</span>', self.PAGE)   # the old rail sink
 
-    def test_cards_show_side_effects_before_adding(self):
-        self.assertIn('sentence(item.side_effects)', self.PAGE)
-        self.assertIn("el('code', 'sugg-declared', item.declared_command)", self.PAGE)
+    def test_suggestions_are_one_line_rows_with_a_plus_and_a_dismiss(self):
+        # T-0014: no cards, command boxes, source/side-effect lines, group headings or footnote.
+        self.assertNotRegex(self.PAGE, r'sugg-item\b')
+        for removed in ("sugg-info", "sugg-declared", "sugg-foot", "From this project", "Nice to have",
+                        "sentence(item.side_effects)", "item.declared_command", "item.source"):
+            self.assertNotIn(removed, self.PAGE, removed)
+        self.assertIn("'Add ' + spoken", self.PAGE)
+        self.assertIn("'Dismiss ' + spoken", self.PAGE)
+        self.assertIn("'Show ' + spoken + ' again'", self.PAGE)
+        # Each row's own hidden command is what its buttons are described by.
+        self.assertEqual(3, self.PAGE.count("setAttribute('aria-describedby', cmdId)"))
+        self.assertRegex(self.PAGE, r'\.sugg-cmd \{ display: none; \}')
+
+    def test_command_shows_in_a_fixed_line_under_the_list_never_over_a_row(self):
+        # No floating box and no click-to-pin: nothing is positioned over a row, link or button.
+        self.assertNotRegex(self.PAGE, r'\.sugg-cmd[^{]*\{[^}]*position')
+        self.assertNotRegex(self.PAGE, r'\.sugg-row[^{]*\{[^}]*position')
+        self.assertNotIn("classList.toggle('open')", self.PAGE)
+        self.assertNotIn('.sugg-row.open', self.PAGE)
+        # The line has a fixed height and is hidden from screen readers (they use aria-describedby).
+        self.assertRegex(self.PAGE, r'\.sugg-detail \{\s*height: 20px;')
+        self.assertIn("detail.setAttribute('aria-hidden', 'true')", self.PAGE)
+        self.assertIn("list.addEventListener('focusin', showDetail)", self.PAGE)
+        self.assertIn("list.addEventListener('mouseover'", self.PAGE)
+        # Tapping a row selects it so touch screens can read its command.
+        self.assertIn("suggSelected = item.id;", self.PAGE)
+
+    def test_add_shows_a_spinner_while_it_is_in_flight(self):
+        self.assertIn("button.appendChild(el('span', 'spin'));", self.PAGE)
+        self.assertIn("button.setAttribute('aria-busy', 'true');", self.PAGE)
+
+    def test_top_five_then_show_n_more(self):
+        self.assertIn("const SUGG_TOP = 5;", self.PAGE)
+        self.assertIn("'Show ' + hidden + ' more'", self.PAGE)
+        self.assertIn("'Show fewer'", self.PAGE)
+        self.assertIn("'Show dismissed'", self.PAGE)
+
+    def _run_node(self, body):
+        if not shutil.which('node'):
+            self.skipTest('node is not installed')
+        match = re.search(r'// <suggestion-list>(.*?)// </suggestion-list>', self.PAGE, re.S)
+        self.assertTrue(match)
+        out = subprocess.run(['node', '-e', match.group(1) + body], capture_output=True, text=True, check=True)
+        return json.loads(out.stdout)
+
+    def test_ranking_puts_tests_then_dev_build_lint_then_changed_files(self):
+        items = [
+            {'id': 'git-log', 'name': 'Recent commits', 'role': 'check'},
+            {'id': 'git-status', 'name': 'Changed files', 'role': 'check'},
+            {'id': 'project-lint', 'name': 'Lint · app', 'role': 'check'},
+            {'id': 'compose-up', 'name': 'Compose up', 'role': 'operation'},
+            {'id': 'project-build', 'name': 'Build · app', 'role': 'check'},
+            {'id': 'project-dev', 'name': 'Dev · app', 'role': 'preview', 'service': True},
+            {'id': 'make-test', 'name': 'Make test', 'role': 'check'},
+            {'id': 'python-unittest', 'name': 'Python unittest checks', 'role': 'check'},
+            {'id': 'project-t', 'name': 'Test · app', 'role': 'check'},
+            {'id': 'go-test-1', 'name': 'Go test · svc', 'role': 'check'},
+            {'id': 'flutter-analyze', 'name': 'Flutter Analyze', 'role': 'check'},
+            {'id': 'make-clean', 'name': 'Make clean', 'role': 'operation'},
+            # A folder called "test" or "build" must not promote an unrelated action.
+            {'id': 'compose-logs', 'name': 'Compose logs · test', 'role': 'check'},
+        ]
+        ranked = self._run_node('console.log(JSON.stringify(rankSuggestions(%s).map(i => i.id)));' % json.dumps(items))
+        self.assertEqual(['make-test', 'python-unittest', 'project-t', 'go-test-1',
+                          'project-dev', 'project-build', 'project-lint', 'flutter-analyze', 'git-status',
+                          'git-log', 'compose-up', 'make-clean', 'compose-logs'], ranked)
+
+    def test_names_are_short_and_carry_the_folder_only_where_two_would_collide(self):
+        items = [
+            {'id': 'a', 'name': 'Dev · my-app'}, {'id': 'b', 'name': 'Build · my-app'},
+            {'id': 'python-pytest', 'name': 'Python pytest checks', 'cwd': '.'},
+            {'id': 'make-test', 'name': 'Make test'}, {'id': 'go-test-1', 'name': 'Go test · services/worker', 'cwd': 'services/worker'},
+            {'id': 'c', 'name': 'Dev · web', 'cwd': 'web'},
+            {'id': 'git-status', 'name': 'Changed files'},
+        ]
+        labels = self._run_node('console.log(JSON.stringify(suggestionLabels(%s)));' % json.dumps(items))
+        self.assertEqual([
+            {'name': 'Dev', 'where': 'my-app'}, {'name': 'Build', 'where': ''}, {'name': 'Python tests', 'where': ''},
+            {'name': 'Make test', 'where': ''}, {'name': 'Go test', 'where': ''}, {'name': 'Dev', 'where': 'web'},
+            {'name': 'Changed files', 'where': ''}], labels)
 
     def test_narrow_layouts_stack_the_panel(self):
         self.assertIn('@media (max-width: 1180px)', self.PAGE)

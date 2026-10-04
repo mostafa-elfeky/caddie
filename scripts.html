@@ -216,7 +216,7 @@
   /* ---------- suggestions ---------- */
   /* A third column beside the output while it is shown; the header button
      hides it, and the choice is remembered per project in this browser. */
-  .shell.with-sugg { grid-template-columns: 260px minmax(0, 1fr) 320px; }
+  .shell.with-sugg { grid-template-columns: 260px minmax(0, 1fr) 280px; }
   /* Clear the sticky bar when the panel is scrolled to on narrow layouts. */
   .sugg { scroll-margin-top: 76px; }
   .sugg-toggle .pill {
@@ -230,36 +230,51 @@
   }
   .sugg-head h2 { flex: 1; margin: 0; font-size: 13.5px; font-weight: 600; }
   .sugg-head h2:focus { outline: none; }
-  .sugg-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 12px 16px; }
-  .sugg-body h3 {
-    margin: 14px 2px 8px; color: var(--faint);
-    font-size: 10.5px; font-weight: 600; line-height: 1; text-transform: uppercase; letter-spacing: .1em;
-  }
-  .sugg-status { margin: 12px 2px; font-size: 12px; color: var(--muted); }
+  .sugg-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px 12px; }
+  .sugg-status { margin: 12px 6px; font-size: 12px; color: var(--muted); }
   .sugg-status.error { color: var(--fail); }
-  .sugg-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-  /* Compact cards: name and buttons on one line, the command, then one muted
-     paragraph (source, reason, side effects) and, for Make and package.json,
-     what the manifest declares. */
-  .sugg-item {
-    background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
-    padding: 7px 9px 8px 10px; display: grid; gap: 4px; min-width: 0;
+  .sugg-items { list-style: none; margin: 0; padding: 0; }
+  /* One line per suggestion: the short name on the left, "+" on the right.
+     Each row's command sits in a hidden element its buttons point at
+     (aria-describedby); the hovered or focused row's command is also shown in
+     one fixed-height line under the list, so nothing ever covers or moves a row.
+     The dismiss "x" fades in on hover/focus and stays in the tab order. */
+  .sugg-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 4px; align-items: start;
+    min-height: 38px; padding: 3px 3px 3px 8px; border-radius: 7px; min-width: 0;
   }
-  .sugg-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .sugg-name { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
-  .sugg-cmd {
-    display: block; font: 11.5px/1.4 var(--mono); color: #ccd2e0;
-    background: var(--bg); border: 1px solid var(--line); border-radius: 5px;
-    padding: 2px 6px; overflow-wrap: anywhere; white-space: pre-wrap;
+  .sugg-row:hover, .sugg-row:focus-within, .sugg-row.sel { background: var(--panel-2); }
+  .sugg-main { min-width: 0; padding: 7px 0 5px; }
+  .sugg-name { font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sugg-name .where { margin-inline-start: 6px; font-size: 11.5px; color: var(--faint); }
+  .sugg-cmd { display: none; }
+  .sugg-detail {
+    height: 20px; margin: 6px 8px 0; font: 10.5px/20px var(--mono); color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .sugg-info { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
-  .sugg-info .src { font: 10.5px/1.45 var(--mono); color: var(--faint); }
-  .sugg-declared { font: 10.5px/1.45 var(--mono); color: #aab1c2; white-space: pre-wrap; tab-size: 2; }
-  .sugg-actions { display: flex; gap: 4px; flex: none; }
-  .sugg-more { margin-top: 14px; }
-  .sugg-more .sugg-items { margin-top: 8px; }
-  .sugg-more .sugg-item { background: transparent; }
-  .sugg-foot { margin: 14px 2px 0; font-size: 11.5px; line-height: 1.5; color: var(--faint); }
+  .sugg-actions { display: flex; gap: 2px; align-items: center; }
+  .sugg-row .btn.icon { border-color: transparent; background: transparent; }
+  .sugg-row .btn.icon:hover:not(:disabled) { border-color: #5b4a8f; background: var(--panel); color: var(--text); }
+  .sugg-row .btn.add { color: var(--text); }
+  .sugg-row .btn.dismiss { opacity: 0; }
+  .sugg-row:hover .btn.dismiss, .sugg-row:focus-within .btn.dismiss, .sugg-row.sel .btn.dismiss { opacity: 1; }
+  .sugg-row .btn.again { height: 32px; padding: 0 8px; border-color: transparent; background: transparent; }
+  .sugg-row .btn.again:hover:not(:disabled) { border-color: #5b4a8f; }
+  .sugg-links { display: flex; flex-direction: column; align-items: flex-start; gap: 0; margin-top: 2px; }
+  .btn .spin {
+    width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--faint); border-top-color: var(--accent);
+    animation: spin .7s linear infinite;
+  }
+  .btn[aria-busy="true"]:disabled { opacity: 1; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .sugg-link {
+    height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; cursor: pointer;
+    font: inherit; font-size: 12px; color: var(--muted);
+  }
+  .sugg-link:hover { color: var(--text); background: var(--panel-2); }
+  .sugg-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #sugg-dismissed { margin-top: 2px; width: 100%; }
+  @media (hover: none) { .sugg-row .btn.dismiss { opacity: .7; } }
   /* Quiet 32px buttons with a violet hover and focus ring, as on Home. */
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -295,6 +310,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .btn, .go, .list .sec .chev, .toast { transition: none; }
+    .btn .spin { animation: none; }
   }
 
   /* Last-resort copy: a textarea the browser will always let you ⌘C out of. */
@@ -1029,7 +1045,7 @@ function revealPanel(target) {
 
 function openSuggestions() {
   setPanel(true);
-  revealPanel($('sugg-body').querySelector('.sugg-item .btn') || $('sugg-title'));
+  revealPanel($('sugg-body').querySelector('.sugg-row .btn') || $('sugg-title'));
 }
 
 async function loadSuggestions() {
@@ -1056,54 +1072,142 @@ function el(tag, className, text) {
   return node;
 }
 
-const sentence = (text) => { text = String(text || '').trim(); return !text || /[.!?)]$/.test(text) ? text : text + '.'; };
+// <suggestion-list>
+// The panel shows the five most useful suggestions and puts the rest behind
+// "Show N more": tests first, then dev/start, build, lint/typecheck, then the
+// git status; anything else keeps the order the server gave it.
+const SUGG_TOP = 5;
+let showAllSugg = false;
 
-function suggestionCard(item, dismissed) {
-  const li = el('li', 'sugg-item');
+function suggestionRank(item) {
+  const id = String(item.id || '').toLowerCase();
+  const base = String(item.name || '').split(' · ')[0].toLowerCase();   // never the folder: it is project text
+  if (/^(python-|make-test|go-test|cargo-test|gradle-test|maven-test|flutter-test)/.test(id)
+      || (item.role === 'check' && (/(^|[^a-z])test/.test(id) || /\btest/.test(base)))) return 0;
+  if (item.service || item.role === 'preview' || /^(dev|start|serve)\b/.test(base)) return 1;
+  if (/\bbuild\b/.test(base) || /(^|[^a-z])build/.test(id)) return 2;
+  if (/\b(lint|typecheck|type-check|analy[sz]e|tsc)\b/.test(base) || /(^|[^a-z])(lint|typecheck|analyze)/.test(id)) return 3;
+  if (id === 'git-status') return 4;
+  return 5;
+}
+
+function rankSuggestions(items) {
+  return items.map((item, index) => ({ item, index, rank: suggestionRank(item) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index).map(entry => entry.item);
+}
+
+// "Dev · my-app" -> "Dev"; the Python unittest and pytest checks -> "Python tests".
+function shortName(item) {
+  const full = String(item.name || '').trim() || String(item.id || '');
+  if (/^python-(unittest|pytest)/.test(String(item.id || ''))) return 'Python tests';
+  const cut = full.indexOf(' · ');
+  return (cut > 0 ? full.slice(0, cut) : full).trim() || full;
+}
+
+// Short names, plus the folder in muted text only where two rows would share one.
+function suggestionLabels(items) {
+  const counts = {};
+  items.forEach(item => { const name = shortName(item); counts[name] = (counts[name] || 0) + 1; });
+  return items.map(item => {
+    const name = shortName(item);
+    if (counts[name] < 2) return { name, where: '' };
+    const full = String(item.name || '').trim();
+    const cut = full.indexOf(' · ');
+    const where = cut > 0 ? full.slice(cut + 3).trim()
+      : (item.cwd && item.cwd !== '.' ? item.cwd : (full !== name ? full : ''));
+    return { name, where };
+  });
+}
+// </suggestion-list>
+
+let suggRowCount = 0;
+let suggSelected = '';     // the row last tapped or clicked
+let suggHover = null;      // the row under the pointer
+
+// The line under the list shows one row's command: hovered, else keyboard-focused, else selected.
+// Screen readers get each row's own command through aria-describedby instead (the line is aria-hidden).
+function showDetail() {
+  const line = $('sugg-detail');
+  if (!line) return;
+  const focused = document.activeElement && document.activeElement.closest ? document.activeElement.closest('#sugg-list .sugg-row') : null;
+  const row = (suggHover && suggHover.isConnected && suggHover) || focused || document.querySelector('#sugg-list .sugg-row.sel');
+  line.textContent = row ? row._detail : '';
+}
+
+function watchRows(list) {
+  list.addEventListener('mouseover', (event) => { suggHover = event.target.closest('.sugg-row'); showDetail(); });
+  list.addEventListener('mouseleave', () => { suggHover = null; showDetail(); });
+  list.addEventListener('focusin', showDetail);
+  list.addEventListener('focusout', () => setTimeout(showDetail, 0));
+}
+
+function suggestionRow(item, label, dismissed) {
+  const li = el('li', 'sugg-row');
   li.dataset.id = item.id;
-  const top = li.appendChild(el('div', 'sugg-top'));
-  top.appendChild(el('div', 'sugg-name', item.name));
-  const actions = top.appendChild(el('div', 'sugg-actions'));
-  li.appendChild(el('code', 'sugg-cmd', item.cmd));
-  // One paragraph: where it came from, what it declares, why (where the name
-  // does not say), and what running it does, all before it is added.
-  const declaredCode = item.group === 'Make' || /package\.json$/.test(item.source || '');
-  const info = li.appendChild(el('p', 'sugg-info'));
-  const where = (item.cwd && item.cwd !== '.' ? 'in ' + item.cwd + '/ · ' : '') + (item.source ? 'from ' + item.source : '');
-  const reason = item.group === 'Python' ? item.declared_command : (item.origin === 'curated' ? item.why : '');
-  const text = [sentence(reason), sentence(item.side_effects)].filter(Boolean).join(' ');
-  const parts = [];
-  if (where) parts.push(el('span', 'src', where));
-  if (declaredCode && item.declared_command) parts.push(el('code', 'sugg-declared', item.declared_command));
-  if (text) parts.push(document.createTextNode(text));
-  parts.forEach((part, index) => { if (index) info.appendChild(document.createTextNode(' · ')); info.appendChild(part); });
+  const nameId = 'sugg-n-' + (++suggRowCount);
+  const cmdId = 'sugg-c-' + suggRowCount;
+  const spoken = label.name + (label.where ? ' (' + label.where + ')' : '');
+  const main = li.appendChild(el('div', 'sugg-main'));
+  const name = main.appendChild(el('div', 'sugg-name', label.name));
+  name.id = nameId;
+  name.title = spoken;
+  if (label.where) name.appendChild(el('span', 'where', label.where));
+  const cmd = main.appendChild(el('code', 'sugg-cmd'));
+  cmd.id = cmdId;
+  cmd.textContent = li._detail = (item.cwd && item.cwd !== '.' ? 'in ' + item.cwd + '/ ' : '') + item.cmd;
+  const actions = li.appendChild(el('div', 'sugg-actions'));
   if (dismissed) {
-    const restore = actions.appendChild(el('button', 'btn quiet', 'Show again'));
+    const restore = actions.appendChild(el('button', 'btn again', 'Show again'));
     restore.type = 'button';
-    restore.setAttribute('aria-label', 'Show ' + item.name + ' again');
+    restore.setAttribute('aria-label', 'Show ' + spoken + ' again');
+    restore.setAttribute('aria-describedby', cmdId);
     restore.onclick = () => changeSuggestion('setup.restore', item, restore);
   } else {
-    const add = actions.appendChild(el('button', 'btn', 'Add'));
+    const add = actions.appendChild(el('button', 'btn icon add'));
     add.type = 'button';
-    add.setAttribute('aria-label', 'Add ' + item.name + ' to actions');
+    add.innerHTML = ConsoleIcons.icon('plus');
+    add.setAttribute('aria-label', 'Add ' + spoken);
+    add.setAttribute('aria-describedby', cmdId);
     add.disabled = !!sugg.registry_error;
     add.onclick = () => addSuggestion(item, add);
-    const dismiss = actions.appendChild(el('button', 'btn quiet', 'Dismiss'));
+    const dismiss = actions.appendChild(el('button', 'btn icon dismiss'));
     dismiss.type = 'button';
-    dismiss.setAttribute('aria-label', 'Dismiss ' + item.name);
+    dismiss.appendChild(closeGlyph());
+    dismiss.setAttribute('aria-label', 'Dismiss ' + spoken);
+    dismiss.setAttribute('aria-describedby', cmdId);
     dismiss.onclick = () => changeSuggestion('setup.dismiss', item, dismiss);
   }
+  // Tapping a row (not a button) selects it: its command shows in the line under the list.
+  if (suggSelected === item.id && !dismissed) li.classList.add('sel');
+  li.onclick = (event) => {
+    if (event.target.closest('button')) return;
+    suggSelected = item.id;
+    document.querySelectorAll('#sugg-body .sugg-row.sel').forEach(row => row.classList.remove('sel'));
+    li.classList.add('sel');
+    showDetail();
+  };
   return li;
 }
 
-function suggestionGroup(host, title, items) {
-  if (!items.length) return;
-  const id = 'sugg-h-' + title.toLowerCase().replace(/[^a-z]+/g, '-');
-  const section = host.appendChild(el('section'));
-  section.setAttribute('aria-labelledby', id);
-  section.appendChild(el('h3', '', title)).id = id;
-  const list = section.appendChild(el('ul', 'sugg-items'));
-  items.forEach(item => list.appendChild(suggestionCard(item, false)));
+function closeGlyph() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.6');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.appendChild(document.createElementNS(ns, 'path')).setAttribute('d', 'M4 4l8 8M12 4l-8 8');
+  return svg;
+}
+
+function suggestionList(host, id, items, dismissed) {
+  const list = host.appendChild(el('ul', 'sugg-items'));
+  if (id) list.id = id;
+  const labels = suggestionLabels(items);
+  items.forEach((item, index) => list.appendChild(suggestionRow(item, labels[index], dismissed)));
+  return list;
 }
 
 function renderPanel() {
@@ -1131,38 +1235,56 @@ function renderPanel() {
   if (sugg.registry_error) {
     body.appendChild(el('p', 'sugg-status error', 'Fix .console/scripts/scripts.json before adding: ' + sugg.registry_error)).setAttribute('role', 'alert');
   }
-  suggestionGroup(body, 'From this project', sugg.items.filter(item => item.origin === 'project'));
-  suggestionGroup(body, 'Nice to have', sugg.items.filter(item => item.origin === 'curated'));
-  if (!sugg.items.length) {
+  const ranked = rankSuggestions(sugg.items);
+  const visible = showAllSugg ? ranked : ranked.slice(0, SUGG_TOP);
+  if (ranked.length) {
+    watchRows(suggestionList(body, 'sugg-list', visible, false));
+    const detail = body.appendChild(el('div', 'sugg-detail'));
+    detail.id = 'sugg-detail';
+    detail.setAttribute('aria-hidden', 'true');
+    showDetail();
+  }
+  else {
     body.appendChild(el('p', 'sugg-status', sugg.dismissed.length
       ? 'Nothing else to suggest. You dismissed the rest.'
       : 'Nothing to suggest. Everything found in this project is already an action.'));
   }
+  const links = body.appendChild(el('div', 'sugg-links'));
+  if (ranked.length > SUGG_TOP) {
+    const hidden = ranked.length - SUGG_TOP;
+    const more = links.appendChild(el('button', 'sugg-link', showAllSugg ? 'Show fewer' : 'Show ' + hidden + ' more'));
+    more.type = 'button';
+    more.id = 'sugg-more';
+    more.setAttribute('aria-expanded', String(showAllSugg));
+    more.setAttribute('aria-controls', 'sugg-list');
+    more.onclick = () => {
+      showAllSugg = !showAllSugg;
+      renderPanel();
+      // Opened: carry on at the first row that just appeared. Closed: stay on the link.
+      const first = showAllSugg && $('sugg-list').children[SUGG_TOP];
+      (first ? first.querySelector('.btn') : $('sugg-more')).focus();
+    };
+  }
   if (sugg.dismissed.length) {
-    const more = body.appendChild(el('div', 'sugg-more'));
-    const toggle = more.appendChild(el('button', 'btn quiet', (showDismissed ? 'Hide dismissed' : 'Show dismissed') + ' (' + sugg.dismissed.length + ')'));
+    const toggle = links.appendChild(el('button', 'sugg-link', (showDismissed ? 'Hide dismissed' : 'Show dismissed') + ' (' + sugg.dismissed.length + ')'));
     toggle.type = 'button';
     toggle.id = 'sugg-show-dismissed';
     toggle.setAttribute('aria-expanded', String(showDismissed));
     toggle.setAttribute('aria-controls', 'sugg-dismissed');
     toggle.onclick = () => { showDismissed = !showDismissed; renderPanel(); $('sugg-show-dismissed').focus(); };
-    const list = more.appendChild(el('ul', 'sugg-items'));
-    list.id = 'sugg-dismissed';
-    list.hidden = !showDismissed;
-    sugg.dismissed.forEach(item => list.appendChild(suggestionCard(item, true)));
+    suggestionList(links, 'sugg-dismissed', sugg.dismissed, true).hidden = !showDismissed;
   }
-  body.appendChild(el('p', 'sugg-foot', 'Suggestions are read from this project\'s files and never run until you add them. Added actions keep their usual confirmation.'));
 }
 
 // After a card leaves, keep the keyboard where it was: the card that took its
 // place, or the one before it, or the panel heading.
 function focusAfter(index) {
-  const cards = [...$('sugg-body').querySelectorAll('.sugg-item')].filter(card => !card.closest('[hidden]'));
+  const cards = [...$('sugg-body').querySelectorAll('.sugg-row')].filter(card => !card.closest('[hidden]'));
   const card = cards[Math.min(index, cards.length - 1)];
   (card ? card.querySelector('.btn') : $('sugg-title')).focus();
 }
 
-const cardIndex = (id) => [...$('sugg-body').querySelectorAll('.sugg-item')]
+const cardIndex = (id) => [...$('sugg-body').querySelectorAll('.sugg-row')]
   .filter(card => !card.closest('[hidden]')).findIndex(card => card.dataset.id === id);
 
 async function postSuggestion(action, body) {
@@ -1178,7 +1300,9 @@ async function postSuggestion(action, body) {
 async function addSuggestion(item, button) {
   const index = cardIndex(item.id);
   button.disabled = true;
-  button.textContent = 'Adding…';
+  button.setAttribute('aria-busy', 'true');
+  button.textContent = '';
+  button.appendChild(el('span', 'spin'));
   try {
     await postSuggestion('setup.import', { digest: sugg.digest, recipe_ids: [item.id] });
   } catch (err) {
@@ -1187,7 +1311,8 @@ async function addSuggestion(item, button) {
       return toast('Suggestions changed. Review them and add again.');
     }
     button.disabled = false;
-    button.textContent = 'Add';
+    button.removeAttribute('aria-busy');
+    button.innerHTML = ConsoleIcons.icon('plus');
     return toast(err.message || 'Could not add it.');
   }
   registryIds = null;   // this change is ours; the reload below covers it
@@ -1217,7 +1342,7 @@ async function changeSuggestion(action, item, button) {
     focusAfter(index);
     toast('Dismissed “' + item.name + '”. Show dismissed brings it back.');
   } else {
-    const back = $('sugg-body').querySelector('.sugg-item[data-id="' + CSS.escape(item.id) + '"] .btn');
+    const back = $('sugg-body').querySelector('.sugg-row[data-id="' + CSS.escape(item.id) + '"] .btn');
     (back || $('sugg-show-dismissed') || $('sugg-title')).focus();
     toast('“' + item.name + '” is back in Suggestions');
   }
