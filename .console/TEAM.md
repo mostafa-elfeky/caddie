@@ -1,11 +1,13 @@
 <!-- caddie-team -->
 # Team workflow
-Generated from the saved team (revision 28). Edit roles in Caddie Home.
+Generated from the saved team (revision 45). Edit roles in Caddie Home.
 
 Start with Qaid. Read `.console/AI.md` and the relevant topic references before work.
 In a direct Codex or Claude conversation, Qaid coordinates the configured team using available delegation tools. Delegated sessions keep their assigned roles.
 Read this file again before a handoff to pick up saved team changes. Use the specified provider, model and effort when supported; report unavailable settings without silently substituting.
 Create or select a task card. Native delegation can happen in the current conversation; Caddie-managed sessions can also launch from Settings → Your assistant → Team sessions.
+
+Parallel limit: at most 1 team session runs at the same time. In a native conversation, run at most 1 delegated session at once; Caddie-managed launches count every running team session and refuse more.
 
 - Qaid (qaid): Start every conversation here. Write the brief and create the task card. Client: any; model: client default; effort: high.
 - Sanad (sanad_senior): Build the change from the brief. Client: claude; model: opus; effort: high.
