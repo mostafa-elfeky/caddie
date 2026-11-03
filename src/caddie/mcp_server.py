@@ -896,8 +896,66 @@ TOOLS.extend([
           'contracts_changed':{'type':'boolean'},'outcome':{'type':'string','enum':['pass','fail']}},
           'required':['project_id','checkout_id','action','session_id','session_token']},'fn':tool_console_workflow},
 ])
+def tool_approvals_list(args):
+    data, err = get_json("/api/approvals")
+    if err:
+        return err
+    if not data.get("configured"):
+        return "This project has no approvals (no .console/approvals/config.json)."
+    out = []
+    for item in data["items"]:
+        if args.get("status") and item["status"] != args["status"].upper():
+            continue
+        out.append("%s  %-9s %-14s %s" % (item["id"], item["status"], item["kind"], item["title"][:80]))
+    for job in data["jobs"][:5]:
+        out.append("  job %s %s %s%s" % (job["id"], job["action"], job["status"],
+                                         " - " + job["error"] if job.get("error") else ""))
+    return "\n".join(out) or "The approvals queue is empty."
+
+
+def tool_approval_get(args):
+    data, err = get_json("/api/approvals/" + urllib.parse.quote(args.get("id", "")))
+    return err or data
+
+
+def tool_approval_create(args):
+    payload = {k: args[k] for k in ("kind", "title", "variants", "assets", "channels", "notes", "meta")
+               if k in args}
+    ok, body = http("/api/approvals", payload)
+    if not ok:
+        return body
+    item = json.loads(body)
+    return ("%s created as a DRAFT. Nothing is published until the person approves it on the "
+            "Approvals page." % item["id"])
+
+
+TOOLS += [
+    {"name": "approvals_list",
+     "description": "The approvals queue: drafts waiting for the person, and what was approved, published, "
+                    "failed or rejected. Read-only.",
+     "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
+         "status": {"type": "string", "enum": ["DRAFT", "APPROVED", "PUBLISHED", "FAILED", "REJECTED"]}}},
+     "fn": tool_approvals_list},
+    {"name": "approval_get",
+     "description": "One approval item: its text per language, images, channels and per-channel delivery results.",
+     "inputSchema": {"type": "object", "additionalProperties": False, "required": ["id"],
+                     "properties": {"id": {"type": "string", "description": "e.g. A-0001"}}},
+     "fn": tool_approval_get},
+    {"name": "approval_create",
+     "description": "Put a draft in the approvals queue for the person to review. It is created as DRAFT; you "
+                    "cannot approve or publish it, only the person can. variants is {language: text} for every "
+                    "language the kind declares; assets are image paths inside the project.",
+     "inputSchema": {"type": "object", "additionalProperties": False, "required": ["kind", "variants"],
+                     "properties": {
+                         "kind": {"type": "string"}, "title": {"type": "string"},
+                         "variants": {"type": "object"},
+                         "assets": {"type": "array", "items": {"type": "string"}},
+                         "channels": {"type": "array", "items": {"type": "string"}},
+                         "notes": {"type": "string"}, "meta": {"type": "object"}}},
+     "fn": tool_approval_create},
+]
 LOCAL_WORKFLOW = {'console_session','console_workflow'}
-READ_ONLY = {'ops_state','ops_report','board_state','qa_state','logs_search','qa_verify','console_read'}
+READ_ONLY = {'ops_state','ops_report','board_state','qa_state','logs_search','qa_verify','console_read','approvals_list','approval_get'}
 for definition in TOOLS:
     definition['annotations'] = {'readOnlyHint': definition['name'] in READ_ONLY,
                                  'destructiveHint': definition['name'] not in READ_ONLY | LOCAL_WORKFLOW,

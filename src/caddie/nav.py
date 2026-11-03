@@ -325,6 +325,22 @@ ITEMS = [
     ("/logs", "Logs", "logs"),
 ]
 
+# Tabs a project has only when it uses the feature. Approvals appears once the
+# project declares what can be approved (.console/approvals/config.json); most
+# projects never do, and an empty tab would be a place with nothing in it.
+OPTIONAL_ITEMS = [
+    ("/approvals", "Approvals", "approvals"),
+]
+
+
+def items() -> list:
+    """The tabs this project shows: ITEMS, plus the optional ones it has switched on."""
+    from . import approvals
+    extra = [item for item in OPTIONAL_ITEMS if item[2] != "approvals" or approvals.configured()]
+    position = next(i for i, item in enumerate(ITEMS) if item[2] == "tasks") + 1
+    return ITEMS[:position] + extra + ITEMS[position:]
+
+
 # The pages the switch actually changes. Home shows one environment's services
 # or one environment's smoke checks; Scripts lists that environment's scripts;
 # Logs reads that environment's log estate. The board is neither: a QA case and
@@ -373,7 +389,7 @@ def bar(active: str, repo: str = "", env: str = DEFAULT_ENV) -> str:
     links = "".join(
         '<a href="%s%s" data-nav="%s"%s>%s</a>' % (
             href, suffix, key, ' class="on"' if key == active else "", label)
-        for href, label, key in ITEMS
+        for href, label, key in items()
     )
     # Each half points at this same page in the other environment; the page it
     # links to is filled in client-side, because the bar does not know the path.
@@ -403,7 +419,7 @@ def bar(active: str, repo: str = "", env: str = DEFAULT_ENV) -> str:
         '</div></details></div>' %
         (html.escape(project.NAME),html.escape(os.environ.get('CADDIE_HUB_URL','http://localhost:7777/').rstrip('/') + '/projects',quote=True)))
     dialog=''
-    page_label=next((label for _,label,key in ITEMS if key==active),'Settings' if active=='settings' else active.title())
+    page_label=next((label for _,label,key in ITEMS + OPTIONAL_ITEMS if key==active),'Settings' if active=='settings' else active.title())
     dock=(
         '<aside class="assistant-dock" id="assistant-dock" hidden aria-label="Assistant">'
         '<div class="assistant-dock-head"><div class="assistant-dock-identity"><strong id="assistant-name">Assistant</strong>'

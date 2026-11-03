@@ -20,6 +20,8 @@
 #   ./console task move <T-0001> <todo|doing|testing|review|done>
 #   ./console task rm <T-0001>
 #   ./console task sprint ["Sprint 4"]   # list rounds, or open the next
+#   ./console approvals [list|show|prepare|revise|approve|reject|retry] ...
+#                                 # the approvals queue; approve and retry ask in the terminal
 #
 # Everything about the project lives in that project's own .console/: config.json,
 # scripts/ (the registry and the scripts it names), qa/ (case markdown and run
@@ -224,6 +226,10 @@ print(f'  QA_RUN={run_id} ./console record <case> <environment> <PASS|FAIL|BLOCK
 
   task)
     exec "$PY" "$CADDIE" task "${@:2}" ;;
+
+  approvals)
+    # list | show <id> | prepare <kind> [focus] | revise <id> <comment> | approve <id> | reject <id> | retry <id> <channel>
+    exec "$PY" "$CADDIE" approvals "${@:2}" ;;
 
   *)
     echo "usage: console serve | state | scripts [where] | run <script> | build | verify |" >&2

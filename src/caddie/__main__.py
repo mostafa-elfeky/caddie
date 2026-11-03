@@ -20,7 +20,7 @@ import runpy
 import sys
 
 PROGRAMS = ('hub', 'serve', 'mcp_server', 'project_registry', 'project_setup', 'bootstrap',
-            'cli_client', 'record', 'task', 'public_package', 'export_review', 'migrate', 'health')
+            'cli_client', 'record', 'task', 'approvals', 'public_package', 'export_review', 'migrate', 'health')
 
 
 def main(argv=None):

@@ -51,6 +51,7 @@ from . import health  # noqa: E402
 from . import docs  # noqa: E402
 from . import logs  # noqa: E402
 from . import nav  # noqa: E402
+from . import approvals  # noqa: E402
 from . import project
 from . import project_registry
 from . import project_transport
@@ -79,6 +80,7 @@ HOME_FILE = os.path.join(HERE, "home.html")
 SCRIPTS_FILE = os.path.join(HERE, "scripts.html")
 LOGS_FILE = os.path.join(HERE, "logs.html")
 DOCS_FILE = os.path.join(HERE, "docs.html")
+APPROVALS_FILE = os.path.join(HERE, "approvals.html")
 DIAGRAM_VIEWER_CSS = os.path.join(HERE, "diagram-viewer.css")
 DIAGRAM_VIEWER_JS = os.path.join(HERE, "diagram-viewer.js")
 PAGES_DIR = runner.PAGES_DIR
@@ -575,6 +577,9 @@ class Handler(BaseHTTPRequestHandler):
             if path in ("/docs", "/docs/"):
                 return self._page(DOCS_FILE, "docs", env)
 
+            if path in ("/approvals", "/approvals/"):
+                return self._page(APPROVALS_FILE, "approvals", env)
+
             if path in ("/qa", "/qa/", "/tasks", "/tasks/", "/backlog", "/backlog/"):
                 catalogue = build.read()
                 run = _current_run((query.get("run") or [None])[0])
@@ -757,6 +762,28 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error(404, f"no task named {task_id}")
                 return self._json(task)
 
+            # -- approvals --------------------------------------------------
+            if path == "/api/approvals":
+                return self._json(approvals.state())
+            if path.startswith("/api/approvals/jobs/") and path.endswith("/log"):
+                try:
+                    text = approvals.job_log(path[len("/api/approvals/jobs/"):-len("/log")])
+                except ValueError as exc:
+                    return self._error(404, str(exc))
+                return self._send(200, text.encode("utf-8"), "text/plain; charset=utf-8")
+            if path.startswith("/api/approvals/") and "/assets/" in path:
+                item_id, _, name = path[len("/api/approvals/"):].partition("/assets/")
+                try:
+                    image = approvals.asset_path(item_id, unquote(name))
+                except ValueError as exc:
+                    return self._error(404, str(exc))
+                return self._send(200, image.read_bytes(), approvals.IMAGE_TYPES[image.suffix.lower()])
+            if path.startswith("/api/approvals/"):
+                try:
+                    return self._json(approvals.get(path[len("/api/approvals/"):]))
+                except ValueError as exc:
+                    return self._error(404, str(exc))
+
             return self._error(404, f"no route for {path}")
         except (ValueError, PermissionError) as exc:
             return self._error(403 if isinstance(exc, PermissionError) else 400, str(exc))
@@ -921,6 +948,33 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as exc:
                     code = 404 if str(exc).startswith("no task") else 400
                     return self._error(code, str(exc))
+
+            # -- approvals --------------------------------------------------
+            # An assistant may create a draft; every other change, and above
+            # all approve, is the person's (approvals enforces actor == user).
+            if path == "/api/approvals":
+                return self._json(approvals.create(
+                    body.get("kind", ""), body.get("variants"), title=body.get("title", ""),
+                    assets=body.get("assets"), channels=body.get("channels"), notes=body.get("notes", ""),
+                    # An assistant's draft always records "agent": a self-chosen name is not an identity.
+                    meta=body.get("meta"), created_by="user" if actor == "user" else "agent"))
+            if path == "/api/approvals/prepare":
+                return self._json(approvals.prepare(body.get("kind", ""), actor, body.get("focus", "")))
+            if path.startswith("/api/approvals/"):
+                item_id, _, verb = path[len("/api/approvals/"):].partition("/")
+                if verb == "approve":
+                    return self._json(approvals.approve(item_id, actor, body.get("channels")))
+                if verb == "reject":
+                    return self._json(approvals.reject(item_id, actor, body.get("reason", "")))
+                if verb == "retry":
+                    return self._json(approvals.retry_channel(item_id, actor, body.get("channel", "")))
+                if verb == "revise":
+                    return self._json(approvals.revise(item_id, actor, body.get("comment", "")))
+                if verb == "":
+                    return self._json(approvals.edit(item_id, actor, title=body.get("title"),
+                                                     variants=body.get("variants"),
+                                                     channels=body.get("channels")))
+                return self._error(404, f"no route for {path}")
 
             return self._error(404, f"no route for {path}")
         except (ValueError, PermissionError) as exc:

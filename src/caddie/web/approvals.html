@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caddie console — approvals</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/confirm-dialog.css">
+<script src="/confirm-dialog.js"></script>
+<style>
+  /* Home's tokens and quiet controls, as on Notes, so the pages read as one surface. */
+  :root {
+    --bg:#0e1014; --panel:#15181f; --panel-2:#1b1f28; --line:#262b36; --line-strong:#323846;
+    --text:#e6e8ee; --muted:#9ba4b9; --faint:#7d869b; --accent:#8b5cf6;
+    --accent-line:rgba(139,92,246,.6); --ok:#34d399; --fail:#f87171; --warn:#fbbf24;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; }
+  body { background:var(--bg); color:var(--text); font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+  button,input,textarea,select { font:inherit; color:inherit; }
+  a { color:#b7a1fb; }
+  .visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap; }
+
+  .page { padding-bottom:40px; }
+  .head { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; min-height:32px; margin:0 0 14px; }
+  .head h1 { margin:0; font-size:17px; font-weight:600; line-height:1.3; letter-spacing:-.01em; }
+  .head .count { flex:1 1 14ch; min-width:0; margin:0; color:var(--muted); font-size:12px; }
+
+  .action { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:32px; padding:0 12px;
+            border:1px solid var(--line-strong); border-radius:7px; background:var(--panel-2); color:var(--text);
+            font-size:13px; line-height:1.2; white-space:nowrap; text-decoration:none; cursor:pointer; }
+  .action:hover:not(:disabled) { border-color:var(--accent-line); background:#1f2430; }
+  .action:disabled { cursor:not-allowed; opacity:.6; }
+  .action.primary { border-color:var(--accent); background:var(--accent); color:#171025; font-weight:600; }
+  .action.primary:hover:not(:disabled) { background:#9b72f8; }
+  .action.danger:hover:not(:disabled) { border-color:var(--fail); color:var(--fail); }
+  .action.small { min-height:26px; padding:0 9px; font-size:12px; }
+  .action:focus-visible, .item:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+    outline:2px solid var(--accent); outline-offset:2px; }
+
+  .prepare { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:12px 14px; margin:0 0 14px;
+             border:1px solid var(--line); border-radius:12px; background:var(--panel); }
+  .prepare input[type=text] { flex:1 1 280px; min-width:0; min-height:32px; padding:6px 10px; border:1px solid var(--line);
+             border-radius:7px; background:var(--panel-2); }
+  .prepare select { min-height:32px; border:1px solid var(--line); border-radius:7px; background:var(--panel-2); padding:4px 8px; }
+  .jobs { display:grid; gap:8px; margin:0 0 14px; }
+  .jobs:empty { display:none; }
+  .job { border:1px solid var(--line); border-radius:10px; background:var(--panel); padding:10px 12px; }
+  .job.failed { border-color:#6b2d2d; }
+  .job-head { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; font-size:13px; }
+  .job-head .when { color:var(--faint); font:11px/1.4 var(--mono); }
+  .job-error { margin:6px 0 0; color:#ffb4a9; font-size:12.5px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .job-head .grow { flex:1 1 auto; }
+  .link-button { border:0; background:none; padding:0; color:var(--muted); font:inherit; font-size:12.5px; cursor:pointer; text-decoration:underline; }
+  .link-button:hover { color:var(--text); }
+  .checked { color:var(--muted); font:11px/1.4 var(--mono); }
+  .checked.old { color:var(--warn); }
+  .blocked { color:var(--warn); font-size:12px; }
+  .job-log { margin:8px 0 0; max-height:180px; overflow:auto; padding:8px 10px; border-radius:7px; background:var(--bg);
+             color:var(--muted); font:11.5px/1.5 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere; }
+  .spinner { width:12px; height:12px; border:2px solid var(--line-strong); border-top-color:var(--accent); border-radius:50%; }
+  @media (prefers-reduced-motion:no-preference) { .spinner { animation:spin .9s linear infinite; } }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  .shell { display:grid; grid-template-columns:minmax(240px,320px) minmax(0,1fr); min-height:min(640px,calc(100vh - 230px));
+           border:1px solid var(--line); border-radius:12px; overflow:hidden; background:var(--panel); }
+  .library { min-width:0; border-inline-end:1px solid var(--line); overflow:auto; padding:6px; }
+  .group { margin:8px 8px 4px; color:var(--faint); font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; }
+  .item { display:grid; gap:2px; width:100%; padding:9px 10px; border:1px solid transparent; border-radius:8px;
+          background:transparent; text-align:start; cursor:pointer; }
+  .item:hover { background:var(--panel-2); }
+  .item[aria-current="true"] { background:rgba(139,92,246,.14); border-color:rgba(139,92,246,.35); }
+  .item-title { font-size:13.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .item-meta { color:var(--faint); font:10.5px/1.5 var(--mono); }
+  .badge { display:inline-block; padding:0 7px; border:1px solid var(--line-strong); border-radius:999px; font:600 10.5px/1.6 var(--mono); color:var(--muted); }
+  .badge.DRAFT { border-color:#6d5a1f; color:#f2d675; }
+  .badge.APPROVED { border-color:#3b3f86; color:#b7b9ff; }
+  .badge.PUBLISHED, .badge.published, .badge.dry_run { border-color:#1f5f47; color:var(--ok); }
+  .badge.FAILED, .badge.failed { border-color:#6b2d2d; color:#ffb4a9; }
+  .badge.REJECTED, .badge.skipped, .badge.manual { color:var(--faint); }
+  .badge.pending { border-color:#6d5a1f; color:#f2d675; }
+  .badge.unknown { border-color:#8a5a12; color:var(--warn); background:rgba(255,170,0,.08); }
+  .channel .err.unknown { color:var(--warn); font-weight:600; }
+  .job.queued { border-style:dashed; }
+  .empty { margin:0; padding:18px 10px; color:var(--muted); font-size:13px; }
+
+  .detail { min-width:0; background:var(--bg); display:flex; flex-direction:column; }
+  .placeholder { margin:auto; max-width:440px; padding:40px 24px; text-align:center; color:var(--muted); }
+  .placeholder h2 { margin:0 0 8px; color:var(--text); font-size:16px; font-weight:600; }
+  .detail-head { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; padding:14px 20px; border-bottom:1px solid var(--line); }
+  .detail-head input { flex:1 1 300px; min-width:0; font-size:15px; font-weight:600; padding:6px 9px; border:1px solid var(--line);
+                       border-radius:7px; background:var(--panel); }
+  .detail-head h2 { flex:1 1 300px; margin:0; font-size:15px; font-weight:600; overflow-wrap:anywhere; }
+  .detail-head .meta { color:var(--faint); font:11px/1.4 var(--mono); }
+  .section { padding:16px 20px; border-bottom:1px solid var(--line); }
+  .section h3 { margin:0 0 10px; font-size:12px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .variants { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; }
+  .variant label { display:block; margin-bottom:6px; color:var(--muted); font-size:12px; font-weight:600; }
+  .variant textarea, .variant .readonly { width:100%; min-height:280px; max-height:60vh; resize:vertical; padding:10px 12px;
+            border:1px solid var(--line); border-radius:8px; background:var(--panel); line-height:1.7; white-space:pre-wrap; overflow:auto; }
+  .variant [dir="rtl"] { font-family:"Geeza Pro","Noto Naskh Arabic",Tahoma,sans-serif; font-size:15px; }
+  .chars { margin-top:4px; color:var(--faint); font:11px/1.4 var(--mono); }
+  .assets { display:flex; flex-wrap:wrap; gap:14px; align-items:flex-start; }
+  .asset { display:grid; gap:6px; justify-items:start; }
+  .asset img { display:block; max-height:300px; max-width:min(100%,320px); border:1px solid var(--line); border-radius:8px; background:var(--panel); }
+  .asset .cap { color:var(--muted); font-size:12px; }
+  .channels { display:grid; gap:6px; }
+  .channel { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:8px 10px; border:1px solid var(--line);
+             border-radius:8px; background:var(--panel); }
+  .channel label { display:flex; align-items:center; gap:8px; min-width:180px; }
+  .channel .state { color:var(--faint); font-size:12px; }
+  .channel .state.on { color:var(--ok); }
+  .channel .grow { flex:1 1 auto; }
+  .channel .err { color:#ffb4a9; font-size:12px; overflow-wrap:anywhere; }
+  .channel .det { color:var(--faint); font:11px/1.5 var(--mono); overflow-wrap:anywhere; width:100%; }
+  .revise { display:grid; gap:8px; }
+  .revise textarea { width:100%; min-height:70px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--panel); }
+  .notes { color:var(--muted); font-size:12.5px; white-space:pre-wrap; }
+  .foot { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:auto; padding:13px 20px; border-top:1px solid var(--line); background:var(--panel); }
+  .foot .right { margin-inline-start:auto; display:flex; gap:8px; flex-wrap:wrap; }
+  .saved { color:var(--ok); font:11px/1.4 var(--mono); }
+  .saved.bad { color:#ffb4a9; }
+  .history { margin:0; padding:0; list-style:none; display:grid; gap:4px; font-size:12.5px; color:var(--muted); }
+  .history time { color:var(--faint); font:11px/1.5 var(--mono); margin-inline-end:8px; }
+</style>
+</head>
+<body>
+<!--NAV-->
+<main class="page cshell">
+  <div class="head">
+    <h1>Approvals</h1>
+    <p class="count" id="count" role="status" aria-live="polite">Loading…</p>
+  </div>
+  <form class="prepare" id="prepare" hidden>
+    <select id="prepare-kind" aria-label="What to prepare" hidden></select>
+    <label class="visually-hidden" for="prepare-focus" id="prepare-focus-label">Focus</label>
+    <input type="text" id="prepare-focus" maxlength="2000" autocomplete="off">
+    <button class="action primary" id="prepare-go" type="submit">Prepare</button>
+  </form>
+  <div class="jobs" id="jobs" aria-live="polite"></div>
+  <div class="shell">
+    <nav class="library" id="library" aria-label="Approval items"></nav>
+    <section class="detail" id="detail" aria-live="polite">
+      <div class="placeholder" id="placeholder"><h2>Nothing selected</h2><p>Pick an item, or prepare a new draft above.</p></div>
+    </section>
+  </div>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+let STATE = {items: [], jobs: [], kinds: []};
+let current = null;      // selected item id
+let dirty = false;
+const streams = {};      // job id -> EventSource
+const logs = {};         // job id -> lines
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+function when(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  return isNaN(d) ? value : d.toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'});
+}
+async function api(url, body) {
+  const response = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body || {})});
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || ('HTTP ' + response.status));
+  return data;
+}
+function ageOf(value) {
+  const d = value ? new Date(value) : null;
+  return d && !isNaN(d) ? Math.max(0, Date.now() - d.getTime()) : null;
+}
+function ageText(ms) {
+  if (ms == null) return 'never';
+  const minutes = Math.round(ms / 60000);
+  if (minutes < 60) return minutes + ' min ago';
+  const hours = Math.round(minutes / 60);
+  return hours < 48 ? hours + ' h ago' : Math.round(hours / 24) + ' days ago';
+}
+function kindOf(item) { return STATE.kinds.find(k => k.id === item.kind) || {languages:[], channels:[]}; }
+function langLabel(code) {
+  try { return new Intl.DisplayNames(['en'], {type:'language'}).of(code) + ' (' + code + ')'; } catch (e) { return code; }
+}
+function assetUrl(item, asset) { return '/api/approvals/' + item.id + '/assets/' + encodeURIComponent(asset.file.split('/').pop()); }
+function status(text, bad) { const box = byId('saved'); if (box) { box.textContent = text || ''; box.classList.toggle('bad', !!bad); } }
+async function fail(title, error) { await CaddieConfirm.notify({title, message: error.message || String(error), buttonLabel:'OK'}); }
+
+// ---- prepare -----------------------------------------------------------
+function renderPrepare() {
+  const kinds = STATE.kinds.filter(k => k.prepare);
+  const form = byId('prepare');
+  form.hidden = !kinds.length;
+  if (!kinds.length) return;
+  const select = byId('prepare-kind');
+  const chosen = select.value || kinds[0].id;
+  select.replaceChildren(...kinds.map(k => { const o = el('option', null, k.label); o.value = k.id; return o; }));
+  select.value = chosen;
+  select.hidden = kinds.length < 2;
+  const kind = kinds.find(k => k.id === select.value) || kinds[0];
+  byId('prepare-go').textContent = kind.prepare.label || 'Prepare';
+  byId('prepare-focus-label').textContent = kind.prepare.input_label || 'Focus';
+  byId('prepare-focus').placeholder = kind.prepare.input_placeholder || (kind.prepare.input_label || 'Focus') + ' (optional)';
+  const busy = STATE.jobs.some(j => j.status === 'running' && j.action === 'prepare' && j.kind === kind.id);
+  byId('prepare-go').disabled = busy;
+}
+byId('prepare-kind').addEventListener('change', renderPrepare);
+byId('prepare').addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = byId('prepare-go');
+  button.disabled = true;
+  try {
+    await api('/api/approvals/prepare', {kind: byId('prepare-kind').value, focus: byId('prepare-focus').value});
+    byId('prepare-focus').value = '';
+    await load();
+  } catch (error) {
+    button.disabled = false;
+    await fail('Could not start the draft', error);
+  }
+});
+
+// ---- jobs: live progress, readable failures ----------------------------
+function follow(job) {
+  if (!job.run_id || streams[job.id]) return;
+  logs[job.id] = logs[job.id] || [];
+  const source = new EventSource('/api/scripts/stream?run=' + encodeURIComponent(job.run_id));
+  streams[job.id] = source;
+  source.onmessage = e => { logs[job.id].push(e.data); if (logs[job.id].length > 400) logs[job.id].shift(); paintLog(job.id); };
+  source.addEventListener('end', () => { source.close(); delete streams[job.id]; setTimeout(load, 600); });
+  source.onerror = () => { source.close(); delete streams[job.id]; };
+}
+function paintLog(jobId) {
+  const box = document.querySelector('[data-log="' + jobId + '"]');
+  if (box) { box.textContent = (logs[jobId] || []).join('\n'); box.scrollTop = box.scrollHeight; }
+}
+const ACTION_WORDS = {prepare:'Preparing a draft', revise:'Revising', publish:'Publishing', verify:'Checking'};
+function jobWord(job) {
+  if (job.action !== 'verify') return ACTION_WORDS[job.action] || job.action;
+  const kind = STATE.kinds.find(k => k.id === job.kind) || {};
+  return 'Checking the ' + ((kind.verify && kind.verify.label) || 'facts') + ' before ' + (job.input === 'retry' ? 'the retry' : 'approving');
+}
+function logLink(job) {
+  const a = el('a', null, 'Run log');
+  a.href = '/api/approvals/jobs/' + encodeURIComponent(job.id) + '/log'; a.target = '_blank'; a.rel = 'noopener';
+  return a;
+}
+// A failure stays on the page until it is dismissed (remembered per browser) or a
+// newer job for the same item (for a prepare: the same kind) has started.
+const DISMISSED_KEY = 'caddie.approvals.dismissed';
+function dismissed() {
+  try { return new Set(JSON.parse(localStorage.getItem(DISMISSED_KEY) || '[]')); } catch (_) { return new Set(); }
+}
+function dismiss(jobId) {
+  const ids = dismissed(); ids.add(jobId);
+  try { localStorage.setItem(DISMISSED_KEY, JSON.stringify([...ids].slice(-200))); } catch (_) {}
+  renderJobs();
+}
+function superseded(job) {
+  return STATE.jobs.some(other => other.id !== job.id && (other.started || '') > (job.started || '') &&
+    (job.action === 'prepare' ? (other.action === 'prepare' && other.kind === job.kind) : other.item_id === job.item_id));
+}
+function renderJobs() {
+  const box = byId('jobs');
+  const hidden = dismissed();
+  const shown = STATE.jobs.filter(j => j.status === 'running' || j.status === 'queued' ||
+    (j.status === 'failed' && !hidden.has(j.id) && !superseded(j)));
+  box.replaceChildren(...shown.map(job => {
+    const card = el('div', 'job' + (job.status === 'failed' ? ' failed' : job.status === 'queued' ? ' queued' : ''));
+    const head = el('div', 'job-head');
+    if (job.status === 'running') head.append(el('span', 'spinner'));
+    const word = jobWord(job);
+    head.append(el('strong', null, job.status === 'failed' ? word + ' failed'
+      : job.status === 'queued' ? word + ' — queued' : word + '…'));
+    if (job.item_id) head.append(el('span', 'badge', job.item_id));
+    if (job.input && job.action !== 'verify') head.append(el('span', null, '“' + job.input + '”'));
+    head.append(el('span', 'when', when(job.started)));
+    head.append(el('span', 'grow'));
+    if (job.run_id) head.append(logLink(job));
+    if (job.status === 'failed') {
+      const close = el('button', 'link-button', 'Dismiss'); close.type = 'button';
+      close.dataset.dismiss = job.id; close.addEventListener('click', () => dismiss(job.id));
+      head.append(close);
+    }
+    card.append(head);
+    if (job.error) card.append(el('p', 'job-error', job.error));
+    if (job.status === 'queued') card.append(el('p', 'det', 'Waiting for the run before it to finish; it starts by itself.'));
+    if (job.status === 'running') {
+      const pre = el('pre', 'job-log'); pre.dataset.log = job.id; card.append(pre);
+      follow(job);
+      setTimeout(() => paintLog(job.id));
+    }
+    return card;
+  }));
+}
+
+// ---- list --------------------------------------------------------------
+function renderList() {
+  const nav = byId('library');
+  const items = STATE.items;
+  const drafts = items.filter(i => i.status === 'DRAFT');
+  const rest = items.filter(i => i.status !== 'DRAFT');
+  const parts = [];
+  const add = (label, list) => {
+    if (!list.length) return;
+    parts.push(el('p', 'group', label));
+    for (const item of list) {
+      const button = el('button', 'item'); button.type = 'button';
+      button.setAttribute('aria-current', item.id === current ? 'true' : 'false');
+      button.append(el('span', 'item-title', item.title));
+      const meta = el('span', 'item-meta');
+      meta.append(el('span', 'badge ' + item.status, item.status), document.createTextNode(' ' + item.id + ' · ' + when(item.created)));
+      button.append(meta);
+      button.addEventListener('click', () => open(item.id));
+      parts.push(button);
+    }
+  };
+  add('Drafts', drafts);
+  add('History', rest);
+  if (!parts.length) parts.push(el('p', 'empty', STATE.configured ? 'No drafts yet.' : 'This project has not set up approvals.'));
+  nav.replaceChildren(...parts);
+  const n = drafts.length;
+  byId('count').textContent = STATE.config_error ? STATE.config_error :
+    (n ? n + ' draft' + (n === 1 ? '' : 's') + ' waiting' : 'No drafts waiting') + ' · ' + items.length + ' in all';
+}
+
+// ---- detail ------------------------------------------------------------
+async function open(id) {
+  if (dirty && id !== current && !await CaddieConfirm.ask({title:'Discard your unsaved changes?', confirmLabel:'Discard', tone:'caution'})) return;
+  dirty = false; current = id; renderList(); renderDetail();
+}
+function channelRow(item, kind, channel, editable) {
+  const delivery = (item.deliveries || {})[channel.id];
+  const row = el('div', 'channel');
+  if (editable) {
+    const label = el('label');
+    const box = el('input'); box.type = 'checkbox'; box.value = channel.id; box.name = 'channel';
+    box.checked = item.channels.includes(channel.id);
+    box.addEventListener('change', () => { dirty = true; });
+    label.append(box, document.createTextNode(channel.label));
+    row.append(label);
+  } else {
+    row.append(el('strong', null, channel.label));
+  }
+  const state = channel.manual ? 'posted by hand' : channel.connected ? 'connected' : 'not connected';
+  row.append(el('span', 'state' + (channel.connected ? ' on' : ''), state));
+  row.append(el('span', 'grow'));
+  if (channel.manual) {
+    const copy = el('button', 'action small', 'Copy text'); copy.type = 'button';
+    copy.addEventListener('click', async () => {
+      // The project's own text for this channel when it gave one, else every language in turn.
+      const own = (item.copy_text || {})[channel.id];
+      const text = own || kind.languages.map(l => item.variants[l.code]).filter(Boolean).join('\n\n');
+      try { await navigator.clipboard.writeText(text); copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy text'; }, 1500); }
+      catch (e) { await fail('Could not copy', e); }
+    });
+    row.append(copy);
+    for (const asset of item.assets || []) {
+      const link = el('a', 'action small', 'Download ' + (asset.label || 'image'));
+      link.setAttribute('href', assetUrl(item, asset)); link.setAttribute('download', asset.file.split('/').pop());
+      row.append(link);
+    }
+  }
+  if (delivery) {
+    row.append(el('span', 'badge ' + delivery.status,
+      delivery.status === 'unknown' ? 'may be posted' : delivery.status.replace('_', ' ')));
+    if (delivery.link) { const a = el('a', null, 'open post'); a.href = delivery.link; a.target = '_blank'; a.rel = 'noopener'; row.append(a); }
+    const canRetry = !channel.manual && ['APPROVED','FAILED','PUBLISHED'].includes(item.status) &&
+      !['published','pending'].includes(delivery.status);
+    if (canRetry) {
+      const retry = el('button', 'action small', channel.connected ? 'Retry' : 'Retry (not connected)');
+      retry.type = 'button'; retry.disabled = !channel.connected;
+      retry.addEventListener('click', () => retryChannel(item, channel));
+      row.append(retry);
+    }
+    if (delivery.error) row.append(el('span', 'err' + (delivery.status === 'unknown' ? ' unknown' : ''), delivery.error));
+    if (delivery.detail) row.append(el('span', 'det', delivery.detail));
+  }
+  return row;
+}
+function renderDetail() {
+  const box = byId('detail');
+  const item = STATE.items.find(i => i.id === current);
+  if (!item) { box.replaceChildren(byId('placeholder') || el('div', 'placeholder', 'Nothing selected')); return; }
+  const kind = kindOf(item);
+  const editable = item.status === 'DRAFT';
+  const busy = STATE.jobs.some(j => j.item_id === item.id && j.status === 'running');
+  const parts = [];
+
+  const head = el('div', 'detail-head');
+  if (editable) {
+    const title = el('input'); title.id = 'item-title'; title.value = item.title; title.maxLength = 200;
+    title.setAttribute('aria-label', 'Title'); title.addEventListener('input', () => { dirty = true; status(''); });
+    head.append(title);
+  } else head.append(el('h2', null, item.title));
+  head.append(el('span', 'badge ' + item.status, item.status));
+  head.append(el('span', 'meta', item.id + ' · ' + (kind.label || item.kind) + ' · by ' + item.created_by + ' · ' + when(item.created)));
+  if (kind.verify) {
+    const age = ageOf(item.checked_at);
+    const note = el('span', 'checked' + (age == null || age > 12 * 3600e3 ? ' old' : ''), (kind.verify.label || 'facts') + ' checked ' + ageText(age));
+    note.id = 'checked-at';
+    if (item.checked_at) note.title = item.checked_at;
+    head.append(note);
+  }
+  parts.push(head);
+
+  const texts = el('div', 'section');
+  texts.append(el('h3', null, 'Text'));
+  const grid = el('div', 'variants');
+  for (const lang of kind.languages) {
+    const wrap = el('div', 'variant');
+    const id = 'variant-' + lang.code;
+    const label = el('label', null, langLabel(lang.code)); label.htmlFor = id;
+    wrap.append(label);
+    const text = item.variants[lang.code] || '';
+    const field = editable ? el('textarea') : el('div', 'readonly', text);
+    field.id = id; field.lang = lang.code; field.dir = lang.rtl ? 'rtl' : 'ltr';
+    const chars = el('div', 'chars', text.length + ' characters');
+    if (editable) {
+      field.value = text; field.dataset.lang = lang.code;
+      field.addEventListener('input', () => { dirty = true; status(''); chars.textContent = field.value.length + ' characters'; });
+    }
+    wrap.append(field, chars);
+    grid.append(wrap);
+  }
+  texts.append(grid);
+  parts.push(texts);
+
+  if ((item.assets || []).length) {
+    const sec = el('div', 'section'); sec.append(el('h3', null, 'Images'));
+    const row = el('div', 'assets');
+    for (const asset of item.assets) {
+      const fig = el('figure', 'asset'); fig.style.margin = '0';
+      const img = el('img'); img.alt = asset.label || 'image'; img.loading = 'lazy';
+      img.setAttribute('src', assetUrl(item, asset) + '?v=' + encodeURIComponent(item.updated));
+      const cap = el('figcaption', 'cap', (asset.label || '') + (asset.width ? ' · ' + asset.width + '×' + asset.height : ''));
+      const dl = el('a', 'action small', 'Download'); dl.setAttribute('href', assetUrl(item, asset)); dl.setAttribute('download', asset.file.split('/').pop());
+      fig.append(img, cap, dl); row.append(fig);
+    }
+    sec.append(row); parts.push(sec);
+  }
+
+  const chan = el('div', 'section'); chan.append(el('h3', null, editable ? 'Channels' : 'Delivery'));
+  const list = el('div', 'channels'); list.id = 'channel-list';
+  for (const channel of kind.channels) {
+    if (!editable && !item.channels.includes(channel.id) && !(item.deliveries || {})[channel.id]) continue;
+    list.append(channelRow(item, kind, channel, editable));
+  }
+  chan.append(list); parts.push(chan);
+
+  if (editable && kind.revise) {
+    const sec = el('div', 'section revise');
+    const label = el('label', null, (kind.revise && kind.revise.label) || 'Ask for a change'); label.htmlFor = 'revise-text';
+    sec.append(el('h3', null, 'Change it'));
+    const area = el('textarea'); area.id = 'revise-text'; area.maxLength = 2000;
+    area.placeholder = 'e.g. shorter, lead with the washing machine, no MacBook';
+    const go = el('button', 'action', label.textContent); go.type = 'button'; go.id = 'revise-go'; go.disabled = busy;
+    go.addEventListener('click', () => reviseItem(item, area.value));
+    sec.append(label, area, go); parts.push(sec);
+  }
+  if (item.notes) { const sec = el('div', 'section'); sec.append(el('h3', null, 'Notes from the drafter'), el('div', 'notes', item.notes)); parts.push(sec); }
+  if ((item.history || []).length) {
+    const sec = el('div', 'section'); sec.append(el('h3', null, 'History'));
+    const ul = el('ul', 'history');
+    for (const event of item.history.slice().reverse()) {
+      const li = el('li'); li.append(el('time', null, when(event.at)), document.createTextNode(event.event + ' by ' + event.by + (event.detail ? ' — ' + event.detail : '')));
+      ul.append(li);
+    }
+    sec.append(ul); parts.push(sec);
+  }
+  if (editable) {
+    const foot = el('div', 'foot');
+    const save = el('button', 'action', 'Save'); save.type = 'button'; save.addEventListener('click', () => saveItem(item));
+    const saved = el('span', 'saved'); saved.id = 'saved';
+    const right = el('div', 'right');
+    const reject = el('button', 'action danger', 'Reject'); reject.type = 'button'; reject.addEventListener('click', () => rejectItem(item));
+    const approve = el('button', 'action primary', kind.dry_run ? 'Approve (dry run)' : 'Approve'); approve.type = 'button'; approve.id = 'approve';
+    const missingImage = kind.require_assets && !(item.assets || []).length;
+    approve.disabled = busy || missingImage;
+    approve.addEventListener('click', () => approveItem(item));
+    if (missingImage) {
+      const why = el('span', 'blocked', 'No image: ask for a change that adds one before approving.'); why.id = 'approve-blocked';
+      right.append(why);
+    }
+    right.append(reject, approve);
+    foot.append(save, saved, right);
+    parts.push(foot);
+  }
+  box.replaceChildren(...parts);
+}
+function formValues(item) {
+  const variants = {};
+  document.querySelectorAll('textarea[data-lang]').forEach(f => { variants[f.dataset.lang] = f.value; });
+  const channels = [...document.querySelectorAll('input[name=channel]')].filter(b => b.checked).map(b => b.value);
+  const title = byId('item-title') ? byId('item-title').value : item.title;
+  return {title, variants, channels};
+}
+async function saveItem(item) {
+  try { await api('/api/approvals/' + item.id, formValues(item)); dirty = false; await load(); status('Saved'); }
+  catch (error) { status(error.message, true); }
+}
+async function approveItem(item) {
+  const values = formValues(item);
+  const kind = kindOf(item);
+  const chosen = kind.channels.filter(c => values.channels.includes(c.id));
+  if (!chosen.length) { await fail('Choose a channel', new Error('Tick at least one channel to approve.')); return; }
+  if (kind.require_assets && !(item.assets || []).length) {
+    await fail('Cannot approve ' + item.id, new Error('It has no image. Ask for a change that adds one first.')); return;
+  }
+  const publishes = kind.dry_run ? 'dry run, nothing sent' : 'publishes now';
+  const lines = chosen.map(c => c.label + ': ' + (c.manual ? 'you post it by hand' : c.connected ? publishes : 'skipped, not connected'));
+  const first = kind.dry_run ? ['Dry run — nothing will be posted. The publish script only reports what it would send.']
+    : ['This sends the text and images exactly as they are now.'];
+  if (kind.verify) first.push('It first checks the ' + (kind.verify.label || 'facts') + ' again; if they changed, nothing is published and the draft stays as it is.');
+  const ok = await CaddieConfirm.ask({title:'Approve ' + item.id + '?', tag: kind.dry_run ? 'Dry run' : 'Publishes', tagLabel:'Effect',
+    message:[...first, ...lines],
+    confirmLabel: kind.dry_run ? 'Approve (dry run)' : 'Approve and publish', tone:'caution', focus:'cancel'});
+  if (!ok) return;
+  try {
+    if (dirty) await api('/api/approvals/' + item.id, values);
+    dirty = false;
+    await api('/api/approvals/' + item.id + '/approve', {channels: values.channels});
+    await load();
+  } catch (error) { await fail('Could not approve ' + item.id, error); await load(); }
+}
+async function rejectItem(item) {
+  const ok = await CaddieConfirm.ask({title:'Reject ' + item.id + '?', message:'It stays in the history and is never published.',
+    confirmLabel:'Reject', tone:'danger'});
+  if (!ok) return;
+  try { await api('/api/approvals/' + item.id + '/reject', {}); dirty = false; await load(); }
+  catch (error) { await fail('Could not reject ' + item.id, error); }
+}
+async function reviseItem(item, comment) {
+  if (!comment.trim()) { await fail('Say what to change', new Error('Write what you want changed first.')); return; }
+  if (dirty && !await CaddieConfirm.ask({title:'Your unsaved edits will be replaced', message:'The revision rewrites the draft. Save first if you want to keep your edits as its starting point.', confirmLabel:'Revise anyway', tone:'caution'})) return;
+  try { await api('/api/approvals/' + item.id + '/revise', {comment}); dirty = false; await load(); }
+  catch (error) { await fail('Could not ask for the change', error); }
+}
+async function retryChannel(item, channel) {
+  const kind = kindOf(item);
+  const delivery = (item.deliveries || {})[channel.id] || {};
+  const message = [];
+  if (delivery.status === 'unknown') {
+    message.push('This may already be posted on ' + channel.label + ': the publish stopped before it reported. ' +
+      'Check the channel before retrying, or it may be posted twice.');
+  }
+  message.push(kind.dry_run ? 'Dry run — nothing will be posted.' : 'This publishes the approved text and image to ' + channel.label + '.');
+  if (kind.verify) message.push('It first checks the ' + (kind.verify.label || 'facts') + ' again.');
+  const ok = await CaddieConfirm.ask({title:'Publish ' + item.id + ' to ' + channel.label + '?', message,
+    tag: delivery.status === 'unknown' ? 'May already be posted' : undefined,
+    confirmLabel: kind.dry_run ? 'Retry (dry run)' : 'Publish', tone:'caution'});
+  if (!ok) return;
+  try { await api('/api/approvals/' + item.id + '/retry', {channel: channel.id}); await load(); }
+  catch (error) { await fail('Could not retry ' + channel.label, error); }
+}
+
+// ---- load / poll -------------------------------------------------------
+async function load() {
+  const response = await fetch('/api/approvals', {cache:'no-store'});
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Could not read approvals');
+  const wasRunning = STATE.jobs.filter(j => j.status === 'running').map(j => j.id);
+  STATE = data;
+  // A prepare that just finished opens its new draft.
+  for (const id of wasRunning) {
+    const job = STATE.jobs.find(j => j.id === id);
+    if (job && job.status === 'done' && job.item_id && job.action === 'prepare' && !dirty) current = job.item_id;
+  }
+  const params = new URLSearchParams(location.search);
+  if (!current && params.get('item')) current = params.get('item');
+  if (!current && STATE.items.length && STATE.items[0].status === 'DRAFT') current = STATE.items[0].id;
+  renderPrepare(); renderJobs(); renderList();
+  if (!dirty) renderDetail();
+  return true;
+}
+ConsoleNav.registerRefresh(load);
+load().catch(error => { byId('count').textContent = error.message; });
+setInterval(() => { if (STATE.jobs.some(j => j.status === 'running' || j.status === 'queued') && !document.hidden) load().catch(() => {}); }, 3000);
+</script>
+</body>
+</html>
