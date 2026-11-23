@@ -22,8 +22,53 @@ def request(path, data=None):
     with urllib.request.urlopen(req,timeout=30) as response: return json.load(response)
 
 
-def main():
-    parser=argparse.ArgumentParser();parser.add_argument('command',choices=['run']);parser.add_argument('script');args=parser.parse_args()
+def _same_checkout(preview_identity):
+    ident=bootstrap.identity(project.ROOT)
+    if any(preview_identity[k]!=ident[k] for k in ('project_id','checkout_id')): raise ValueError('The selected console belongs to a different checkout')
+    return ident
+
+
+def remove_scripts(argv):
+    """console scripts rm <id> [<id>...] [--yes]: list, ask, then remove through the console.
+    Scripts go by id only; a group goes when its last script does."""
+    parser=argparse.ArgumentParser(prog='console scripts rm',description='Take scripts off the Run page. The files they run are not deleted.')
+    parser.add_argument('ids',nargs='*',metavar='id');parser.add_argument('--yes',action='store_true',help='do not ask')
+    args=parser.parse_args(argv)
+    if not args.ids: parser.error('Name the script id(s) to remove')
+    from urllib.parse import urlencode
+    preview=request('/api/v1/project/scripts.remove?'+urlencode({'ids':','.join(args.ids)}))
+    ident=_same_checkout(preview['identity'])
+    scripts=preview['scripts']
+    for item in scripts:
+        marks=(['running — stop it first'] if item.get('running') else [])+(['schedule stops'] if item.get('automatic_on') else [])
+        print('  %-22s %-28s %s%s'%(item['id'],item.get('env','')+'/'+item.get('group',''),item.get('name',''),('  ['+'; '.join(marks)+']') if marks else ''))
+    print('The files they run are not deleted.')
+    if preview['running']: raise ValueError('Stop %s first, then remove.'%', '.join(preview['running']))
+    if not args.yes:
+        if not sys.stdin.isatty(): raise ValueError('Removing scripts needs a yes: run it in a terminal, or pass --yes.')
+        try: answer=input('Remove these %d script(s)? [y/N] '%len(scripts))
+        except (EOFError,KeyboardInterrupt): answer=''; print()
+        if answer.strip().lower()!='y': print('Nothing removed.');return 1
+    result=request('/api/v1/project/scripts.remove',{**ident,'ids':[item['id'] for item in scripts],'digest':preview['digest']})
+    print('Removed: '+', '.join(result['removed'])+('. Schedules stopped: '+', '.join(result['schedules_stopped']) if result.get('schedules_stopped') else '')+'.')
+    return 0
+
+
+def _errors(action):
+    try: return action()
+    except urllib.error.HTTPError as exc:
+        try: message=json.load(exc).get('error',str(exc))
+        except ValueError: message=str(exc)
+    except (OSError,ValueError) as exc:
+        message=str(exc)
+    sys.stdout.flush()   # what was listed comes before the refusal
+    print(message,file=sys.stderr);return 1
+
+
+def main(argv=None):
+    argv=list(sys.argv[1:] if argv is None else argv)
+    if argv[:1]==['scripts-rm']: return _errors(lambda: remove_scripts(argv[1:]))
+    parser=argparse.ArgumentParser();parser.add_argument('command',choices=['run']);parser.add_argument('script');args=parser.parse_args(argv)
     try:
         from urllib.parse import urlencode
         preview=request('/api/v1/project/action?'+urlencode({'script':args.script}))

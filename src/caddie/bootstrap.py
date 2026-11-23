@@ -21,6 +21,7 @@ MANIFEST_NAMES = {
     "build.gradle", "build.gradle.kts", "pom.xml", "go.mod", "Cargo.toml",
     "Dockerfile", "docker-compose.yml", "compose.yaml", "schema.prisma",
     "docker-compose.yaml", "compose.yml", "Makefile", "makefile", "GNUmakefile",
+    "e2e.config.ts", "e2e.config.mts",
 }
 MANIFEST_FILE_BUDGET = 200
 MANIFEST_DEPTH_BUDGET = 8
@@ -357,6 +358,34 @@ def _toolchain_recipes(root, manifests):
     return recipes
 
 
+E2E_CONFIG_NAMES = ('e2e.config.ts', 'e2e.config.mts')  # the names the e2e runner looks for
+
+
+def _e2e_recipes(root, manifests):
+    """TesterArmy e2e (npm `e2e`): `npx e2e run` for a config at the root or one folder down."""
+    chosen = {}
+    for path in manifests:
+        if path.name in E2E_CONFIG_NAMES and len(path.relative_to(root).parts) <= 2:
+            current = chosen.get(path.parent)
+            if current is None or E2E_CONFIG_NAMES.index(path.name) < E2E_CONFIG_NAMES.index(current.name):
+                chosen[path.parent] = path
+    recipes = []
+    for folder, path in sorted(chosen.items(), key=lambda item: str(item[0])):
+        relative = str(path.relative_to(root))
+        cwd = str(folder.relative_to(root))
+        recipes.append({'id': _scoped_id('e2e-run', cwd), 'name': 'E2E tests' + ('' if cwd == '.' else ' · ' + cwd),
+                        'cmd': 'npx e2e run', 'cwd': cwd, 'service': False, 'role': 'check', 'env': 'Local', 'group': 'E2E',
+                        'source': relative, 'declared_command': 'TesterArmy e2e suite configured in ' + relative, 'confirm': True,
+                        'purpose': 'Runs this project\'s e2e browser tests (tests/**/*.e2e.ts unless the config says otherwise)',
+                        'side_effects': ('Writes the report and results to .e2e/. The first run downloads Playwright\'s browser '
+                                         'into its cache, and npx fetches e2e when it is not installed. Agent steps wired to Caddie\'s executor '
+                                         '(.console/e2e/caddie-executor.mjs) ask the claude or codex CLI (CADDIE_E2E_CLIENT, default claude) '
+                                         'on your existing sign-in and plan, with no API key; a config that names an API model uses that '
+                                         'provider\'s key from the environment instead.'),
+                        'compatibility': 'Requires Node.js 24.8 or newer (22.22.3 or newer on Node.js 22) and the project\'s npm dependencies.'})
+    return recipes
+
+
 def _git_dir(root):
     """The repository's git folder, read from .git (a folder, or a file naming one); None when absent."""
     marker = root / '.git'
@@ -500,6 +529,7 @@ def inspect(root):
     recipes.extend(_make_recipes(root, manifests))
     recipes.extend(_compose_recipes(root, manifests))
     recipes.extend(_toolchain_recipes(root, manifests))
+    recipes.extend(_e2e_recipes(root, manifests))
     declaration_categories = {'Dockerfile': 'container', 'docker-compose.yml': 'deployment',
                               'compose.yaml': 'deployment', 'docker-compose.yaml': 'deployment',
                               'compose.yml': 'deployment', 'schema.prisma': 'database'}

@@ -162,6 +162,43 @@ class DetectorCase(unittest.TestCase):
         self.assertNotIn(scoped('maven-test', 'svc/mod'), found)
         self.assertTrue(all(recipe['source'] for recipe in found.values()))
 
+    def test_e2e_config_at_the_root_and_one_folder_down_suggests_npx_e2e_run(self):
+        config = "import type { E2EConfig } from 'e2e';\nexport default { targets: [] } satisfies E2EConfig;\n"
+        write(self.root, {'e2e.config.ts': config, 'web/e2e.config.mts': config,
+                          'apps/site/e2e.config.ts': config, 'node_modules/pkg/e2e.config.ts': config,
+                          'other/e2e.config.js': config, 'both/e2e.config.ts': config, 'both/e2e.config.mts': config})
+        found = recipes(self.root)
+        root = found['e2e-run']
+        self.assertEqual(('npx e2e run', '.', 'e2e.config.ts', 'check', True, False),
+                         (root['cmd'], root['cwd'], root['source'], root['role'], root['confirm'], root['service']))
+        # Agent steps run on the CLI through Caddie's executor by default, with no key.
+        for point in ('.console/e2e/caddie-executor.mjs', 'CADDIE_E2E_CLIENT', 'no API key'):
+            self.assertIn(point, root['side_effects'])
+        self.assertNotIn('ANTHROPIC_API_KEY', root['side_effects'])
+        self.assertIn('.e2e/', root['side_effects'])
+        self.assertIn('24.8', root['compatibility'])
+        web = found['e2e-run-' + hashlib.sha256(b'web').hexdigest()[:8]]
+        self.assertEqual(('web', 'web/e2e.config.mts', 'E2E tests · web'), (web['cwd'], web['source'], web['name']))
+        both = found['e2e-run-' + hashlib.sha256(b'both').hexdigest()[:8]]
+        self.assertEqual('both/e2e.config.ts', both['source'])
+        # Two folders down, inside node_modules, or another file name: no suggestion.
+        e2e = {key: recipe for key, recipe in found.items() if key.startswith('e2e-run')}
+        self.assertEqual({'.', 'web', 'both'}, {recipe['cwd'] for recipe in e2e.values()})
+        self.assertEqual(e2e, {key: recipe for key, recipe in recipes(self.root).items() if key.startswith('e2e-run')})
+
+    def test_no_e2e_config_no_e2e_suggestion(self):
+        write(self.root, {'package.json': '{"devDependencies":{"e2e":"^0.19.0"}}', 'tests/example.e2e.ts': 'test()\n'})
+        self.assertFalse([key for key in recipes(self.root) if key.startswith('e2e-run')])
+
+    def test_e2e_detection_executes_nothing(self):
+        write(self.root, {'e2e.config.ts': 'throw new Error("ran")\n', 'tests/a.e2e.ts': 'require("fs").writeFileSync("e2e-ran", "")\n'})
+        with patch.object(subprocess, 'Popen', side_effect=OSError('no process')) as popen, patch('os.system') as system:
+            found = recipes(self.root)
+        self.assertIn('e2e-run', found)
+        system.assert_not_called()
+        self.assertTrue(all(call.args[0][:1] == ['git'] for call in popen.call_args_list), popen.call_args_list)
+        self.assertFalse((self.root / 'e2e-ran').exists())
+
     def test_ids_are_unique_and_stable_across_inspections(self):
         write(self.root, FIXTURE)
         first, second = bootstrap.inspect(self.root)['recipes'], bootstrap.inspect(self.root)['recipes']
@@ -403,7 +440,9 @@ class RunPageCase(unittest.TestCase):
     PAGE = (WEB_DIR / 'scripts.html').read_text()
 
     def test_empty_state_points_to_suggestions_instead_of_an_empty_search(self):
-        self.assertIn("if (!shown.length && !query) host.appendChild(emptyActions());", self.PAGE)
+        # A Manual/Automatic filter that hides every script is not an empty registry (T-0021).
+        self.assertIn("if (!shown.length && !query && (modeFilter === 'all' || !inEnv.length)) "
+                      "host.appendChild(emptyActions());", self.PAGE)
         self.assertIn("if (!host.childNodes.length && query) {", self.PAGE)
         self.assertIn("'No actions yet'", self.PAGE)
         self.assertIn("'Show suggestions'", self.PAGE)

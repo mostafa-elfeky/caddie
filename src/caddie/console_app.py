@@ -15,9 +15,11 @@ import urllib.request
 from . import advisor
 from . import agent
 from . import bootstrap
+from . import notes
 from . import policy
 from . import project
 from . import runner
+from . import script_removal
 from . import skill_hub
 from . import tasks
 from . import workspace as w
@@ -61,11 +63,17 @@ def settings(check_model=False):
                         'prod_checks':len((config.get('prod') or {}).get('checks') or []),
                         'verify_checks':len((config.get('verify') or {}).get('checks') or []),
                         'docs_pinned':len((config.get('docs') or {}).get('pinned') or [])},
+            'voice':voice(),
             'config_path':str(project.CONFIG_FILE),'config_href':'/settings/config','restart_required':False,
             'tasks':[{'id':item.get('id'),'title':item.get('title','')} for item in tasks.read().get('tasks',[])
                      if item.get('id') and item.get('status')!='done' and not item.get('archived')]}
     if check_model: result['model_readiness']=integrations.model_status(client,result['model'])
     return result
+
+
+def voice():
+    """The speech endpoint settings, and whether its key is set: never the key, which lives only in this process's environment."""
+    return {**project.voice_settings(),'key_set':bool(os.environ.get(project.STT_KEY_ENV,'').strip()),'key_env':project.STT_KEY_ENV}
 
 
 def capabilities():
@@ -91,13 +99,21 @@ def read(domain, section='state', args=None):
             # Reading the team keeps TEAM.md current; only a failed write is reported back.
             saved=team.state(include_options=True)
             instructions,sync=team.current_instructions(saved)
-            return {**saved,'instructions':instructions,**({'instruction_sync':sync} if sync else {})}
+            # The same read keeps the project's e2e executor copy current (an edited copy is kept).
+            from . import e2e_executor
+            return {**saved,'instructions':instructions,**({'instruction_sync':sync} if sync else {}),'e2e_executor':e2e_executor.sync(project.ROOT)}
         if section=='inspect':
             result,curated,digest=suggestions.proposal(project.ROOT)
             return {**result,'curated':curated,'digest':digest}
         if section=='suggestions': return suggestions.view(project.ROOT)
+        # What removing these scripts (ids=a,b) would take away; nothing changes here. A group form is refused.
+        if section=='scripts.remove': return {**script_removal.preview(args.get('ids'),args.get('group'),args.get('env')),'identity':w.identity()}
+        # Notes are read-only here: an assistant reads them, the person writes them.
+        if section=='notes': return notes.list_notes(args.get('card'))
+        if section=='note': return notes.get(w._required(args,'note_id',40))
         if section=='capabilities': return capabilities()
         if section=='settings': return settings(args.get('check_model')=='1')
+        if section=='voice': return voice()
         if section=='model.status': return integrations.model_status(args.get('client','codex'),args.get('model',''))
         if section=='connection': return connection(args.get('client','codex'))
         if section=='problems': return problems()
@@ -146,10 +162,14 @@ def mutate(domain, action, args, actor='user'):
         urgency={'low':'P3','normal':'P2','high':'P1','urgent':'P0'}
         notes='Expected outcome: '+outcome
         if args.get('actual'): notes+='\nActual behavior: '+w.clean(args['actual'],3000)
-        return tasks.create(title,notes=notes,kind=args.get('kind','task'),priority=urgency.get(args.get('urgency','normal'),'P2'),by=actor)
+        return tasks.create(title,notes=notes,kind=args.get('kind','task'),priority=urgency.get(args.get('urgency','normal'),'P2'),by=actor,story=args.get('story'))
     if action=='setup.import': return suggestions.import_recipes(args,actor)
     if action=='setup.dismiss': return suggestions.dismiss(args,actor)
     if action=='setup.restore': return suggestions.restore(args,actor)
+    # Registers one command (voice capture's script items); it is never run here.
+    if action=='scripts.add': return suggestions.add_script(args,actor)
+    # Takes scripts off the Run page (the person only, the reviewed digest); the files they run stay.
+    if action=='scripts.remove': return script_removal.remove(args,actor)
     if action=='connection.install': return install_connection(args,actor)
     if action=='connection.remove': return remove_connection(args,actor)
     if action=='team.save': return team.save(args,actor)
@@ -303,6 +323,18 @@ def problems():
     return found[:10]
 
 
+# Codex sandbox for a Raqeeb launch. Codex has no per-path rules, so this is the narrowest mode in
+# which the e2e suite runs, and Caddie's after-run check enforces the e2e-only scope. Verified with
+# codex-cli 0.160 on macOS: under workspace-write (even with network_access) Playwright's Chromium
+# aborts (bootstrap_check_in ... Permission denied) and a nested `codex exec` (the executor's CLI)
+# cannot write ~/.codex, so agent steps cannot run there.
+RAQEEB_CODEX_SANDBOX=['--sandbox','danger-full-access']
+RAQEEB_SIDE_EFFECTS=('May write only the project\'s e2e files (e2e tests, e2e.config.ts|mts, .e2e/) and run npx e2e run/init and npm install -D of e2e/AI SDK packages; '
+                     'Caddie checks the changed files after the run and blocks verification otherwise. Incurs client-account usage.')
+RAQEEB_CODEX_NOTE=(' Codex has no per-path rules and runs without its sandbox here (the browser and the e2e CLI need it), '
+                   'so only that check limits its writes, and only inside the project.')
+
+
 def launch(args,actor):
     if actor!='user': raise ValueError('Launching an assistant requires user review')
     if not args.get('preview',True):
@@ -329,6 +361,8 @@ def launch(args,actor):
                 w.put(conn,'launch_plan',plan['id'],{**latest,'launch_state':'reserved'})
             policy.authorize(plan['script'],approval=args.get('approval'))
             run=runner.Run(plan['script']);run.task_id=plan['task_id'];run.snapshot=plan['snapshot'];run.env_extra['CADDIE_RUN_ID']=run.id
+            # e2e agent steps run on the reviewed Raqeeb client and model (src/caddie/e2e_executor.mjs).
+            run.env_extra.update({key:value for key,value in (plan.get('e2e_env') or {}).items() if key in ('CADDIE_E2E_CLIENT','CADDIE_E2E_MODEL')})
             with w.database() as conn:
                 if plan.get('team_config'): team_workflow.bind_run(conn,run,plan['team_config'])
                 w.put(conn,'launch_plan',plan['id'],{**plan,'run_id':run.id})
@@ -369,6 +403,12 @@ def launch(args,actor):
     prompt='Follow the user and project instructions. Work only on this task.\n'+json.dumps({key:value for key,value in brief.items() if key!='snapshot'},ensure_ascii=False)
     prompt+='\nRegister with console_session: client '+('claude-code' if client=='claude' else client)+', role '+role+', using the project and checkout IDs above. Read workspace/help for claim and checkpoint tools.'
     if role=='reviewer': prompt+=' Independently verify in this fresh session; do not edit implementation files.'
+    raqeeb=bool(contract) and contract['team_role'].startswith('raqeeb')
+    if raqeeb:
+        from . import e2e_scope
+        write_scope=e2e_scope.describe(project.ROOT)
+        prompt+=(' You may write only e2e files ('+', '.join(write_scope)+') and run npx e2e run, npx e2e init, and npm install -D of e2e/AI SDK packages;'
+                 ' Caddie compares the files after your run and blocks verification when anything else changed.')
     if contract: prompt+='\nAssigned team role: '+contract['team_role']+'. '+contract['responsibility']+' Read workspace/workflow with task_id for the current handoff and record your role checkpoint before releasing the claim.'
     effort=args.get('effort','')
     if effort and not contract: raise ValueError('Choose a team role to configure effort')
@@ -380,8 +420,15 @@ def launch(args,actor):
                '-c',f'mcp_servers.{name}.env={{'+', '.join(json.dumps(k)+' = '+json.dumps(v) for k,v in entry['env'].items())+'}',
                '-c',f'mcp_servers.{name}.enabled=true',
                '-c',f'mcp_servers.{name}.env_vars=["CADDIE_RUN_ID","CADDIE_LAUNCH_TOKEN"]']
-    if client=='codex': command=[executable,'exec','--json','--sandbox','read-only' if role in ('reviewer','observer') else 'workspace-write','--skip-git-repo-check','-C',str(project.ROOT),*agent.codex_config_args(),*(['-c','model_reasoning_effort='+json.dumps(effort)] if effort else []),*( ['--model',model] if model else []),*overrides,prompt]
-    else: command=[executable,'-p','--verbose','--output-format','stream-json','--permission-mode','plan' if role in ('reviewer','observer') else 'default',*( ['--model',model] if model else []),*(['--effort',effort] if effort else []),'--mcp-config',json.dumps({'mcpServers':{name:entry}}),prompt]
+    # A team Raqeeb may write e2e files only (e2e_scope). Claude enforces that with dontAsk and
+    # allow rules; Codex has no per-path rules, so it relies on the after-run check.
+    if raqeeb: sandbox=RAQEEB_CODEX_SANDBOX
+    else: sandbox=['--sandbox','read-only' if role in ('reviewer','observer') else 'workspace-write']
+    if raqeeb: permissions=['--permission-mode','dontAsk','--allowedTools',*e2e_scope.claude_rules(project.ROOT),'mcp__'+name]
+    else: permissions=['--permission-mode','plan' if role in ('reviewer','observer') else 'default']
+    if client=='codex': command=[executable,'exec','--json',*sandbox,'--skip-git-repo-check','-C',str(project.ROOT),*agent.codex_config_args(),*(['-c','model_reasoning_effort='+json.dumps(effort)] if effort else []),*( ['--model',model] if model else []),*overrides,prompt]
+    # '--' ends the variadic --mcp-config/--allowedTools lists; without it claude reads the prompt as an MCP config file.
+    else: command=[executable,'-p','--verbose','--output-format','stream-json',*permissions,*( ['--model',model] if model else []),*(['--effort',effort] if effort else []),'--mcp-config',json.dumps({'mcpServers':{name:entry}}),'--',prompt]
     if args.get('resume_session'):
         resume=w.clean(args['resume_session'],200)
         if not re.fullmatch(r'[A-Za-z0-9_-]+',resume): raise ValueError('Invalid assistant session identifier')
@@ -394,13 +441,16 @@ def launch(args,actor):
         else: raise ValueError('This Codex adapter cannot enforce a currency budget; reported usage remains unavailable')
     script={'id':'assistant-'+client,'name':client+' '+role+' session','review_role':role,'cmd':shlex.join(command),'cwd':'.','env':'Local','confirm':True,
             'purpose':'Launch a configured assistant to implement the selected task','side_effects':'May edit project files and incur client-account/API usage. Host client permissions apply.'}
+    if raqeeb: script.update(purpose='Launch Raqeeb to verify the selected task',side_effects=RAQEEB_SIDE_EFFECTS+(RAQEEB_CODEX_NOTE if client=='codex' else ''))
     view=policy.describe(script)
     plan_id=__import__('uuid').uuid4().hex
     workflow_revision=team_workflow.read(task_id)['revision']
-    with w.database() as conn: w.put(conn,'launch_plan',plan_id,{'script':script,'task_id':task_id,'snapshot':brief['snapshot'],'expires_at':time.time()+600,'team_config':contract,'workflow_revision':workflow_revision})
+    e2e_env=team_workflow.e2e_env(contract) if contract else {}
+    with w.database() as conn: w.put(conn,'launch_plan',plan_id,{'script':script,'task_id':task_id,'snapshot':brief['snapshot'],'expires_at':time.time()+600,'team_config':contract,'workflow_revision':workflow_revision,'e2e_env':e2e_env})
     return {'review':view,'plan_id':plan_id,'prompt':prompt,
             'summary':{'project':w.identity(),'task':{'id':task_id,'title':brief['task']['title']},
                        'client':client,'executable':executable,'model':model,'role':role,'effort':effort,'team_config':contract,
                        'scope':brief['snapshot'].get('paths') or ['.'],
-                       'resume_session':args.get('resume_session'),'budget_usd':args.get('budget_usd')},
+                       'resume_session':args.get('resume_session'),'budget_usd':args.get('budget_usd'),'e2e_env':e2e_env,
+                       **({'write_scope':write_scope} if raqeeb else {})},
             'billing':'Client account/API configuration applies; actual usage unavailable until reported.'}

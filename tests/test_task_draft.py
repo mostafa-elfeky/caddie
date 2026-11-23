@@ -47,6 +47,36 @@ class TaskDraftTest(unittest.TestCase):
         self.assertEqual("needs_questions", result["status"])
         self.assertEqual(task_draft.FOLLOW_UP_LIMIT, len(result["questions"]))
 
+    def test_story_id_is_limited_to_existing_stories(self):
+        board = {"tasks": [
+            {"id": "T-0001", "kind": "story", "title": "Sign-in"},
+            {"id": "T-0002", "kind": "task", "title": "Not a story"},
+            {"id": "T-0003", "kind": "story", "title": "Old", "archived": True},
+        ]}
+        answer = {"status": "draft", "title": "Login form", "kind": "task", "priority": "",
+                  "outcome": "A person signs in.", "case_ids": [], "story_id": "T-0001",
+                  "questions": []}
+        with patch.object(task_draft.project, "CASES_JSON", self.cases), \
+             patch.object(task_draft.tasks, "read", return_value=board), \
+             patch.object(task_draft.agent, "ask", return_value=dict(answer)) as ask:
+            result = task_draft.draft("Add a login form")
+        schema = ask.call_args.args[1]
+        self.assertEqual(["", "T-0001"], schema["properties"]["story_id"]["enum"])
+        self.assertIn("story_id", schema["required"])
+        self.assertIn("untrusted data", ask.call_args.args[0])
+        self.assertIn("Sign-in", ask.call_args.args[0])
+        self.assertEqual("T-0001", result["story_id"])
+
+        # A model that names something outside the list gets a blank, not a link.
+        with patch.object(task_draft.project, "CASES_JSON", self.cases), \
+             patch.object(task_draft.tasks, "read", return_value=board), \
+             patch.object(task_draft.agent, "ask", return_value=dict(answer, story_id="T-0002")):
+            self.assertEqual("", task_draft.draft("Add a login form")["story_id"])
+        with patch.object(task_draft.project, "CASES_JSON", self.cases), \
+             patch.object(task_draft.tasks, "read", return_value=board), \
+             patch.object(task_draft.agent, "ask", return_value=dict(answer, story_id="T-0099")):
+            self.assertEqual("", task_draft.redraft("Add a login form", {"q": "a"})["story_id"])
+
     def test_empty_description_never_spends_a_call(self):
         with patch.object(task_draft.agent, "ask") as ask:
             with self.assertRaisesRegex(ValueError, "Describe the change"):

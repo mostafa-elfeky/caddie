@@ -8,6 +8,9 @@ file, same validation.
     ./console task add "Stop retrying a failed search POST" --bug --prio P1 \
         --case QA-WEB-015 --note "429/500/409 all retried once, ~1s later"
     ./console task shot T-0001 ~/shots/retry.png
+    ./console task add "Checkout works offline" --kind story \
+        --accept "The cart survives a reload"
+    ./console task add "Cache the cart" --story T-0002
     ./console task move T-0001 testing
     ./console task rm T-0001
 """
@@ -43,6 +46,10 @@ def main(argv: list[str]) -> int:
     add.add_argument("--sprint", default=None,
                      help="the sprint it belongs to; the current one by default, "
                           "and none at all in the backlog")
+    add.add_argument("--story", default=None,
+                     help="the story a task or bug belongs to, by id")
+    add.add_argument("--accept", dest="acceptance", action="append", default=None,
+                     help="an acceptance criterion of a story; repeatable")
     add.add_argument("--by", default="cli")
 
     move = sub.add_parser("move", help="move a task to another column")
@@ -61,6 +68,10 @@ def main(argv: list[str]) -> int:
     edit.add_argument("--sprint", help="the round it belongs to; empty for none")
     edit.add_argument("--kind", choices=tasks.KINDS)
     edit.add_argument("--bug", dest="kind", action="store_const", const="bug")
+    edit.add_argument("--story", help="the story it belongs to; empty to unlink")
+    edit.add_argument("--accept", dest="acceptance", action="append",
+                      help="a story's acceptance criteria; replaces the whole list; "
+                           "repeatable")
     edit.add_argument("--by", default="cli")
 
     archive = sub.add_parser("archive", help="hide a finished task without deleting it")
@@ -100,7 +111,7 @@ def main(argv: list[str]) -> int:
         if args.cmd == "add":
             task = tasks.create(args.title, args.status, args.notes, args.owner,
                                 args.priority, args.cases, args.by, args.kind,
-                                args.sprint)
+                                args.sprint, args.story, args.acceptance)
             for name in args.shot:
                 _attach(task["id"], name)
         elif args.cmd == "move":
@@ -108,7 +119,8 @@ def main(argv: list[str]) -> int:
         elif args.cmd == "edit":
             task = tasks.update(args.id, args.by, title=args.title, priority=args.priority,
                                 owner=args.owner, notes=args.notes, cases=args.cases,
-                                kind=args.kind, sprint=args.sprint)
+                                kind=args.kind, sprint=args.sprint, story=args.story,
+                                acceptance=args.acceptance)
         elif args.cmd == "archive":
             task = tasks.update(args.id, args.by, archived=True)
         elif args.cmd == "restore":
@@ -133,8 +145,9 @@ def main(argv: list[str]) -> int:
         print(exc, file=sys.stderr)
         return 1
 
+    story = f"  (story {task['story']})" if task.get("story") else ""
     print(f"{task['id']}  {task.get('kind', 'task').upper():<4}  "
-          f"{tasks.COLUMN_TITLES[task['status']]}  {task['title']}")
+          f"{tasks.COLUMN_TITLES[task['status']]}  {task['title']}{story}")
     return 0
 
 

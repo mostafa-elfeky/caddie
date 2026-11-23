@@ -41,7 +41,7 @@ class SharedNavigationTest(unittest.TestCase):
 
     def test_run_is_second_and_settings_is_a_trailing_active_gear(self):
         self.assertEqual(
-            ["Home", "Run", "Skills", "QA cases", "Tasks", "Docs", "Logs"],
+            ["Home", "Run", "Skills", "QA cases", "Tasks", "Notes", "Docs", "Logs"],
             [label for _route, label, _active in nav.ITEMS],
         )
         self.assertEqual(("/scripts", "Run", "scripts"), nav.ITEMS[1])
@@ -53,6 +53,16 @@ class SharedNavigationTest(unittest.TestCase):
         self.assertGreater(markup.index('class="settings on"'), markup.index('id="envsw"'))
         self.assertIn("@media (max-width:620px)", nav.CSS)
         self.assertIn(".cnav .cnav-in{gap:6px}", nav.CSS)
+
+    def test_the_clock_takes_only_leftover_space_and_never_overlaps_a_tab(self):
+        # Eight tabs left the "updated" clock printing over Logs between 1341 and
+        # ~1455px. It now grows only into space the tabs do not use, and text
+        # that does not fit wraps onto a clipped second line instead of overlapping.
+        rule = re.search(r'\.cnav \.tick\{([^}]+)\}', nav.CSS).group(1)
+        for part in ('flex:1 1 0', 'min-width:0', 'overflow:hidden', 'flex-wrap:wrap', 'height:100%'):
+            self.assertIn(part, rule)
+        self.assertNotIn('margin-inline-start:auto', rule)
+        self.assertIn('.cnav .tick::before{content:"";width:0;height:100%}', nav.CSS)
 
     def test_refresh_control_pins_its_minimum_box_against_page_button_rules(self):
         rule = re.search(r'\.cnav \.refresh\{([^}]+)\}', nav.CSS)

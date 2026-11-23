@@ -88,6 +88,14 @@ def _selection(args):
     return list(dict.fromkeys(chosen))
 
 
+def _registry_path():
+    """The project's scripts.json, refused when it is a symlink or resolves outside the project."""
+    path = Path(project.SCRIPTS_FILE)
+    if path.is_symlink() or not path.resolve().is_relative_to(Path(project.ROOT).resolve()):
+        raise ValueError('Registry path leaves project')
+    return path
+
+
 def import_recipes(args, actor):
     """The reviewed import: user only, the digest must match, only proposed ids, never a duplicate."""
     if actor != 'user':
@@ -102,9 +110,7 @@ def import_recipes(args, actor):
     if (not isinstance(chosen, list) or len(chosen) > SELECTION_LIMIT
             or any(key not in {recipe['id'] for recipe in candidates} for key in chosen)):
         raise ValueError('Unknown recipe selected')
-    path = Path(project.SCRIPTS_FILE)
-    if path.is_symlink() or not path.resolve().is_relative_to(Path(project.ROOT).resolve()):
-        raise ValueError('Registry path leaves project')
+    path = _registry_path()
     with REGISTRY_LOCK:
         existing = runner.load_scripts()
         added = []
@@ -145,3 +151,73 @@ def restore(args, actor):
         removed = [key for key in chosen if w.get(conn, DISMISSAL_KIND, key)]
         conn.executemany('DELETE FROM records WHERE kind=? AND id=?', [(DISMISSAL_KIND, key) for key in removed])
     return {'restored': removed}
+
+
+# One command a person typed or said, registered on the Run page. Registered only:
+# it runs, like every other action, after the Run page shows it and the person
+# approves it (confirm is always true).
+SCRIPT_NAME_LIMIT = 80
+SCRIPT_CMD_LIMIT = 2000
+SCRIPT_NOTE_LIMIT = 500
+
+
+def _plain(value, label, limit, required=False):
+    if value is None:
+        value = ''
+    if not isinstance(value, str):
+        raise ValueError('%s must be text' % label)
+    value = value.strip()
+    if required and not value:
+        raise ValueError('A script needs a %s' % label.lower())
+    if len(value) > limit:
+        raise ValueError('%s must be at most %d characters' % (label, limit))
+    if any(ord(char) < 32 and char != '\t' for char in value):
+        raise ValueError('%s must be one line of plain text' % label)
+    return value
+
+
+def _script_cwd(value):
+    """A folder inside the project, written relative to its root ('.' for the root)."""
+    text = _plain(value, 'Folder', 300) or '.'
+    candidate = Path(text)
+    root = Path(project.ROOT).resolve()
+    if candidate.is_absolute() or '\\' in text or '..' in candidate.parts:
+        raise ValueError('The folder must be a relative path inside this project')
+    folder = (root / candidate).resolve()
+    if not folder.is_relative_to(root):
+        raise ValueError('The folder must be a relative path inside this project')
+    if not folder.is_dir():
+        raise ValueError('There is no folder named %s in this project' % text)
+    return os.path.normpath(text)
+
+
+def add_script(args, actor):
+    """Register one command on the Run page: user only, never a duplicate, never run here."""
+    if actor != 'user':
+        raise ValueError('Adding a script requires a user action')
+    name = _plain(args.get('name'), 'Name', SCRIPT_NAME_LIMIT, required=True)
+    command = _plain(args.get('cmd'), 'Command', SCRIPT_CMD_LIMIT, required=True)
+    cwd = _script_cwd(args.get('cwd'))
+    side_effects = _plain(args.get('side_effects'), 'Side effects', SCRIPT_NOTE_LIMIT)
+    path = _registry_path()
+    base = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[:60] or 'script'
+    with REGISTRY_LOCK:
+        existing = runner.load_scripts()
+        # The same command in the same folder is the same script, whatever its name.
+        same = next((script for script in existing
+                     if registered({'id': None, 'cmd': command, 'cwd': cwd}, [script])), None)
+        if same:
+            raise ValueError('This command is already on the Run page as %s' % (same.get('name') or same['id']))
+        taken = {script.get('id') for script in existing}
+        key, number = base, 1
+        while key in taken:
+            number += 1
+            key = '%s-%d' % (base, number)
+        entry = {'id': key, 'name': name, 'cmd': command, 'cwd': cwd, 'env': 'Local',
+                 'group': 'Captured', 'service': False, 'role': 'operation', 'confirm': True,
+                 'source': 'capture',
+                 'side_effects': side_effects or 'Not described. Review the command before running it.'}
+        raw = json.loads(path.read_text()) if path.exists() else {'scripts': []}
+        raw['scripts'] = existing + [entry]
+        bootstrap.write_json(path, raw)
+    return {'added': entry, 'requires_execution_review': True}

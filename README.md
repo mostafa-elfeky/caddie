@@ -106,6 +106,7 @@ nearest `.console/` above the working directory.
 | `config.json` | what the tool cannot guess: the project's name, its production URL and the read-only checks worth making against it, where the log inbox is, which extra checks it supplies |
 | `scripts/` | `scripts.json` — the registry the Scripts tab runs — and `bin/`, the scripts it points at |
 | `board/` | `cards/` — one JSON file per card — plus `meta.json` (the rounds) and screenshots under `shots/<id>/` |
+| `notes/` | `N-0001.json`, … — one JSON file per note, written from the Notes page |
 | `qa/` | `lanes/` (the case markdown), `runs/` (one JSON file per run of verdicts), `docs/` (the notes around them) |
 | `checks/` | optional python modules the project supplies for `verify` — see below |
 | `home.html` | optional: the project's own notes, injected into the front page |
@@ -154,6 +155,7 @@ managed project can supply its own `.console/checks/routes.py`.
 | `/` | Home — the dashboard for whichever environment the switch is on: that environment's services or smoke checks, this working copy, its recent runs, and what QA and the board say. The repo's traps and the agent roster fold out underneath |
 | `/qa` | The 168 QA cases, what each has ever been judged, and what this run says |
 | `/tasks` | Backlog · To do · In progress · In testing · Needs your review · Done |
+| `/notes` | Things worth keeping that are not work: a decision, a finding, what was said in a call. A note can link to the tasks, bugs and stories it is about and then shows inside them; "Turn into task" makes a card from it |
 | `/logs` | The log estate of the environment the switch is on |
 | `/scripts` | The script runner in that environment: services, Docker, the database, the phones, the checks locally; deploys, the smoke test, prod logs and store builds in production |
 
@@ -231,6 +233,55 @@ to. That keeps orphans from piling up, but it does mean restarting the server
 takes your dev servers down with it. Editing `scripts/scripts.json` never needs
 a restart.
 
+### Automatic scripts
+
+A script with `"mode": "automatic"` also runs on its `schedule`, from a clock
+inside the console process (it checks every 20 seconds). `at` is a list of
+`HH:MM` times, optionally only on some `days` (three-letter names) and in a
+time zone (`tz`, an IANA name; the Mac's own zone when left out). `every` is an
+interval from 5 minutes to 24 hours, counted from midnight in that zone, so
+`every 2h` runs at 00:00, 02:00, 04:00 and so on. A long-running `service` cannot
+be automatic.
+
+```json
+{
+  "id": "nightly-report",
+  "name": "Nightly report",
+  "cmd": "python3 tools/report.py",
+  "mode": "automatic",
+  "schedule": {"at": ["13:00", "21:00"], "tz": "Africa/Cairo"},
+  "enabled": false
+}
+```
+
+- The rail shows a clock beside every automatic script (faint while paused, red
+  when its schedule cannot be read) and the filter above it narrows the list to
+  **Manual** or **Automatic**. The script's panel says the schedule in words,
+  when it runs next, and what each recent slot did, with a link to that run's
+  log. **Run now** still runs it by hand.
+- **Pause** and **Resume** switch the schedule off and on (`enabled` in
+  `scripts.json`); **Edit** takes one line — `13:00, 21:00 weekdays
+  Africa/Cairo`, `every 30m`, or `manual` to make it an ordinary script again. A
+  manual script's **Schedule** button makes it automatic, starting paused.
+- A scheduled run goes through the same path as Run, one at a time per script,
+  and its log opens with `# started by its schedule for the <slot> slot`; the
+  process gets `CADDIE_TRIGGER=schedule` (`manual` when run by hand). A script
+  that asks for confirmation (`confirm`, or the Production tab) runs on its
+  schedule without asking — switching the schedule on is that consent, the log
+  says so, and so resuming one asks first.
+- A slot that comes due while the script is still running is recorded as
+  *skipped*. Slots that passed while the console was not running (or the Mac
+  slept) are recorded as *missed* and never run late: a slot runs only within 5
+  minutes of its time. The scheduler only runs while this project's console is
+  up.
+- The record of what the scheduler did is `.console/var/schedule.json`; the
+  definition stays in `scripts.json`. A broken schedule shows its error on the
+  page and never stops the rest of the registry from loading.
+- Agents can pause any script (`ops_schedule` MCP tool, `POST
+  /api/scripts/schedule`) and resume one that needs no confirmation; resuming a
+  confirm or Production script, and editing a schedule, is the person's, on the
+  Scripts page.
+
 ### When something fails
 
 **Copy** puts a self-contained report on the clipboard: script name, the exact
@@ -250,7 +301,11 @@ If you'd rather have Claude run the thing itself, the footer shows the log path
 The quickest way is the Suggestions panel on the Run page. It reads your
 project's files (tests, Makefile targets, compose files, go, cargo, Gradle and
 Maven, plus a few git commands) and lists what it found with the command and
-where it came from. **Add** puts the entry in `scripts.json` for you; **Dismiss**
+where it came from. A TesterArmy `e2e.config.ts` (or `.mts`) at the project root
+or one folder down is offered as **E2E tests**, `npx e2e run`; its side effects
+note says it writes `.e2e/`, downloads a Playwright browser on the first run and,
+for agent steps wired to Caddie's executor, uses the `claude` or `codex` CLI on your
+existing sign-in (no API key). **Add** puts the entry in `scripts.json` for you; **Dismiss**
 hides it for this project, and *Show dismissed* brings it back. Nothing runs
 until you add it and press Run.
 
@@ -279,6 +334,9 @@ re-read on every request, so a new entry shows up on the next refresh — no res
 | `service` | long-running — expects to be stopped, not to exit |
 | `confirm` | ask before running (prod deploys, store builds) |
 | `options` | choices shown next to Run; each one sets env vars |
+| `mode` | `manual` (the default) or `automatic`: run on a `schedule` |
+| `schedule` | automatic only: `{"at": ["13:00", "21:00"], "days": ["mon", ...], "tz": "Africa/Cairo"}` or `{"every": "30m"}` |
+| `enabled` | automatic only: `false` pauses the schedule (the default is `true`) |
 
 `options` is how one entry covers a variation instead of two near-identical
 ones. "Deploy to iPhone" uses it to pick the backend:
@@ -294,6 +352,22 @@ ones. "Deploy to iPhone" uses it to pick the backend:
   ]
 }]
 ```
+
+### Removing a script
+
+Select a script on the Run page and press **Remove**, or use the small bin
+beside a group's name to remove the whole group in the tab you are looking at.
+Caddie lists exactly which scripts go, says when one that runs on a schedule
+loses that schedule, and asks before anything changes. A script that is
+running has to be stopped first. Only its entry leaves `scripts.json`: the
+files it runs stay where they are, and the rest of the file — other entries,
+`//` comments, formatting — is left exactly as it was. Your assistant can see
+what a removal would take away but cannot remove anything.
+
+From a terminal: `./console scripts rm <id> [<id>...]`, or
+`./console scripts rm --group <name> [--env Local|Production]`. It prints the
+list and asks `[y/N]`; `--yes` skips the question (needed when there is no
+terminal to ask in).
 
 ### OTP/SMS safety
 
@@ -460,6 +534,18 @@ differently — a bug with no reproduction is incomplete, a task with none is
 normal — so the card says which it is instead of leaving it to be guessed from
 the title.
 
+A card can also be a **story**: the outcome a person wants ("As a ... I want ...
+so that ..."), with a short list of acceptance criteria. Tasks and bugs name the
+story they belong to, and the story card shows how many of them are done.
+Deleting a story never deletes its cards; they just lose the link. Stories sit
+one level deep, so a story cannot belong to another story.
+
+A **note** is something worth keeping that is not a commitment to do anything. Notes
+live on their own page (`/notes`), one file each under `.console/notes/`, and can
+link to the cards they are about, so a linked note shows in that card's dialog.
+Deleting a card leaves the link in the note, shown as removed. Assistants can read
+notes but only the person in the console writes them.
+
 Click a card and it opens. The dialog is the whole record: title, notes, kind,
 priority, owner, column, the case ids it closes against with their last
 verdicts, every column change it has been through, and **its screenshots**.
@@ -483,12 +569,158 @@ Work that was never on the board leaves no trace of having been decided, so the
 next session cannot tell what is in flight from what was abandoned, and two
 agents happily start the same change. A card costs one command.
 
+### Capture by voice or typing
+
+The round button in the bottom-right corner of every project page takes what
+you say or type and turns it into up to five items: tasks, bugs, stories,
+notes, QA test scenarios or Run-page scripts. One click opens a small panel and
+starts listening; the panel has one status line, the text, a mic/stop button
+with a timer, **Note** and **Next**. **Space** starts and stops listening, and
+**Space twice** starts over; **Ctrl+Shift+Space** does the same anywhere
+(Control on a Mac too). Listening stops by itself after a pause or at two
+minutes, and **Esc** cancels whatever is under way. Your words are never sent
+to the assistant until **Next** is pressed (by you, or automatically after a
+pause, see below), and closing the panel drops any transcription or sorting
+still running.
+
+**Hands-free.** Press **Space**, speak, then say "done" or just pause. After
+about five seconds without new words (or two seconds after an end word such as
+"done"), Caddie presses **Next** for you and shows the preview; you still press
+**Create** or **Do it** yourself. A thin bar and the line "Sending in 1s" show
+for the last second and a half, and talking, **Space** or **Esc** cancels it
+and keeps you listening. End your sentence with "save as a note" to save it
+straight as a note. Set the pause (off, 3, 5 or 8 seconds), the end words and
+the Space shortcut in **Settings, Voice**. Space keeps its normal job in a
+field, on a button or link, and while another dialog is open; inside the voice
+panel it always belongs to voice, except in the text box while you can type.
+
+Nothing is written until you have seen it. Your assistant (`capture_route`,
+read-only, the transcript treated as data) proposes the items, writing them in
+the language you spoke and never translating. The preview is compact: a
+checkbox, the type and the title for each item, with the other fields under
+*Details*; a script's command stays in view, marked with caution. You can
+change each item's type and fields or untick it; **Create** writes the
+ones you keep, through the same code each page uses, and the notice links to
+them. A captured script is added to the Run page under *Captured*, with
+`confirm: true`, and is never run. A scenario is written under the *General*
+QA surface as `QA-GEN-NNN`. If the assistant is not installed, not signed in
+or fails, what you said is offered as one note instead. The **Note** button
+skips the assistant: it saves your text straight as a note, linked to the card
+you have open, and the card's *Linked notes* list updates at once.
+
+The assistant may also suggest changes to things that already exist, listed
+next to any new items: move a card to another column, update a card (title,
+priority, owner, add text to its notes, link or unlink a story), link a note to
+cards, open a page, card or note, or open a Run-page script. Each change shows
+what it was and what it will be (for example *Column: To do → Done*), and the
+button reads **Do it**. It never deletes anything and never runs anything: a
+script is only selected on the Run page. Caddie checks every suggestion twice,
+when it shows the preview and again when you press **Do it**; one it cannot
+make (an unknown card, say) is listed as dropped with the reason. The
+assistant sees a bounded list of your cards, notes and Run-page scripts (up to
+150, 60 and 60) to name them, treated as data. Opening a page or script
+happens last, after the other changes.
+
+Typing always works. Speech has three engines, chosen per browser in
+**Settings, Voice** (there is also *Off*, for typing only):
+
+- **Live** (the default). The browser's own speech recognition shows your
+  words while you speak: the finished text in normal type, the phrase still
+  being heard dimmed. It keeps listening through pauses and stops after four
+  seconds of silence, at two minutes, or when you press the button or the
+  shortcut; **Esc** cancels and brings back the text that was there before.
+  Chrome and Edge provide it, and Safari may. Where the browser can recognise
+  your language on the computer it does, so the audio stays here; otherwise
+  the browser's speech service hears it (Google's, in Chrome) and a one-time
+  line says so. Set the **Spoken language** in Settings, Voice (for example
+  `en-US` or `ar-EG`); blank uses the browser's language. If the browser has
+  no recognizer, or it stays silent or fails, Caddie switches to Whisper in
+  the browser using the same recording, so nothing you said is lost, and the
+  words then appear after you stop. Changing the engine in Settings tries live
+  words again.
+- **Whisper in browser**. Whisper runs in a Web Worker on your computer
+  through Transformers.js; the audio never leaves it, and your words appear
+  after you stop. The model downloads once
+  from Hugging Face and stays in the browser cache: *Fast* (whisper-base) is
+  about 150 MB, *Accurate* (whisper-small) about 330 MB, and about 210 MB and
+  590 MB where the browser can use the GPU. Whisper transcribes and never
+  translates: it uses the spoken language you set in Settings, Voice, or
+  detects it, so Arabic stays Arabic. It needs no install, on any OS or in
+  Docker. Firefox and other browsers without a recognizer use it from the
+  start. The model for this engine is the **Whisper engine model** setting.
+- **Speech endpoint**: any OpenAI-compatible `/v1/audio/transcriptions`
+  service, hosted or your own. The base URL and model are project settings in
+  `.console/config.json` (`voice.endpoint_url`, `voice.endpoint_model`). The
+  key is read only from `CADDIE_STT_API_KEY` in the environment that started
+  Caddie; it is never saved under `.console` and never sent to the page.
+  Recordings go through this console (`POST /api/capture/transcribe`, at most
+  about 1.4 MB, 60 second timeout, no redirects followed), and the page asks
+  once per endpoint before the first one is sent. Your words appear after you
+  stop.
+
+**Finish automatically** (Settings, Voice) takes *Off*, 3, 5 (the default) or
+8 seconds. Its **End words** field holds a comma separated list, by default
+done, next, send, over and the three Arabic words khalas, tamam and yalla
+(written in Arabic script there). Only the last word you say counts, and case,
+accents and Arabic letter variants are ignored. The end word is removed from
+your text before it is sent. The note phrases "save as a note", "as a note"
+and "save note", and the Arabic words malahza and kamalahza ("note", "as a
+note"), save a note directly. An automatic run never stops to ask about a model
+download: it skips polishing and uses the live words. Limits: steady noise at
+the microphone can keep cancelling the countdown, and adding text to a card's
+notes can lose an edit made to that same card at the same moment.
+
+**Polish after speaking** (on by default, for live words). Live words are
+quick but guess as they go. When you stop, Whisper in your browser hears the
+same recording again, kept in memory only and never stored, and its text
+replaces the live words of that recording; anything that was already in the
+box stays. A muted line under the text says which engine wrote it, for example
+*Live words · polished with Whisper Turbo*. Turn it off, or choose the model,
+in **Settings, Voice**:
+
+- **Turbo** (the default, *Polish model*): Whisper large-v3-turbo on WebGPU,
+  about 1.6 GB. Without WebGPU, Whisper small polishes instead: 586 MB with
+  WebGPU, 325 MB without. *Fast* (whisper-base) is 206 MB on WebGPU and 147 MB
+  on WASM.
+- The first polish with a model your browser does not have yet shows its size
+  with **Download** or **Skip**. Nothing downloads when a page loads, and a
+  model downloads once: the browser keeps it, so later polishes start at once.
+- **Skip**, **Esc** and Cancel keep the live words. If polishing fails, or the
+  polished text loses too much compared with the live words, the live words
+  are kept and one line says so.
+- Whisper never translates. If you set a **Spoken language**, Whisper uses it
+  too; otherwise it detects the language, within the scripts found in the live
+  words. When the live words mix scripts (for example Arabic and English),
+  they go to Whisper as a hint so both languages are kept.
+- Limits: Turbo stays in GPU memory for as long as the page is open. Skipping
+  does not stop a Whisper run already in progress; its result is ignored.
+
+The microphone needs a secure page (`https://` or `localhost`). Where it is
+missing, blocked or switched off, the panel says why and stays open for
+typing. "Nothing was heard" appears only when the microphone itself stayed
+quiet, and names the input the browser chose, since a different input than the
+one you speak into is the usual cause. Pressing stop while the browser is still
+asking for the microphone ends at once, and a browser that has no microphone
+says "No microphone was found". Capturing is for the person in the
+console: assistants cannot call `/api/capture/create` (which applies the
+suggested changes too), `/api/capture/transcribe` or the `scripts.add` action.
+
+Third-party code loaded by the Whisper engine, from public CDNs and only
+when it is first used: [Transformers.js](https://github.com/huggingface/transformers.js)
+4.2.0 (Apache-2.0), and the ONNX conversions of OpenAI's Whisper
+(`onnx-community/whisper-base`, `whisper-small` and `whisper-large-v3-turbo`,
+pinned to exact revisions).
+OpenAI released Whisper's code and weights under the MIT license; the
+Hugging Face model cards for `openai/whisper-*` say Apache-2.0, and the ONNX
+conversions declare no license of their own.
+
 ## The CLI
 
 ```bash
 ./console                                # serve
 ./console state                          # ports, QA, open cards — one call
 ./console scripts [where]                # the registry; filter by env or section
+./console scripts rm <id>... | --group <name> [--env <tab>] [--yes]   # take scripts off the Run page; their files stay
 ./console run <script>                   # start one through the running console
 ./console build                          # recompile qa/cases.json + cases.csv
 ./console verify                         # completeness + traceability; exits 1
@@ -499,6 +731,8 @@ agents happily start the same change. A card costs one command.
 ./console next [run]                     # where was I
 ./console tasks [column]                 # the board, as a list
 ./console task add "Fix the thing" --bug --prio P1 --case QA-WEB-015 --note "..."
+./console task add "Checkout works offline" --kind story --accept "The cart survives a reload"
+./console task add "Cache the cart" --story T-0002
 ./console task shot T-0001 capture.png
 ./console task move T-0001 doing         # then testing, then done
 ./console task edit T-0001 --owner sanad
@@ -522,10 +756,11 @@ new session finds them in its tool list without being told the console exists:
 
 | Tool | What it does |
 |---|---|
-| `ops_state` | Running scripts, recent exit codes, which ports answer, every script that can be started |
+| `ops_state` | Running scripts, recent exit codes, which ports answer, every script that can be started, and the automatic ones with their next run |
 | `ops_run` | Start a script, wait for it, return the full report. Services return straight away |
 | `ops_report` | The paste-ready report for a run; defaults to the newest |
 | `ops_stop` | Kill a run's process group |
+| `ops_schedule` | Pause an automatic script, or resume one that needs no confirmation |
 | `board_state` | What is being worked on. Read before starting anything |
 | `card_add` | File the work **before** doing it |
 | `card_move` | Move the card as the work moves — doing, testing, done |

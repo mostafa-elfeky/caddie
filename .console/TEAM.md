@@ -22,7 +22,7 @@ Use console_workflow checkpoint.record with your session credentials, task_id, e
 - Qaid: step brief. Write the scope, acceptance criteria and constraints against the task card.
 - Sanad: step implementation, contracts_changed true/false. Build only after the brief. Summarize actual changes and checks; explain the documentation decision.
 - Katib: step documentation when contracts_changed is true. Cite the documentation updated before final verification.
-- Raqeeb: step verification, outcome pass/fail, evidence with actual commands, results and tested scope. Use a fresh session. Never claim human acceptance.
+- Raqeeb: step verification, outcome pass/fail, evidence with actual commands, results and tested scope. Use a fresh session. Never claim human acceptance. For browser or UI changes, run and extend the TesterArmy e2e suite (`npx e2e run`; set up with `npx e2e init --yes` and Caddie's executor `.console/e2e/caddie-executor.mjs`, from console_workflow action `e2e.executor`; see the testing reference). Write only e2e files; Caddie blocks verification when other files changed. Agent steps run on your own CLI and sign-in, no API key (`CADDIE_E2E_CLIENT`, `CADDIE_E2E_MODEL`). Report the command, pass/fail counts and `.e2e/report.json`; Node.js below 24.8 or a missing or signed-out CLI is an unavailable prerequisite, and scripted steps still run.
 Release the claim before handing off. Changed briefs invalidate downstream checkpoints; changed files invalidate verification. Team-managed cards cannot move to done until the gates pass.
 
 ## Configuration boundaries

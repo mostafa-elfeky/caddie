@@ -1,0 +1,26 @@
+{
+  "id": "T-0022",
+  "kind": "task",
+  "sprint": "",
+  "title": "Run page removes a script; groups can be hidden",
+  "status": "doing",
+  "notes": "Brief (revised 2026-11-21 by Mostafa: 'for group let's have only hide and remove only for empty groups'): a Remove action on each script opens a Caddie confirm dialog naming it, then cuts it from the project's scripts.json. Refused while running; an automatic script that is switched on says its schedule stops too; the files a script calls are never deleted. Groups get Hide only (per browser, like the Tasks Columns dropdown, with a way to show them again); no bulk group removal in the UI, CLI or API. A group exists only while a script names it, so removing its last script removes the group. CLI: console scripts rm <id>... [--yes] lists and asks. One API (project/scripts.remove preview + mutate), user-only; the MCP adapter refuses it like scripts.add. Other entries, // keys and formatting stay byte-for-byte; the registry stays re-read per request.",
+  "owner": "",
+  "priority": "P2",
+  "cases": [],
+  "created": "2026-11-21T20:13:29Z",
+  "updated": "2026-11-21T20:31:14Z",
+  "moves": [
+    {
+      "to": "todo",
+      "at": "2026-11-21T20:13:29Z",
+      "by": "cli"
+    },
+    {
+      "to": "doing",
+      "at": "2026-11-21T20:31:14Z",
+      "by": "cli"
+    }
+  ],
+  "story": ""
+}

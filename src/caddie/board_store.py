@@ -44,6 +44,18 @@ should. The one manufactured conflict left is same-id creation across branches,
 and git reports that legibly — `both added cards/T-0286.json` — instead of
 interleaving two card objects into one broken array.
 
+### Ids are never handed out twice
+
+A deleted card's id is not given to the next card: a note, a story link or a
+commit message that named it would otherwise quietly point at different work.
+The highest card number ever written is kept as `last_id` — in `meta.json` for
+files, so it travels with the board in the same commits, and in the `meta`
+table for sqlite. `write()` only ever raises it (to cover the cards it writes
+and the cards it removes), and only rewrites it when it moves, which is on a
+create; two branches that both create already collide on the same new card
+file, so this adds no conflict of its own. A board without the mark falls back
+to its highest live id, as before.
+
 `updated` is no longer stored at board level at all. It was a value that
 changed on every write and was derivable from the cards the whole time, which
 is the definition of a field that only exists to cause conflicts.
@@ -54,6 +66,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import tempfile
 from contextlib import contextmanager
@@ -65,6 +78,21 @@ from . import project
 
 # The board's shape, for anything that needs to build an empty one.
 EMPTY: dict = {"tasks": [], "sprints": [], "sprint": "", "updated": ""}
+
+_CARD_NUMBER = re.compile(r"^T-(\d+)$")
+
+
+def card_number(card_id) -> int:
+    """The number in `T-0012`, or 0 for anything that is not a card id."""
+    match = _CARD_NUMBER.match(str(card_id or ""))
+    return int(match.group(1)) if match else 0
+
+
+def _mark(value) -> int:
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError):
+        return 0
 
 
 def board_updated(tasks: list[dict]) -> str:
@@ -112,6 +140,10 @@ class Store:
 
     def version(self) -> str:
         raise NotImplementedError
+
+    def last_id(self) -> int:
+        """The highest card number this board has ever written; 0 if unknown."""
+        return 0
 
 
 # --- files --------------------------------------------------------------------
@@ -176,16 +208,23 @@ class FileStore(Store):
             card_id = task.get("id")
             if card_id:
                 wanted[safe_id(card_id)] = task
+        numbers = [self.last_id()] + [card_number(t.get("id")) for t in wanted.values()]
         for name, task in wanted.items():
             _atomic(self.cards / ("%s.json" % name), task)
         # A card that left the board leaves its file with it. Anything not
         # named `T-….json` is somebody else's and is not ours to delete.
         for path in self.cards.glob("*.json"):
             if path.stem not in wanted:
+                numbers.append(card_number(_load(path).get("id") or path.stem))
                 path.unlink()
 
-        _atomic(self.meta, {"sprints": data.get("sprints") or [],
-                            "sprint": data.get("sprint") or ""})
+        meta = {"sprints": data.get("sprints") or [], "sprint": data.get("sprint") or ""}
+        if max(numbers):
+            meta["last_id"] = max(numbers)
+        _atomic(self.meta, meta)
+
+    def last_id(self) -> int:
+        return _mark(_load(self.meta).get("last_id"))
 
     # -- version
     def version(self) -> str:
@@ -287,6 +326,10 @@ class SqliteStore(Store):
         try:
             with conn:
                 keep = [t.get("id") for t in tasks]
+                # Raised past every card written and every card about to be
+                # removed, so a deleted id is never handed out again.
+                numbers = [self._last_id(conn)] + [card_number(i) for i in keep]
+                numbers += [card_number(i) for (i,) in conn.execute("SELECT id FROM cards")]
                 conn.executemany(
                     "INSERT INTO cards (id, status, sprint, kind, updated, body) "
                     "VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
@@ -305,7 +348,22 @@ class SqliteStore(Store):
                     "INSERT INTO meta (key, value) VALUES (?,?) "
                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                     [("sprints", json.dumps(data.get("sprints") or [], ensure_ascii=False)),
-                     ("sprint", data.get("sprint") or "")])
+                     ("sprint", data.get("sprint") or "")]
+                    + ([("last_id", str(max(numbers)))] if max(numbers) else []))
+        finally:
+            conn.close()
+
+    @staticmethod
+    def _last_id(conn: sqlite3.Connection) -> int:
+        row = conn.execute("SELECT value FROM meta WHERE key='last_id'").fetchone()
+        return _mark(row[0] if row else 0)
+
+    def last_id(self) -> int:
+        if not self.path.exists():
+            return 0
+        conn = self._connect()
+        try:
+            return self._last_id(conn)
         finally:
             conn.close()
 

@@ -123,6 +123,12 @@ DEFAULTS: dict = {
     # neutral observations for it; names and relationships stay with the
     # project that knows them.
     "topology": {"tiers": [], "nodes": [], "groups": [], "edges": []},
+    # Voice capture's optional speech endpoint: an OpenAI-compatible server
+    # (OpenAI, Groq, a self-hosted faster-whisper) that turns a recording into
+    # text. Blank means the browser transcribes on its own. Its API key is never
+    # kept here: this file is committed, so the key comes only from the
+    # CADDIE_STT_API_KEY environment variable of the process serving the page.
+    "voice": {"endpoint_url": "", "endpoint_model": ""},
 }
 
 
@@ -175,6 +181,41 @@ def assistant_model() -> str:
     """The optional model for the currently selected assistant client."""
     value = CONFIG.get("assistant_model")
     return value.strip() if isinstance(value, str) else ""
+
+
+ENDPOINT_MODEL = re.compile(r"[A-Za-z0-9._:/-]+")
+
+
+def check_endpoint_url(value: str) -> str:
+    """An http(s) base URL for a speech endpoint, without credentials, query or fragment.
+
+    A path is allowed, because providers mount the OpenAI-compatible API under
+    one (Groq's is /openai). The trailing slash is dropped so joining is exact."""
+    value = str(value or "").strip()
+    try:
+        parsed = urlsplit(value)
+        hostname = parsed.hostname
+    except ValueError:
+        hostname = None
+    if (not hostname or parsed.scheme not in {"http", "https"} or parsed.username or parsed.password
+            or "?" in value or "#" in value or any(char.isspace() or ord(char) < 32 for char in value)
+            or len(value) > 500):
+        raise ValueError("Speech endpoint must be an http(s) URL without credentials, a query, or a fragment")
+    return value.rstrip("/")
+
+
+# The speech endpoint's key is read from this environment variable only: it is
+# never written to .console, never returned to a page, never sent anywhere but
+# the configured endpoint.
+STT_KEY_ENV = "CADDIE_STT_API_KEY"
+
+
+def voice_settings() -> dict:
+    """The saved speech endpoint, as plain strings (blank when unset or malformed)."""
+    voice = CONFIG.get("voice") if isinstance(CONFIG.get("voice"), dict) else {}
+    url, model = voice.get("endpoint_url"), voice.get("endpoint_model")
+    return {"endpoint_url": url.strip() if isinstance(url, str) else "",
+            "endpoint_model": model.strip() if isinstance(model, str) else ""}
 
 
 def reload_config() -> dict:
@@ -266,6 +307,8 @@ def _save_settings(changes: dict) -> dict:
         "prod_base_url": ("prod", "base_url"),
         "logs_inbox": ("logs", "inbox"),
         "docs_root": ("docs", "root"),
+        "voice_endpoint_url": ("voice", "endpoint_url"),
+        "voice_endpoint_model": ("voice", "endpoint_model"),
     }
     if not changes or any(key not in allowed for key in changes):
         raise ValueError("Choose one or more editable settings")
@@ -285,6 +328,10 @@ def _save_settings(changes: dict) -> dict:
             if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password or parsed.path not in {"", "/"} or parsed.query or parsed.fragment:
                 raise ValueError("Production base URL must be an http(s) origin without credentials, a path, query, or fragment")
             value = value.rstrip("/")
+        if key == "voice_endpoint_url" and value:
+            value = check_endpoint_url(value)
+        if key == "voice_endpoint_model" and (len(value) > 200 or (value and not ENDPOINT_MODEL.fullmatch(value))):
+            raise ValueError("Speech model name must be at most 200 letters, digits or . _ - : / characters")
         if key in {"logs_inbox", "docs_root"}:
             candidate = Path(value)
             if not value or value in {".", ".."} or candidate.is_absolute() or "\\" in value or any(part in {"", ".", ".."} for part in candidate.parts):
@@ -309,6 +356,8 @@ def _save_settings(changes: dict) -> dict:
             "prod_base_url": (CONFIG.get("prod") or {}).get("base_url", ""),
             "logs_inbox": (CONFIG.get("logs") or {}).get("inbox", ""),
             "docs_root": (CONFIG.get("docs") or {}).get("root", "docs"),
+            "voice_endpoint_url": voice_settings()["endpoint_url"],
+            "voice_endpoint_model": voice_settings()["endpoint_model"],
         }[key]
         if value != current:
             text = _replace_json_value(text, allowed[key], value)
@@ -359,6 +408,10 @@ BOARD_DIR = _pick(DATA / "board", HERE / "tasks")
 SHOTS_DIR = BOARD_DIR / "shots"
 # How the cards are laid out inside BOARD_DIR — a file each, or a database —
 # belongs to board_store, not here. This module answers where, not how.
+
+# Notes: one JSON file each, committed like the cards they can link to. New,
+# so there is no legacy place to fall back to.
+NOTES_DIR = DATA / "notes"
 
 QA_DIR = _pick(DATA / "qa", HERE / "qa")
 # Authored cases, one directory per lane. The legacy tree keeps its lanes at

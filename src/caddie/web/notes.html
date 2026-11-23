@@ -1,0 +1,644 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caddie console — notes</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/confirm-dialog.css">
+<script src="/confirm-dialog.js"></script>
+<style>
+  /* Home's tokens and quiet controls (T-0009), so the two pages read as one surface. */
+  :root {
+    --bg:#0e1014; --panel:#15181f; --panel-2:#1b1f28; --line:#262b36; --line-strong:#323846;
+    --text:#e6e8ee; --muted:#9ba4b9; --faint:#7d869b; --accent:#8b5cf6;
+    --accent-line:rgba(139,92,246,.6); --ok:#34d399; --fail:#f87171; --warn:#fbbf24;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; }
+  body { background:var(--bg); color:var(--text); font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+  button,input,textarea,select { font:inherit; color:inherit; }
+  a { color:#b7a1fb; }
+  .visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap; }
+
+  .notes-page { padding-bottom:40px; }
+  .notes-head { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; min-height:32px; margin:0 0 16px; }
+  .notes-head h1 { margin:0; font-size:17px; font-weight:600; line-height:1.3; letter-spacing:-.01em; }
+  .notes-head .count { flex:1 1 14ch; min-width:0; margin:0; color:var(--muted); font-size:12px; }
+
+  /* One quiet secondary button, as on Home; Save is the one violet action. */
+  .action { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:32px; padding:0 12px;
+            border:1px solid var(--line-strong); border-radius:7px; background:var(--panel-2); color:var(--text);
+            font-size:13px; line-height:1.2; white-space:nowrap; text-decoration:none; cursor:pointer; }
+  .action:hover:not(:disabled) { border-color:var(--accent-line); background:#1f2430; }
+  .action:focus-visible, .note:focus-visible, .seg button:focus-visible, .card-open:focus-visible,
+  input:focus-visible, textarea:focus-visible, select:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .action:disabled { cursor:not-allowed; opacity:.6; }
+  .action.primary { border-color:var(--accent); background:var(--accent); color:#171025; font-weight:600; }
+  .action.primary:hover:not(:disabled) { background:#9b72f8; }
+  .action.danger:hover:not(:disabled) { border-color:var(--fail); color:var(--fail); }
+  .action .console-icon { width:16px; height:16px; }
+  @media (prefers-reduced-motion:no-preference) {
+    .action, .note, .seg button { transition:border-color .15s ease, background-color .15s ease, color .15s ease; }
+  }
+
+  .shell { display:grid; grid-template-columns:minmax(260px,340px) minmax(0,1fr); min-height:min(640px,calc(100vh - 170px));
+           border:1px solid var(--line); border-radius:12px; overflow:hidden; background:var(--panel); }
+  .library { min-width:0; display:flex; flex-direction:column; border-inline-end:1px solid var(--line); }
+  .tools { display:grid; gap:10px; padding:14px; border-bottom:1px solid var(--line); }
+  .tools input { width:100%; min-width:0; border:1px solid var(--line); border-radius:8px; background:var(--panel-2); padding:8px 10px; }
+  .tools input::placeholder, .editor input::placeholder, .editor textarea::placeholder { color:var(--faint); }
+  .seg { display:flex; padding:2px; border:1px solid var(--line); border-radius:7px; background:var(--bg); }
+  .seg button { flex:1 1 0; min-width:0; min-height:28px; padding:3px 6px; border:0; border-radius:5px; background:transparent;
+                color:var(--muted); font-size:12.5px; cursor:pointer; white-space:nowrap; }
+  .seg button[aria-pressed="true"] { background:var(--line); color:var(--text); }
+  .list { flex:1; min-height:0; overflow:auto; padding:6px; scrollbar-width:thin; scrollbar-color:#353c4b transparent; }
+  .note { display:grid; gap:2px; width:100%; padding:9px 10px; border:1px solid transparent; border-radius:8px;
+          background:transparent; text-align:start; cursor:pointer; }
+  .note:hover { background:var(--panel-2); }
+  .note[aria-current="true"] { background:rgba(139,92,246,.14); border-color:rgba(139,92,246,.35); }
+  .note-title { font-size:13.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .note-snippet { color:var(--muted); font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .note-snippet:empty { display:none; }
+  .note-meta { color:var(--faint); font:10.5px/1.5 var(--mono); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .list-state { margin:0; padding:18px 10px; color:var(--muted); font-size:13px; }
+  .list-state .action { margin-top:10px; }
+
+  .editor { min-width:0; display:flex; flex-direction:column; background:var(--bg); }
+  .placeholder { margin:auto; max-width:420px; padding:40px 24px; text-align:center; color:var(--muted); }
+  .placeholder h2 { margin:0 0 8px; color:var(--text); font-size:16px; font-weight:600; }
+  .placeholder p { margin:0 0 16px; }
+  form { display:flex; flex-direction:column; min-width:0; flex:1; }
+  .editor-head { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; padding:14px 20px; border-bottom:1px solid var(--line); }
+  .editor-head h2 { margin:0; font-size:15px; font-weight:600; min-width:0; overflow-wrap:anywhere; }
+  .editor-head .meta { color:var(--faint); font:11px/1.4 var(--mono); }
+  .back { display:none; }
+  /* minmax(0,1fr): an implicit auto column would grow to a long linked title. */
+  .fields { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; padding:18px 20px; }
+  .field label, .links-label { display:block; margin-bottom:6px; color:var(--muted); font-size:12px; font-weight:600; }
+  .field input, .field textarea { width:100%; min-width:0; border:1px solid var(--line); border-radius:8px; background:var(--panel); padding:8px 10px; }
+  .field input { font-size:15px; }
+  .field textarea { min-height:240px; max-height:60vh; resize:vertical; line-height:1.6; }
+  .field input[aria-invalid="true"] { border-color:var(--fail); }
+  .form-error { margin:0; color:#ffb4a9; font-size:12.5px; }
+  .form-error:empty { display:none; }
+  .links ul { margin:0 0 8px; padding:0; list-style:none; display:flex; flex-direction:column; gap:5px; }
+  .links li { display:flex; gap:6px; align-items:stretch; min-width:0; }
+  .card-open { flex:1 1 auto; min-width:0; display:flex; align-items:center; gap:8px; padding:6px 9px; border:1px solid var(--line);
+               border-radius:7px; background:var(--panel); color:var(--text); text-decoration:none; font-size:13px; }
+  a.card-open:hover { border-color:var(--accent-line); }
+  .card-open code { flex:none; color:var(--muted); font:11px/1 var(--mono); }
+  .card-open .kind { flex:none; padding:1px 6px; border:1px solid var(--line-strong); border-radius:999px; color:var(--muted); font-size:10.5px; }
+  .card-open .kind.story { border-color:#6d5a1f; color:#f2d675; }
+  .card-open .kind.bug { border-color:#6b2d2d; color:#ffb4a9; }
+  .card-open .tt { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .card-open .st { margin-inline-start:auto; flex:none; color:var(--faint); font-size:11px; }
+  .card-open.gone { color:var(--faint); font-style:italic; }
+  .links-empty { margin:0 0 8px; color:var(--muted); font-size:12.5px; }
+  .link-row { display:flex; gap:7px; flex-wrap:wrap; align-items:center; }
+  /* min-width:0 and max-width:100%: a <select> is as wide as its longest option,
+     and one long card title would otherwise widen the page on a phone (T-0016). */
+  .link-row select { flex:1 1 220px; min-width:0; max-width:100%; width:auto; min-height:32px; border:1px solid var(--line);
+                     border-radius:7px; background:var(--panel-2); padding:4px 8px; font-size:13px; }
+  .links-note { margin:6px 0 0; color:var(--faint); font-size:12px; }
+  .links-note:empty { display:none; }
+  .foot { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:auto; padding:13px 20px;
+          border-top:1px solid var(--line); background:var(--panel); }
+  .foot .right { margin-inline-start:auto; display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+  .saved { color:var(--ok); font:11px/1.4 var(--mono); }
+  .saved.bad { color:#ffb4a9; }
+
+  @media (max-width:760px) {
+    .shell { grid-template-columns:minmax(0,1fr); min-height:0; }
+    .library { border-inline-end:0; }
+    .list { max-height:none; }
+    /* One pane at a time on a phone: the list, or the open note with a way back. */
+    .shell:not(.editing) .editor { display:none; }
+    .shell.editing .library { display:none; }
+    .back { display:inline-flex; }
+    .editor-head, .fields, .foot { padding-inline:14px; }
+    .foot .right { margin-inline-start:0; }
+  }
+</style>
+</head>
+<body>
+<!--NAV-->
+<main class="notes-page cshell">
+  <div class="notes-head">
+    <h1>Notes</h1>
+    <p class="count" id="count" role="status" aria-live="polite">Loading notes…</p>
+    <button class="action primary" id="new-note" type="button"><span data-console-icon="plus"></span>New note</button>
+  </div>
+  <div class="shell" id="shell">
+    <aside class="library" aria-label="Notes list">
+      <div class="tools">
+        <label class="visually-hidden" for="query">Search notes</label>
+        <input id="query" type="search" placeholder="Search title, text or card" autocomplete="off">
+        <div class="seg" role="group" aria-label="Which notes to show">
+          <button type="button" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" data-filter="linked" aria-pressed="false">Linked</button>
+          <button type="button" data-filter="unlinked" aria-pressed="false">Unlinked</button>
+        </div>
+      </div>
+      <div class="list" id="list"><p class="list-state">Loading notes…</p></div>
+    </aside>
+    <section class="editor" id="editor" aria-label="Note">
+      <div class="placeholder" id="placeholder">
+        <h2>Choose a note or write a new one</h2>
+        <p>Keep a decision, a finding or something said in a call. A note can link to the tasks, bugs and stories it is about, and it then shows inside them on the Tasks page.</p>
+      </div>
+      <form id="form" hidden novalidate>
+        <div class="editor-head">
+          <button class="action back" id="back" type="button">All notes</button>
+          <h2 id="editor-title">New note</h2>
+          <span class="meta" id="meta"></span>
+        </div>
+        <div class="fields">
+          <div class="field"><label for="title">Title</label>
+            <input id="title" maxlength="200" autocomplete="off" required aria-describedby="form-error"></div>
+          <div class="field"><label for="body">Note</label>
+            <textarea id="body" maxlength="20000" placeholder="What you want to keep"></textarea></div>
+          <p class="form-error" id="form-error" role="alert"></p>
+          <section class="links" aria-labelledby="links-label">
+            <span class="links-label" id="links-label">Linked cards</span>
+            <p class="links-empty" id="links-empty">Not linked to any card.</p>
+            <ul id="links" aria-labelledby="links-label"></ul>
+            <div class="link-row">
+              <select id="pick" aria-label="A task, bug or story to link to this note"></select>
+              <button class="action" id="link-go" type="button">Link</button>
+            </div>
+            <p class="links-note" id="links-note" role="status"></p>
+          </section>
+        </div>
+        <div class="foot">
+          <button class="action danger" id="delete" type="button">Delete note</button>
+          <span class="right">
+            <span class="saved" id="saved" role="status" aria-live="polite"></span>
+            <button class="action" id="to-task" type="button">Turn into task</button>
+            <button class="action primary" id="save" type="submit">Save</button>
+          </span>
+        </div>
+      </form>
+    </section>
+  </div>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+// Limits the server enforces (notes.py); the fields stop at them so a refusal is rare.
+const MAX_CARDS = 20;
+const KIND_LABEL = {task:'Task', bug:'Bug', story:'Story'};
+const COLUMN_LABEL = {backlog:'Backlog', todo:'To do', doing:'In progress', testing:'In testing', review:'Needs your review', done:'Done'};
+
+let NOTES = [], CARDS = new Map(), cardsError = '';
+let filter = 'all', loaded = false;
+let current = null;          // the open note's id, "new" for an unsaved one, null for none
+let draftLinks = [];         // a new note's links, sent when it is first saved
+let dirty = false, busy = false;
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function age(value) {
+  const t = Date.parse(value || '');
+  if (isNaN(t)) return '';
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.floor(s / 60) + ' min ago';
+  if (s < 86400) return Math.floor(s / 3600) + ' h ago';
+  if (s < 86400 * 30) return Math.floor(s / 86400) + ' d ago';
+  return new Date(t).toLocaleDateString();
+}
+async function api(url, body) {
+  const response = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body || {})});
+  let data = null;
+  try { data = await response.json(); } catch (e) {}
+  if (!response.ok) throw new Error((data && data.error) || ('The server answered ' + response.status));
+  return data;
+}
+function noteById(id) { return NOTES.find(n => n.id === id) || null; }
+function setDirty(value) { dirty = value; if (value) status(''); }
+function status(text, bad) { const box = byId('saved'); box.textContent = text || ''; box.classList.toggle('bad', !!bad); }
+function formError(text) {
+  byId('form-error').textContent = text || '';
+  byId('title').setAttribute('aria-invalid', text && /title/i.test(text) ? 'true' : 'false');
+}
+
+// The address carries the open note, so a link from a task opens it here and a
+// reload comes back to it. Every other parameter (env) is kept.
+function remember(id) {
+  const url = new URL(location.href);
+  if (id && id !== 'new') url.searchParams.set('note', id); else url.searchParams.delete('note');
+  history.replaceState(null, '', url.pathname + url.search);
+}
+
+async function leaveEdits() {
+  return !dirty || await CaddieConfirm.ask({title:'Discard your unsaved changes?',
+    message:'This note has changes that are not saved yet.',
+    confirmLabel:'Discard changes', cancelLabel:'Cancel', tone:'danger', focus:'cancel'});
+}
+
+/* ---- the list --------------------------------------------------------- */
+
+function searchText(note) {
+  const cards = (note.cards || []).map(id => id + ' ' + ((CARDS.get(id) || {}).title || ''));
+  return [note.id, note.title, note.body].concat(cards).join('\n').toLowerCase();
+}
+
+function visibleNotes() {
+  const words = byId('query').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return NOTES.filter(note => {
+    const linked = (note.cards || []).length > 0;
+    if (filter === 'linked' && !linked) return false;
+    if (filter === 'unlinked' && linked) return false;
+    const text = searchText(note);
+    return words.every(word => text.includes(word));
+  });
+}
+
+function renderCounts() {
+  const linked = NOTES.filter(n => (n.cards || []).length).length;
+  const counts = {all:NOTES.length, linked:linked, unlinked:NOTES.length - linked};
+  document.querySelectorAll('.seg button').forEach(button => {
+    const name = {all:'All', linked:'Linked', unlinked:'Unlinked'}[button.dataset.filter];
+    button.textContent = name + ' ' + counts[button.dataset.filter];
+    button.setAttribute('aria-pressed', button.dataset.filter === filter ? 'true' : 'false');
+  });
+  byId('count').textContent = NOTES.length === 1 ? '1 note' : NOTES.length + ' notes';
+}
+
+function renderList() {
+  const list = byId('list');
+  list.replaceChildren();
+  renderCounts();
+  const shown = visibleNotes();
+  if (!NOTES.length) {
+    const box = el('div', 'list-state');
+    box.append(el('p', '', 'No notes yet.'));
+    list.append(box);
+    return;
+  }
+  if (!shown.length) {
+    const words = byId('query').value.trim();
+    list.append(el('p', 'list-state', words ? 'No note matches “' + words + '”.' :
+      filter === 'linked' ? 'No note is linked to a card yet.' : 'Every note is linked to a card.'));
+    return;
+  }
+  shown.forEach(note => {
+    const button = el('button', 'note');
+    button.type = 'button';
+    button.dataset.id = note.id;
+    if (note.id === current) button.setAttribute('aria-current', 'true');
+    const links = (note.cards || []).length;
+    const firstLine = (note.body || '').split('\n').map(s => s.trim()).find(Boolean) || '';
+    button.append(el('span', 'note-title', note.title),
+      el('span', 'note-snippet', firstLine.slice(0, 160)),
+      el('span', 'note-meta', note.id + ' · ' + (links ? links + (links === 1 ? ' card' : ' cards') : 'not linked') +
+        ' · ' + age(note.updated)));
+    list.append(button);
+  });
+}
+
+/* ---- the open note ---------------------------------------------------- */
+
+function linkedIds() {
+  if (current === 'new') return draftLinks;
+  const note = noteById(current);
+  return note ? (note.cards || []) : [];
+}
+
+function renderLinks() {
+  const ids = linkedIds();
+  const list = byId('links');
+  list.replaceChildren();
+  byId('links-empty').hidden = ids.length > 0;
+  ids.forEach(id => {
+    const card = CARDS.get(id);
+    const row = el('li');
+    let open;
+    if (card) {
+      open = el('a', 'card-open');
+      open.href = '/tasks?card=' + encodeURIComponent(id);
+      const kind = KIND_LABEL[card.kind] ? card.kind : 'task';
+      const status = card.archived ? 'Archived' : (COLUMN_LABEL[card.status] || card.status || '');
+      open.append(el('code', '', id), el('span', 'kind ' + kind, KIND_LABEL[kind]), el('span', 'tt', card.title || ''), el('span', 'st', status));
+      open.setAttribute('aria-label', 'Open ' + id + ' on the Tasks page: ' + KIND_LABEL[kind] + ', ' + (card.title || '') + ' (' + status + ')');
+    } else {
+      // Kept on purpose: the note was written about this card. Only unlinking removes it.
+      open = el('span', 'card-open gone');
+      open.append(el('code', '', id), el('span', 'tt', cardsError ? 'Card details could not be loaded' : 'Card removed from the board'));
+    }
+    const unlink = el('button', 'action', 'Unlink');
+    unlink.type = 'button';
+    unlink.dataset.unlink = id;
+    unlink.setAttribute('aria-label', 'Unlink ' + id + ' from this note');
+    row.append(open, unlink);
+    list.append(row);
+  });
+  renderPicker();
+}
+
+function renderPicker() {
+  const pick = byId('pick');
+  const ids = linkedIds();
+  pick.replaceChildren();
+  const first = el('option', '', cardsError ? 'Cards could not be loaded' : 'Link a task, bug or story…');
+  first.value = '';
+  pick.append(first);
+  const groups = [['story', 'Stories'], ['task', 'Tasks'], ['bug', 'Bugs']];
+  const cards = Array.from(CARDS.values()).filter(c => !c.archived && !ids.includes(c.id));
+  groups.forEach(([kind, label]) => {
+    const mine = cards.filter(c => (KIND_LABEL[c.kind] ? c.kind : 'task') === kind)
+      .sort((a, b) => (parseInt(b.id.slice(2), 10) || 0) - (parseInt(a.id.slice(2), 10) || 0));
+    if (!mine.length) return;
+    const group = document.createElement('optgroup');
+    group.label = label;
+    mine.forEach(c => {
+      const option = el('option', '', c.id + ' · ' + KIND_LABEL[kind] + ' · ' + (c.title || ''));
+      option.value = c.id;
+      group.append(option);
+    });
+    pick.append(group);
+  });
+  const full = ids.length >= MAX_CARDS;
+  pick.disabled = full || pick.options.length < 2;
+  byId('link-go').disabled = pick.disabled;
+  byId('links-note').textContent = full ? 'A note links to at most ' + MAX_CARDS + ' cards.' :
+    cardsError ? cardsError : '';
+}
+
+function showEditor(on) {
+  byId('placeholder').hidden = on;
+  byId('form').hidden = !on;
+  byId('shell').classList.toggle('editing', on);
+}
+
+function fillForm(note) {
+  formError('');
+  status('');
+  byId('title').value = note ? note.title : '';
+  byId('body').value = note ? note.body : '';
+  byId('editor-title').textContent = note ? note.id : 'New note';
+  byId('meta').textContent = note ? (note.source === 'voice' ? 'spoken · ' : '') + 'updated ' + age(note.updated) : '';
+  byId('delete').hidden = !note;
+  byId('to-task').hidden = !note;
+  setDirty(false);
+  renderLinks();
+}
+
+async function openNote(id, focus) {
+  if (id === current) { if (focus) byId('title').focus(); return true; }
+  if (!await leaveEdits()) return false;
+  const note = id === 'new' ? null : noteById(id);
+  if (id !== 'new' && !note) return false;
+  current = id;
+  draftLinks = [];
+  showEditor(true);
+  fillForm(note);
+  remember(id);
+  renderList();
+  if (focus) byId('title').focus();
+  return true;
+}
+
+async function closeNote() {
+  if (!await leaveEdits()) return false;
+  const was = current;
+  current = null;
+  setDirty(false);
+  showEditor(false);
+  remember(null);
+  renderList();
+  const button = was && document.querySelector('.note[data-id="' + CSS.escape(was) + '"]');
+  (button || byId('query')).focus();
+  return true;
+}
+
+/* ---- writing ---------------------------------------------------------- */
+
+function replaceNote(note) {
+  const i = NOTES.findIndex(n => n.id === note.id);
+  if (i >= 0) NOTES[i] = note; else NOTES.unshift(note);
+  NOTES.sort((a, b) => String(b.updated).localeCompare(String(a.updated)) || b.id.localeCompare(a.id));
+}
+
+async function save() {
+  if (busy) return false;
+  const title = byId('title').value.trim();
+  if (!title) { formError('Give the note a title.'); byId('title').focus(); return false; }
+  busy = true;
+  byId('save').disabled = true;
+  formError('');
+  try {
+    let note;
+    if (current === 'new') {
+      note = await api('/api/notes', {title:title, body:byId('body').value, cards:draftLinks});
+      current = note.id;
+      draftLinks = [];
+      remember(note.id);
+    } else {
+      note = await api('/api/notes/' + encodeURIComponent(current), {title:title, body:byId('body').value});
+    }
+    replaceNote(note);
+    setDirty(false);
+    byId('editor-title').textContent = note.id;
+    byId('meta').textContent = (note.source === 'voice' ? 'spoken · ' : '') + 'updated ' + age(note.updated);
+    byId('delete').hidden = false;
+    byId('to-task').hidden = false;
+    renderList();
+    renderLinks();
+    status('Saved');
+    return true;
+  } catch (error) {
+    formError('Could not save: ' + error.message);
+    return false;
+  } finally {
+    busy = false;
+    byId('save').disabled = false;
+  }
+}
+
+// Links on a saved note are written at once and leave the title and text being
+// typed alone; a new note keeps them until its first save.
+async function changeLink(id, add) {
+  if (current === 'new') {
+    draftLinks = add ? draftLinks.concat(draftLinks.includes(id) ? [] : [id]) : draftLinks.filter(x => x !== id);
+    renderLinks();
+    return true;
+  }
+  const noteId = current;
+  try {
+    const note = await api('/api/notes/' + encodeURIComponent(noteId), add ? {link:id} : {unlink:id});
+    replaceNote(note);
+    if (current === noteId) renderLinks();
+    renderList();
+    byId('links-note').textContent = (add ? 'Linked ' : 'Unlinked ') + id + '.';
+    return true;
+  } catch (error) {
+    byId('links-note').textContent = 'Could not ' + (add ? 'link ' : 'unlink ') + id + ': ' + error.message;
+    return false;
+  }
+}
+
+async function removeNote() {
+  const note = noteById(current);
+  if (!note) return;
+  const ok = await CaddieConfirm.ask({title:'Delete ' + note.id + '?',
+    message:['“' + note.title + '” will be deleted. This cannot be undone.',
+      (note.cards || []).length ? 'The cards it links to are not changed.' : ''].filter(Boolean),
+    confirmLabel:'Delete note', cancelLabel:'Cancel', tone:'danger', focus:'cancel'});
+  if (!ok) return;
+  try {
+    await api('/api/notes/' + encodeURIComponent(note.id) + '/delete');
+  } catch (error) {
+    await CaddieConfirm.notify({title:'Could not delete ' + note.id, message:error.message, buttonLabel:'OK'});
+    return;
+  }
+  const shown = visibleNotes();
+  const at = shown.findIndex(n => n.id === note.id);
+  const next = shown[at + 1] || shown[at - 1] || null;
+  NOTES = NOTES.filter(n => n.id !== note.id);
+  current = null;
+  setDirty(false);
+  showEditor(false);
+  remember(null);
+  renderList();
+  const button = next && document.querySelector('.note[data-id="' + CSS.escape(next.id) + '"]');
+  (button || byId('new-note')).focus();
+}
+
+async function turnIntoTask() {
+  if (dirty && !await save()) return;
+  const noteId = current;
+  const button = byId('to-task');
+  button.disabled = true;
+  try {
+    const made = await api('/api/notes/' + encodeURIComponent(noteId) + '/task');
+    CARDS.set(made.task.id, made.task);
+    replaceNote(made.note);
+    if (current === noteId) renderLinks();
+    renderList();
+    status('Created ' + made.task.id + ' and linked it');
+  } catch (error) {
+    status('Could not create the task: ' + error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+/* ---- loading ---------------------------------------------------------- */
+
+async function load() {
+  if (busy) return false;
+  if (dirty && !await CaddieConfirm.ask({title:'Discard your unsaved changes?',
+      message:'Refreshing reloads the saved notes. What you changed in this note since the last save will be lost.',
+      confirmLabel:'Discard changes', cancelLabel:'Cancel', tone:'danger', focus:'cancel'})) return false;
+  if (!loaded) byId('list').replaceChildren(el('p', 'list-state', 'Loading notes…'));
+  const [notesResult, cardsResult] = await Promise.allSettled([
+    fetch('/api/notes', {cache:'no-store'}).then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Could not read the notes'); return d; }),
+    fetch('/api/tasks', {cache:'no-store'}).then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Could not read the board'); return d; })
+  ]);
+  if (cardsResult.status === 'fulfilled') {
+    CARDS = new Map((cardsResult.value.tasks || []).map(c => [c.id, {id:c.id, kind:c.kind, title:c.title, status:c.status, archived:!!c.archived}]));
+    cardsError = '';
+  } else {
+    cardsError = 'Cards could not be loaded: ' + cardsResult.reason.message;
+  }
+  if (notesResult.status !== 'fulfilled') {
+    const box = el('div', 'list-state');
+    const retry = el('button', 'action', 'Try again');
+    retry.type = 'button';
+    retry.addEventListener('click', () => refreshNotes());
+    box.append(el('p', '', 'Notes could not be loaded: ' + notesResult.reason.message), retry);
+    byId('list').replaceChildren(box);
+    byId('count').textContent = 'Could not load';
+    return false;
+  }
+  NOTES = notesResult.value.notes || [];
+  loaded = true;
+  const wanted = new URL(location.href).searchParams.get('note');
+  if (current && current !== 'new' && !noteById(current)) {
+    // Deleted somewhere else while it was open here.
+    current = null;
+    showEditor(false);
+    remember(null);
+  }
+  if (current && current !== 'new') fillForm(noteById(current));
+  else if (current === 'new') { setDirty(false); renderLinks(); }
+  renderList();
+  if (!current && wanted && noteById(wanted)) await openNote(wanted, true);
+  return true;
+}
+
+/* ---- events ----------------------------------------------------------- */
+
+byId('list').addEventListener('click', ev => {
+  const button = ev.target.closest('.note');
+  if (button) openNote(button.dataset.id, false);
+});
+// Up and Down move through the list, so it reads like one control.
+byId('list').addEventListener('keydown', ev => {
+  if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+  const buttons = Array.from(byId('list').querySelectorAll('.note'));
+  const at = buttons.indexOf(document.activeElement);
+  if (at < 0) return;
+  ev.preventDefault();
+  const next = buttons[Math.max(0, Math.min(buttons.length - 1, at + (ev.key === 'ArrowDown' ? 1 : -1)))];
+  next.focus();
+});
+document.querySelector('.seg').addEventListener('click', ev => {
+  const button = ev.target.closest('button[data-filter]');
+  if (!button) return;
+  filter = button.dataset.filter;
+  renderList();
+});
+let searchTimer = 0;
+byId('query').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(renderList, 120); });
+byId('new-note').addEventListener('click', () => openNote('new', true));
+byId('back').addEventListener('click', () => closeNote());
+byId('form').addEventListener('submit', ev => { ev.preventDefault(); save(); });
+byId('form').addEventListener('input', ev => { if (ev.target.id === 'title' || ev.target.id === 'body') { setDirty(true); if (ev.target.id === 'title') formError(''); } });
+byId('delete').addEventListener('click', () => removeNote());
+byId('to-task').addEventListener('click', () => turnIntoTask());
+byId('link-go').addEventListener('click', async () => {
+  const pick = byId('pick');
+  if (!pick.value) { pick.focus(); return; }
+  byId('link-go').disabled = true;
+  await changeLink(pick.value, true);
+  // Only the button: a fresh renderPicker would wipe the "Linked T-…" status.
+  byId('link-go').disabled = pick.disabled;
+  pick.focus();
+});
+byId('links').addEventListener('click', async ev => {
+  const button = ev.target.closest('[data-unlink]');
+  if (!button) return;
+  const row = button.closest('li');
+  const after = row.nextElementSibling && row.nextElementSibling.querySelector('[data-unlink]');
+  const nextId = after ? after.dataset.unlink : '';
+  button.disabled = true;
+  const done = await changeLink(button.dataset.unlink, false);
+  const target = done
+    ? (nextId && byId('links').querySelector('[data-unlink="' + CSS.escape(nextId) + '"]')) || byId('pick')
+    : byId('links').querySelector('[data-unlink="' + CSS.escape(button.dataset.unlink) + '"]');
+  if (target) { target.disabled = false; target.focus(); }
+});
+// Leaving for a card on the Tasks page keeps unsaved text only if the person says so.
+byId('links').addEventListener('click', async ev => {
+  const link = ev.target.closest('a.card-open');
+  if (!link || !dirty) return;
+  ev.preventDefault();
+  if (await leaveEdits()) { dirty = false; location.assign(link.href); }
+});
+document.addEventListener('keydown', ev => {
+  if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 's' && !byId('form').hidden) { ev.preventDefault(); save(); }
+});
+window.addEventListener('beforeunload', ev => { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } });
+
+const refreshNotes = ConsoleNav.registerRefresh(load);
+refreshNotes();
+</script>
+</body>
+</html>

@@ -9,7 +9,9 @@ page is the whole edit loop.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
+import threading
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
@@ -29,6 +31,9 @@ SURFACES = {
     "mobile": "Mobile",
     "backoffice": "Backoffice",
     "store-hub": "Store Hub",
+    # Where a scenario written from Caddie itself lands (voice capture), for a
+    # project that has not arranged its cases into areas of its own.
+    "general": "General",
 }
 
 # The eight environments a case can be executed in. A case names which apply in
@@ -176,3 +181,102 @@ def duplicates(cases: list[Case]) -> list[str]:
             dupes.append(c.id)
         seen.add(c.id)
     return dupes
+
+
+# --- writing one scenario ----------------------------------------------------
+
+GENERAL = "general"
+_GENERAL_ID = re.compile(r"^QA-GEN-(\d+)$")
+_WRITE_LOCK = threading.Lock()
+SCENARIO_LIMITS = {"title": 200, "text": 2000, "items": 20}
+SCENARIO_PRIORITIES = ("P0", "P1", "P2", "P3")
+
+
+def _line(value, limit: int) -> str:
+    """One markdown-safe line: whitespace collapsed, and no leading mark that the
+    parser would read as a heading, a table row or a quote."""
+    return " ".join(str(value or "").split()).lstrip("#|> ")[:limit].strip()
+
+
+def _cell(value, limit: int) -> str:
+    """A table cell: one line, and no pipe to split the row on."""
+    return _line(value, limit).replace("|", "/")
+
+
+def _slug(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:60] or "scenario"
+
+
+def create_scenario(title, objective="", preconditions=None, steps=None, pass_criteria=None,
+                    priority="P2") -> dict:
+    """Write one executable case to `general/scenarios/<slug>.md` and return it as loaded.
+
+    The id is the next free QA-GEN-### across every case in the project, and the
+    file has every section REQUIRED asks for, so load() reports nothing missing."""
+    title = _line(title, SCENARIO_LIMITS["title"])
+    if not title:
+        raise ValueError("a test scenario needs a title")
+    objective = _line(objective, SCENARIO_LIMITS["text"])
+    if not objective:
+        raise ValueError("a test scenario needs an objective")
+    if priority not in SCENARIO_PRIORITIES:
+        raise ValueError("priority must be one of P0, P1, P2, P3")
+
+    def listed(value, name):
+        if value is None:
+            return []
+        if not isinstance(value, list):
+            raise ValueError(name + " must be a list")
+        if len(value) > SCENARIO_LIMITS["items"]:
+            raise ValueError("a test scenario takes at most %d %s" % (SCENARIO_LIMITS["items"], name))
+        return value
+
+    conditions = [_line(item, SCENARIO_LIMITS["text"]) for item in listed(preconditions, "preconditions")]
+    conditions = [item for item in conditions if item] or ["None beyond a running copy of the project."]
+    rows = []
+    for item in listed(steps, "steps"):
+        if not isinstance(item, dict):
+            raise ValueError("each step needs an action and an expected result")
+        action, expected = _cell(item.get("action"), SCENARIO_LIMITS["text"]), _cell(item.get("expected"), SCENARIO_LIMITS["text"])
+        if action or expected:
+            if not (action and expected):
+                raise ValueError("each step needs an action and an expected result")
+            rows.append((action, expected))
+    if not rows:
+        raise ValueError("a test scenario needs at least one step")
+    criteria = [_line(item, SCENARIO_LIMITS["text"]) for item in listed(pass_criteria, "pass criteria")]
+    criteria = [item for item in criteria if item]
+    if not criteria:
+        raise ValueError("a test scenario needs at least one pass criterion")
+
+    folder = FLOWS / GENERAL / "scenarios"
+    with _WRITE_LOCK:
+        used = [int(m.group(1)) for case in load() for m in [_GENERAL_ID.match(case.id)] if m]
+        case_id = "QA-GEN-%03d" % (max(used, default=0) + 1)
+        body = "\n".join([
+            "# General \u2014 Captured scenarios", "",
+            "## `%s` \u2014 %s" % (case_id, title), "",
+            "| Field | Value |", "|---|---|",
+            "| Priority | `%s` |" % priority, "| Type | Manual |", "| Source | Voice capture |", "",
+            "### Objective", "", objective, "",
+            "### Preconditions and data", "", *("- " + item for item in conditions), "",
+            "### Steps and expected results", "",
+            "| Step | Action | Expected result |", "|---:|---|---|",
+            *("| %d | %s | %s |" % (number, action, expected) for number, (action, expected) in enumerate(rows, 1)),
+            "", "### Pass criteria", "", *("- " + item for item in criteria), "",
+        ])
+        folder.mkdir(parents=True, exist_ok=True)
+        slug, number = _slug(title), 1
+        while True:
+            path = folder / ("%s.md" % slug if number == 1 else "%s-%d.md" % (slug, number))
+            try:
+                # O_EXCL: a scenario file is never overwritten, even by another process.
+                handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+            except FileExistsError:
+                number += 1
+                continue
+            with os.fdopen(handle, "w", encoding="utf-8") as stream:
+                stream.write(body)
+            break
+    case = next(item for item in load() if item.id == case_id and item.source == str(path.relative_to(REPO)))
+    return case.dict()

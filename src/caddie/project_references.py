@@ -11,6 +11,25 @@ LEGACY_INDEX = '# Project AI reference\nRead this short index for every project 
 TEAM = '.console/TEAM.md'
 TOPICS = {'backend':'.console/references/backend.md', 'architecture':'.console/references/architecture.md', 'ui':'.console/references/ui.md',
           'development':'.console/references/development.md', 'testing':'.console/references/testing.md'}
+# Raqeeb's browser/UI verification with TesterArmy e2e (docs: https://e2e.tester.army/docs/llms.txt).
+# Agent steps run on Raqeeb's own CLI through Caddie's executor (e2e_executor.mjs), not an API key.
+E2E_TESTING = ('For browser or UI changes, Raqeeb runs the project\'s TesterArmy e2e suite with `npx e2e run` '
+               'and adds or updates `tests/*.e2e.ts` (docs: https://e2e.tester.army/docs/llms.txt). A launched Raqeeb writes only e2e files '
+               '(tests, `e2e.config.ts|mts`, `.e2e/`) and runs only `npx e2e` and `npm install -D` of e2e/AI SDK packages; Caddie blocks verification when other files changed.\n'
+               'Without `e2e.config.ts`: `npx e2e init --yes`, then get Caddie\'s executor `.console/e2e/caddie-executor.mjs` with console_workflow action `e2e.executor` '
+               '(Caddie also writes it where an e2e config exists) and use it instead of the generated model: '
+               '`import { caddieExecutor } from \'./.console/e2e/caddie-executor.mjs\'`, `agents: { default: { executor: caddieExecutor() } }`, `timeout: 300_000`. '
+               'Agent steps then run on Raqeeb\'s own CLI and sign-in, no API key: `CADDIE_E2E_CLIENT` (claude or codex) and `CADDIE_E2E_MODEL`; '
+               'Caddie sets both when it launches Raqeeb; a native session sets them itself. `agent.waitFor`/`agent.extract` also need `npm install -D ai`. '
+               'Optional instead: an API model (`@ai-sdk/anthropic`), key from the environment; never write a key to a file.\n'
+               'Evidence: the command, pass/fail counts and `.e2e/report.json`. '
+               'Node.js below 24.8 (22.22.3 on 22) or a missing or signed-out CLI (`MODEL_UNAVAILABLE`) '
+               'is an unavailable prerequisite, not a product failure; scripted steps still run.')
+E2E_TEAM = (' For browser or UI changes, run and extend the TesterArmy e2e suite (`npx e2e run`; set up with `npx e2e init --yes` and Caddie\'s executor `.console/e2e/caddie-executor.mjs`, '
+            'from console_workflow action `e2e.executor`; see the testing reference). Write only e2e files; Caddie blocks verification when other files changed. '
+            'Agent steps run on your own CLI and sign-in, no API key (`CADDIE_E2E_CLIENT`, `CADDIE_E2E_MODEL`). '
+            'Report the command, pass/fail counts and `.e2e/report.json`; Node.js below 24.8 or a missing or signed-out CLI '
+            'is an unavailable prerequisite, and scripted steps still run.')
 BEGIN = '<!-- caddie-project-references -->'
 END = '<!-- /caddie-project-references -->'
 # Every read-modify-write of TEAM.md, AGENTS.md/CLAUDE.md and the index holds this
@@ -133,6 +152,9 @@ Choose checks that demonstrate the behavior changed, including meaningful failur
 ## Evidence to keep
 Run the affected local behavior end to end. Restart changed services when required by the project. Confirm project isolation, data preservation, errors and recovery when those are affected. Report actual test counts, failed checks and HTTP or UI observations, not unsupported claims. Distinguish unavailable prerequisites from product failures.
 Update this reference when the verification workflow changes. Store concise command examples and results here; keep full logs in the run records. Do not commit, publish or deploy unless the user's instructions authorize it.
+
+## Browser end-to-end checks
+"""+E2E_TESTING+"""
 """,
     }
     created, pointers, skipped = [], [], []
@@ -287,7 +309,7 @@ def _team_block(saved):
               '- Qaid: step brief. Write the scope, acceptance criteria and constraints against the task card.',
               '- Sanad: step implementation, contracts_changed true/false. Build only after the brief. Summarize actual changes and checks; explain the documentation decision.',
               documentation,
-              '- Raqeeb: step verification, outcome pass/fail, evidence with actual commands, results and tested scope. Use a fresh session. Never claim human acceptance.',
+              '- Raqeeb: step verification, outcome pass/fail, evidence with actual commands, results and tested scope. Use a fresh session. Never claim human acceptance.'+E2E_TEAM,
               'Release the claim before handing off. Changed briefs invalidate downstream checkpoints; changed files invalidate verification. Team-managed cards cannot move to done until the gates pass.',
               '', '## Configuration boundaries',
               'Caddie pins saved client/model/effort when launching supported clients. Empty settings inherit defaults and are displayed that way. Unsupported clients cannot launch.',
@@ -338,4 +360,6 @@ def sync_team(root, saved=None, repair=True):
             text = index.read_text()
             if '(TEAM.md)' not in text:
                 _write(index,text.rstrip()+'\n\n- Team roles, model/effort and workflow checkpoints: [team](TEAM.md).\n')
-        return {**sync_instructions(root),'team':'updated' if team_changed else 'current','revision':saved['revision']}
+        from . import e2e_executor
+        return {**sync_instructions(root),'team':'updated' if team_changed else 'current','revision':saved['revision'],
+                'e2e_executor':e2e_executor.sync(root)}

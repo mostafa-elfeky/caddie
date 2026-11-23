@@ -12,9 +12,9 @@ from . import CHECKOUT, PACKAGE_DIR, WEB_DIR
 
 # Archive paths mirror the checkout: caddie/console, caddie/src/caddie/..., caddie/tests/...
 ROOT_FILES=['console','LICENSE','pyproject.toml','docs/USER_GUIDE.md']
-PAGES=['home.html','scripts.html','logs.html','docs.html','skills.html','settings.html','projects.html']
+PAGES=['home.html','scripts.html','logs.html','docs.html','notes.html','skills.html','settings.html','projects.html']
 # Served by name rather than linked from a page.
-ASSETS=['project-routing.js']
+ASSETS=['project-routing.js','voice-capture.js','voice-capture.css','voice-worker.js']
 
 
 class _PageAssets(HTMLParser):
@@ -52,6 +52,7 @@ def _runtime(home):
     web=WEB_DIR.relative_to(home)
     names=set(ROOT_FILES)
     names.update(str(package/path.name) for path in PACKAGE_DIR.glob('*.py'))
+    names.add(str(package/'e2e_executor.mjs'))  # copied into projects as .console/e2e/caddie-executor.mjs
     names.update(str(web/name) for name in PAGES+ASSETS)
     names.update(str(web/path.name) for path in WEB_DIR.iterdir() if path.is_file() and path.suffix in ('.html','.css','.js'))
     for name in PAGES:

@@ -19,6 +19,7 @@ import time
 import uuid
 
 from . import bootstrap
+from . import notes
 from . import project
 from . import tasks
 
@@ -159,7 +160,9 @@ def change(action, args, actor, handler):
         return result
 
 
-def snapshot(paths=None, include_files=False):
+def snapshot(paths=None, include_files=False, skip=None):
+    """Fingerprint the project files. `skip(name)` leaves matching files out (team_workflow's
+    verification snapshot skips the e2e files a Raqeeb may write)."""
     root = Path(project.ROOT).resolve()
     if paths is not None:
         if not isinstance(paths, list) or len(paths) > 50 or not paths:
@@ -191,7 +194,7 @@ def snapshot(paths=None, include_files=False):
         names = [name for name in names if any(name == p.rstrip('/') or name.startswith(p.rstrip('/') + '/') for p in paths)]
     digest, count, total, file_fingerprints = hashlib.sha256(), 0, 0, {}
     for name in names[:10000]:
-        if name.startswith((".console/var/", ".console/board/", ".console/qa/", ".ops-runs/")) or "/__pycache__/" in name:
+        if name.startswith((".console/var/", ".console/board/", ".console/qa/", ".ops-runs/")) or "/__pycache__/" in name or (skip and skip(name)):
             continue
         path = root / name
         if not path.resolve().is_relative_to(root):
@@ -249,6 +252,12 @@ def _mutate(conn, action, args, actor):
     if action == "checkpoint.record":
         from . import team_workflow
         return team_workflow.record(conn,args)
+    if action == "e2e.executor":
+        # A registered session (Raqeeb setting e2e up) asks for Caddie's managed e2e executor.
+        # Writes or refreshes only .console/e2e/caddie-executor.mjs; an edited copy is kept.
+        _session(conn, args)
+        from . import e2e_executor
+        return {**e2e_executor.sync(project.ROOT, requested=True), "id": e2e_executor.PATH}
     if action == "session.register":
         client = _required(args, "client", 100)
         if client not in {"codex", "claude-code", "manual", "other"}:
@@ -396,13 +405,14 @@ def read(section, args=None):
                 'session_id':'<console_session result.id>','session_token':'<private result.session_token>'}
         return {'read_only':True,'identity':identity(),
                 'rules':'Only local metadata is written by console_session and console_workflow. Execution and human approvals remain separate. Do not disclose session credentials. Use exact snake_case names.',
-                'team_checkpoints':'Read workspace/workflow with task_id for its revision. A launched team role uses checkpoint.record with step brief, implementation (contracts_changed boolean), documentation, or verification (outcome pass/fail and evidence). Include expected_revision, task_id and session credentials. Release the claim before handing off. Qaid writes the brief first; Raqeeb verifies after implementation and any required documentation. Reports are agent assertions, not human acceptance.',
+                'team_checkpoints':'Read workspace/workflow with task_id for its revision. A launched team role uses checkpoint.record with step brief, implementation (contracts_changed boolean), documentation, or verification (outcome pass/fail and evidence). Include expected_revision, task_id and session credentials. Release the claim before handing off. Qaid writes the brief first; Raqeeb verifies after implementation and any required documentation; for browser or UI changes its evidence includes the project\'s TesterArmy e2e run (npx e2e run: command, pass/fail counts, .e2e/report.json); agent steps run on Raqeeb\'s own CLI and sign-in through .console/e2e/caddie-executor.mjs (CADDIE_E2E_CLIENT/CADDIE_E2E_MODEL, set by a team launch), no API key, see TEAM.md. Caddie writes that file in projects with an e2e config; while setting e2e up, get it with console_workflow action e2e.executor. A launched Raqeeb may write only e2e files (e2e tests, e2e.config.ts|mts, .e2e/); Caddie checks the changed files and blocks verification otherwise. Reports are agent assertions, not human acceptance.',
                 'examples':[
                     {'tool':'console_session','arguments':{**ident,'client':'codex','role':'reviewer'}},
                     {'tool':'console_workflow','arguments':{**common,'action':'claim.acquire'}},
                     {'tool':'console_workflow','arguments':{**common,'action':'event.add','status':'investigating','summary':'Reviewing the scoped files; no checks have passed yet.'}},
                     {'tool':'console_workflow','arguments':{**common,'action':'evidence.add','kind':'agent_assertion','summary':'A reported observation; not execution evidence or human verification.'}},
                     {'tool':'console_workflow','arguments':{**common,'action':'claim.release','expected_revision':'<claim revision>'}},
+                    {'tool':'console_workflow','arguments':{**{k:v for k,v in common.items() if k!='task_id'},'action':'e2e.executor'}},
                     {'tool':'console_read','arguments':{'domain':'skills','section':'content','args':{'skill_id':'caddie-workflow'}}}],
                 'revision_rule':'For claim.heartbeat, claim.release and session.heartbeat, pass expected_revision from the corresponding returned record.'}
     if section == "briefing":
@@ -434,6 +444,7 @@ def read(section, args=None):
                        "team": team.state(), "team_workflow":read("workflow",{"task_id":key}),
                        "workflow": "Read the brief; claim; investigate; implement; run registered checks; attach evidence; release the claim.",
                        "records": records,
+                       "linked_notes": notes.for_card(key),
                        "architecture": {k: architecture.get(k) for k in ("requirements", "decision", "needs_reassessment")},
                        "skills": skill_hub.read("selected", {"task_id": key}),
                        "rules": [str(p.relative_to(project.ROOT)) for p in (Path(project.ROOT) / "AGENTS.md", Path(project.ROOT) / "CLAUDE.md") if p.is_file()],

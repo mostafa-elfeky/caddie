@@ -1,0 +1,26 @@
+{
+  "id": "T-0021",
+  "kind": "task",
+  "sprint": "",
+  "title": "Scripts are manual or automatic; automatic ones run on a schedule; the Approvals tab is removed",
+  "status": "review",
+  "notes": "Brief (Qaid), Mostafa 2026-11-20: 'no need for approvals, move them just as a script; scripts are manual or automatic, automatic have a schedule; revisit scripts and enhance it'. Scope: (1) remove the Approvals page, nav entry, /api/approvals*, MCP approval_* tools, approvals.py and its tests; (2) script registry gains mode manual|automatic and, for automatic, schedule {at:[HH:MM], days?, tz} or {every:'30m'} plus enabled; (3) an in-process scheduler in the console server starts due automatic scripts (one run per script, skip if running, missed slots while the console was down are recorded as missed, never back-filled); (4) Scripts page: mode badge, schedule in words, next run, last scheduled result, pause/resume and edit schedule from the page (writes scripts.json), a Scheduled filter, and history of scheduled runs. Done = verified in the running console at 1440 and 390 px, tests green for touched modules.",
+  "owner": "Sanad",
+  "priority": "P1",
+  "cases": [],
+  "created": "2026-11-19T23:07:36Z",
+  "updated": "2026-11-20T00:13:31Z",
+  "moves": [
+    {
+      "to": "doing",
+      "at": "2026-11-19T23:07:36Z",
+      "by": "cli"
+    },
+    {
+      "to": "review",
+      "at": "2026-11-20T00:13:31Z",
+      "by": "cli"
+    }
+  ],
+  "story": ""
+}

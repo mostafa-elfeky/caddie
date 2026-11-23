@@ -19,6 +19,7 @@ import json
 
 from . import project
 from . import nav
+from . import tasks
 
 CSS = """
 /* One palette for the whole console. The Scripts and Home pages are this dark
@@ -361,6 +362,8 @@ a.caseref.s-BLOCKED{border-color:var(--blocked);color:var(--blocked)}
 #compose .fields{display:flex;gap:7px;flex-wrap:wrap;align-items:flex-start}
 #compose input,#compose textarea,#compose select{text-transform:none;letter-spacing:0;
   font-family:"IBM Plex Sans",sans-serif;font-size:13.5px}
+/* A select sizes to its longest option; a long story title must not widen the form. */
+#compose select{min-width:0;max-width:100%}
 #compose input.title{flex:1 1 340px}
 #compose textarea{flex:1 1 100%;min-height:64px;resize:vertical;line-height:1.55}
 #compose input.small{flex:0 1 150px}
@@ -466,6 +469,50 @@ a.caseref.s-BLOCKED{border-color:var(--blocked);color:var(--blocked)}
   background:var(--accent-soft);color:var(--accent)}
 .kind.k-bug{background:var(--fail-bg);color:var(--fail)}
 .task[data-kind="bug"]{border-left:3px solid var(--fail)}
+/* A story is the outcome tasks and bugs serve. Its card says how far along it
+   is, counted from the cards linked to it; a linked card names its story and
+   opens it in one click. */
+.kind.k-story{background:var(--business-bg);color:var(--business)}
+.task[data-kind="story"]{border-left:3px solid var(--business)}
+.meter i.story{background:var(--business)}
+.figs .f-story b{color:var(--business)}
+.sprog{display:flex;align-items:center;gap:8px;margin:8px 0 0;font-family:"IBM Plex Mono",monospace;
+  font-size:10.5px;color:var(--muted)}
+.sprog-meter{flex:0 0 72px;height:5px;border-radius:99px;background:var(--line);overflow:hidden}
+.sprog-meter i{display:block;height:100%;background:var(--pass)}
+/* Zero width plus a full-width minimum: a long story title is cut with an
+   ellipsis instead of widening the one-column phone board. */
+.storyref{display:block;width:0;min-width:100%;margin:6px 0 0;padding:2px 6px;background:none;
+  border:1px solid var(--line-2);border-radius:2px;color:var(--business);text-align:start;
+  font-family:"IBM Plex Mono",monospace;font-size:10.5px;letter-spacing:.02em;text-transform:none;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.storyref b{font-weight:600;margin-inline-end:6px}
+.storyref:hover{border-color:var(--business);color:var(--business)}
+.storyref.gone{color:var(--muted)}
+/* The story's own detail: what proves it, and the cards that deliver it. */
+.accept{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.accept li{display:flex;gap:6px;align-items:center}
+.accept li input{flex:1 1 auto;min-width:0}
+.accept li button{flex:none;padding:6px 9px}
+.accept-empty,.scards-empty{margin:0 0 6px;font-size:12.5px;color:var(--muted)}
+.scards{margin:0 0 8px;padding:0;list-style:none;display:flex;flex-direction:column;gap:5px}
+.scards li{display:flex;gap:6px;align-items:stretch}
+.scard-open{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:7px;padding:6px 8px;
+  text-align:start;text-transform:none;letter-spacing:0;background:var(--surface-2);
+  border:1px solid var(--line);border-radius:3px;font-family:"IBM Plex Sans",sans-serif;
+  font-size:13px;color:var(--ink)}
+.scard-open code{flex:none;background:none;padding:0;color:var(--muted);font-size:10.5px}
+.scard-open .st{margin-inline-start:auto;flex:none;font-family:"IBM Plex Mono",monospace;
+  font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.scard-open .tt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scard-open.done .tt{color:var(--muted);text-decoration:line-through}
+.scards li>button:last-child{flex:none;padding:4px 9px;font-size:10px}
+.slink{margin-top:4px}
+.drow.spaced{margin-top:8px}
+.dfield .slink select{flex:1 1 200px;min-width:0;max-width:100%;width:auto}
+a.scard-open{text-decoration:none}
+a.scard-open:hover{border-color:var(--accent)}
+#taskbar select#task-story{max-width:220px}
 .shots-n{font-family:"IBM Plex Mono",monospace;font-size:10px;color:var(--muted)}
 .task h3{cursor:pointer}
 .task h3:hover{color:var(--accent)}
@@ -500,7 +547,10 @@ dialog#detail::backdrop,dialog#add::backdrop{background:rgba(8,12,11,.55)}
 .dbody{padding:18px 20px 20px;overflow-y:auto;display:grid;
   grid-template-columns:minmax(0,1fr) 260px;gap:22px}
 .dbody.one{grid-template-columns:minmax(0,1fr)}
-@media (max-width:760px){.dbody{grid-template-columns:1fr}}
+/* minmax(0,…), not 1fr: a bare 1fr track grows to its widest content, and a
+   <select> is as wide as its longest option — one long story or card title
+   would push every field in the dialog off a phone screen. */
+@media (max-width:760px){.dbody{grid-template-columns:minmax(0,1fr)}}
 .dbody h2{font-family:Archivo,sans-serif;font-size:20px;font-weight:600;letter-spacing:-.015em;
   line-height:1.25;margin:0 0 4px;text-wrap:balance}
 .dfield{margin:0 0 14px}
@@ -998,9 +1048,22 @@ function offerTaskRedraft(answers) {
   document.getElementById("task-redraft-start").addEventListener("click", startTaskRedraft);
 }
 
+// A story carries acceptance criteria and belongs to no story; a task or bug
+// may belong to one. The form shows the field that applies to the kind picked.
+function applyComposeKind() {
+  const story = document.getElementById("t-kind").value === "story";
+  document.getElementById("t-story").hidden = story;
+  document.getElementById("t-accept").hidden = !story;
+}
+
 function fillTaskDraft(answers) {
   document.getElementById("t-title").value = taskDraftResult.title;
   document.getElementById("t-kind").value = taskDraftResult.kind;
+  // Only a story the board still has; the draft was made against a list that
+  // may have changed while the person answered its questions.
+  fillStorySelect(document.getElementById("t-story"), storyById(taskDraftResult.story_id || "")
+    ? taskDraftResult.story_id : "");
+  applyComposeKind();
   document.getElementById("t-prio").value = taskDraftResult.priority;
   document.getElementById("t-cases").value = taskDraftResult.case_ids.join(" ");
   document.getElementById("t-notes").value = taskDraftNotes(answers);
@@ -1085,6 +1148,9 @@ async function startTaskDraft() {
 }
 
 document.getElementById("addbtn").addEventListener("click", () => {
+  // Looking at one story's cards, a new card most likely belongs to it.
+  fillStorySelect(document.getElementById("t-story"), tstate.story !== "all" ? tstate.story : "");
+  applyComposeKind();
   addDialog().showModal();
   (TASK_ASSISTANT.ready ? document.getElementById("task-assist-toggle") : document.getElementById("t-title")).focus();
 });
@@ -1296,9 +1362,72 @@ function caseRef(id) {
     esc(id) + (h ? '<span class="v">' + h.last_status + "</span>" : "") + "</a>";
 }
 
+const KIND_LABEL = {task: "Task", bug: "Bug", story: "Story"};
+function kindOf(kind) { return KIND_LABEL[kind] ? kind : "task"; }
 function kindPill(kind) {
-  const k = kind === "bug" ? "bug" : "task";
-  return '<span class="kind k-' + k + '">' + (k === "bug" ? "Bug" : "Task") + "</span>";
+  const k = kindOf(kind);
+  return '<span class="kind k-' + k + '">' + KIND_LABEL[k] + "</span>";
+}
+function kindPillEl(kind) {
+  const k = kindOf(kind);
+  const pill = document.createElement("span");
+  pill.className = "kind k-" + k;
+  pill.textContent = KIND_LABEL[k];
+  return pill;
+}
+
+/* ---- stories ------------------------------------------------------------
+   A story is a card; a task or bug names the one it belongs to in `story`.
+   Everything about a story's progress is read off the board as it stands, so
+   it can never disagree with the columns. Text that comes from the project
+   (titles, ids) is written with textContent, never assembled into markup. */
+const storyById = id => TASKS.find(t => t.id === id && t.kind === "story") || null;
+const storyCards = id => TASKS.filter(t => id && t.story === id && t.kind !== "story");
+function storyProgress(id) {
+  const cards = storyCards(id);
+  return {done: cards.filter(t => t.status === "done").length, total: cards.length};
+}
+function progressLabel(p) {
+  return p.total ? p.done + " of " + p.total + " done" : "No cards yet";
+}
+// The stories a card can be put in: every one not archived, plus the one it is
+// already in (so an archived story still shows as the current choice).
+function storyChoices(current) {
+  return TASKS.filter(t => t.kind === "story" && (!t.archived || t.id === current))
+    .sort((a, b) => String(a.id).localeCompare(String(b.id), undefined, {numeric: true}));
+}
+function fillStorySelect(select, current, noneLabel) {
+  if (!select) return;
+  select.textContent = "";
+  const none = document.createElement("option");
+  none.value = ""; none.textContent = noneLabel || "No story";
+  select.append(none);
+  storyChoices(current).forEach(s => {
+    const opt = document.createElement("option");
+    opt.value = s.id;
+    opt.textContent = s.id + " · " + s.title;
+    select.append(opt);
+  });
+  if (current && !storyById(current)) {
+    const gone = document.createElement("option");
+    gone.value = current; gone.textContent = current + " · story removed";
+    select.append(gone);
+  }
+  select.value = current || "";
+}
+// Cards are drawn as markup; their story names are written in afterwards.
+function fillStoryRefs(root) {
+  root.querySelectorAll(".storyref[data-story]").forEach(btn => {
+    const id = btn.dataset.story;
+    const story = storyById(id);
+    const tag = document.createElement("b");
+    tag.textContent = id;
+    btn.textContent = "";
+    btn.append(tag, document.createTextNode(story ? story.title : "story removed"));
+    btn.classList.toggle("gone", !story);
+    btn.title = story ? "Open story " + id + ": " + story.title : id + " is no longer on the board";
+    btn.setAttribute("aria-label", btn.title);
+  });
 }
 
 // The card is a summary; everything else is one click away in the dialog. Notes
@@ -1311,11 +1440,13 @@ function kindPill(kind) {
 
 const tstate = {
   col: "all", kind: "all", tprio: "all", has: "all",
-  owner: "all", search: "", archive: "active"
+  owner: "all", story: "all", search: "", archive: "active"
 };
 try { Object.assign(tstate, JSON.parse(localStorage.getItem("qa-board-tasks") || "{}")); } catch (e) {}
 const savedTaskColumn = tstate.col;
 let linkedTaskColumn = new URLSearchParams(location.search).get("column");
+// /tasks?card=T-0012 opens that card, once: the Notes page links its cards here.
+let linkedCard = new URLSearchParams(location.search).get("card");
 if (COL_KEYS.includes(linkedTaskColumn)) tstate.col = linkedTaskColumn;
 
 function failingCase(t) {
@@ -1350,10 +1481,11 @@ function taskStats() {
     (sprint === "all" || t.status === "backlog" || (t.sprint || "") === sprint);
   const active = TASKS.filter(t => !t.archived && here(t));
   const by = { backlog: 0, todo: 0, doing: 0, testing: 0, review: 0, done: 0 };
-  let bugs = 0, p0 = 0, shots = 0, backed = 0, unlinked = 0, last = "";
+  let bugs = 0, stories = 0, p0 = 0, shots = 0, backed = 0, unlinked = 0, last = "";
   active.forEach(t => {
     by[t.status] = (by[t.status] || 0) + 1;
     if (t.kind === "bug") bugs++;
+    if (t.kind === "story") stories++;
     if (t.priority === "P0") p0++;
     if ((t.shots || []).length) shots++;
     if (failingCase(t)) backed++;
@@ -1361,6 +1493,7 @@ function taskStats() {
     if (t.updated > last) last = t.updated;
   });
   const open = active.length - by.done;
+  const plain = active.length - bugs - stories;
   const archived = TASKS.filter(t => t.archived && here(t)).length;
   const FIG = {backlog: ["backlog", "backlog"], todo: ["to do", ""],
                doing: ["in progress", "doing"], testing: ["in testing", "testing"],
@@ -1379,11 +1512,12 @@ function taskStats() {
         (archived ? " &middot; " + archived + " archived" : "") + "</p>" +
     "</section>" +
     '<section class="panel"><h2 class="ptitle">What is on it' +
-      "<span>a bug is a defect found; a task is work decided</span></h2>" +
-      meter([["FAIL", bugs], ["PASS", active.length - bugs]]) +
+      "<span>a bug is a defect found; a task is work decided; a story is the outcome they serve</span></h2>" +
+      meter([["FAIL", bugs], ["PASS", plain], ["story", stories]]) +
       '<ul class="figs">' +
         fig("kind", "bug", "bug" + (bugs === 1 ? "" : "s"), bugs, "bug") +
-        fig("kind", "task", "task" + (active.length - bugs === 1 ? "" : "s"), active.length - bugs) +
+        fig("kind", "task", "task" + (plain === 1 ? "" : "s"), plain) +
+        fig("kind", "story", "stor" + (stories === 1 ? "y" : "ies"), stories, "story") +
         fig("tprio", "P0", "P0", p0, "FAIL") +
         fig("has", "shots", "with a screenshot", shots) +
         fig("has", "failing", "on a failing case", backed) +
@@ -1415,8 +1549,10 @@ function taskVisible(t, ignoreColumn) {
   if (tstate.has === "shots" && !(t.shots || []).length) return false;
   if (tstate.has === "failing" && !failingCase(t)) return false;
   if (tstate.owner !== "all" && (t.owner || "") !== tstate.owner) return false;
+  // One story's view: the story itself and every card that belongs to it.
+  if (tstate.story !== "all" && t.id !== tstate.story && (t.story || "") !== tstate.story) return false;
   const q = (tstate.search || "").trim().toLocaleLowerCase();
-  if (q && ![t.id, t.title, t.notes, t.owner].concat(t.cases || [])
+  if (q && ![t.id, t.title, t.notes, t.owner, t.story || ""].concat(t.cases || [])
       .join(" ").toLocaleLowerCase().includes(q)) return false;
   return true;
 }
@@ -1425,6 +1561,13 @@ function taskSort(a, b) {
   const rank = {P0: 0, P1: 1, P2: 2, P3: 3, "": 4};
   const byPriority = (rank[a.priority || ""] ?? 4) - (rank[b.priority || ""] ?? 4);
   return byPriority || String(a.id).localeCompare(String(b.id), undefined, {numeric: true});
+}
+
+// Numbers only: nothing here comes from the project's text.
+function storyProgressInner(p) {
+  const share = p.total ? Math.round(100 * p.done / p.total) : 0;
+  return '<span class="sprog-meter" aria-hidden="true"><i style="width:' + share +
+    '%"></i></span><span>' + progressLabel(p) + "</span>";
 }
 
 function taskCard(t) {
@@ -1445,6 +1588,9 @@ function taskCard(t) {
       '<span class="grow"></span>' +
     "</div>" +
     '<h3 title="Open the full card">' + esc(t.title) + "</h3>" +
+    (t.kind === "story" ? '<p class="sprog">' + storyProgressInner(storyProgress(t.id)) + "</p>" : "") +
+    (t.kind !== "story" && t.story
+      ? '<button type="button" class="storyref" data-story="' + esc(t.story) + '"></button>' : "") +
     (notes ? '<p class="tnotes">' + esc(notes) + "</p>" : "") +
     '<div class="tfoot">' + cases +
       (shots ? '<span class="shots-n">' + shots + " shot" + (shots > 1 ? "s" : "") + "</span>" : "") +
@@ -1461,6 +1607,14 @@ function taskCard(t) {
 /* ---- the detail dialog -------------------------------------------------- */
 
 let OPEN_ID = null;
+// Voice capture asks which card is open, so what is said about it can link to it.
+window.caddieCaptureContext = () => ({card: OPEN_ID && document.getElementById("detail").open ? OPEN_ID : ""});
+// A note voice capture just saved or linked shows under the open card at once.
+window.addEventListener("caddie:captured", ev => {
+  const made = Array.isArray(ev.detail) ? ev.detail : [];
+  const dlg = document.getElementById("detail");
+  if (OPEN_ID && dlg && dlg.open && made.some(e => e && e.ok && (e.type === "note" || e.op === "note.link"))) fillDetailNotes(OPEN_ID);
+});
 
 function shotFigure(id, shot) {
   // Built with the project prefix here: an <img> written through innerHTML starts
@@ -1474,7 +1628,7 @@ function shotFigure(id, shot) {
 }
 
 function detailHtml(t) {
-  const kinds = [["task", "Task"], ["bug", "Bug"]];
+  const kinds = [["task", "Task"], ["bug", "Bug"], ["story", "Story"]];
   const shots = (t.shots || []).map(sh => shotFigure(t.id, sh)).join("");
   const moves = (t.moves || []).slice().reverse().map(m =>
     "<li><b>" + esc(COL_TITLE[m.to] || m.to) + "</b>" +
@@ -1494,6 +1648,32 @@ function detailHtml(t) {
           '<input id="d-title" name="title" value="' + esc(t.title) + '" maxlength="200" required></div>' +
         '<div class="dfield"><label for="d-notes">Notes &mdash; what it is, and what proving it looks like</label>' +
           '<textarea id="d-notes" name="notes">' + esc(t.notes || "") + "</textarea></div>" +
+        // A story's own half: what proves it is met, and the cards delivering it.
+        // Filled in by fillDetailStory, so every title is written as text.
+        '<div class="dfield" id="d-accept-field"><label id="d-accept-label">Acceptance criteria' +
+          ' &mdash; what has to be true for the story to be met</label>' +
+          '<p class="accept-empty" id="d-accept-empty">None yet.</p>' +
+          '<ol class="accept" id="d-accept" aria-labelledby="d-accept-label"></ol>' +
+          '<div class="drow spaced"><button type="button" id="d-accept-add">Add criterion</button></div>' +
+        "</div>" +
+        (t.kind === "story"
+          ? '<div class="dfield" id="d-story-cards-field"><label id="d-story-cards-label">Cards in this story</label>' +
+              '<p class="sprog" id="d-story-progress"></p>' +
+              '<ul class="scards" id="d-story-cards" aria-labelledby="d-story-cards-label"></ul>' +
+              '<div class="drow slink"><select id="d-story-link" aria-label="A task or bug to put in this story"></select>' +
+                '<button type="button" id="d-story-link-go">Link</button></div>' +
+              '<div class="drow spaced"><button type="button" id="d-story-filter">' +
+                "Show only this story’s cards</button></div>" +
+            "</div>"
+          : "") +
+        // Notes linked to this card (notes.py). Loaded after the dialog paints and
+        // filled by fillDetailNotes, every title written as text.
+        '<div class="dfield" id="d-notes-field"><label id="d-notes-label">Linked notes</label>' +
+          '<p class="scards-empty" id="d-notes-state" role="status">Reading notes\u2026</p>' +
+          '<ul class="scards" id="d-note-list" aria-labelledby="d-notes-label"></ul>' +
+          '<div class="drow slink"><select id="d-note-link" aria-label="A note to link to this card"></select>' +
+            '<button type="button" id="d-note-link-go">Link note</button></div>' +
+        "</div>" +
         '<div class="dfield"><label>Screenshots</label>' +
           '<div class="shots" id="d-shots">' + shots + "</div>" +
           '<div class="drop-shot" id="d-drop">Drop an image here, paste one, or ' +
@@ -1510,6 +1690,10 @@ function detailHtml(t) {
           kinds.map(k => '<option value="' + k[0] + '"' +
             (k[0] === (t.kind || "task") ? " selected" : "") + ">" + k[1] + "</option>").join("") +
           "</select></div>" +
+        '<div class="dfield" id="d-story-field"><label for="d-story">Story</label>' +
+          '<select id="d-story" name="story"></select>' +
+          (t.story ? '<button type="button" class="storyref" data-story="' + esc(t.story) + '"></button>' : "") +
+        "</div>" +
         '<div class="dfield"><label for="d-prio">Priority</label><select id="d-prio" name="priority">' +
           ["", "P0", "P1", "P2", "P3"].map(x => '<option value="' + x + '"' +
             (x === (t.priority || "") ? " selected" : "") + ">" + (x || "No priority") +
@@ -1554,16 +1738,223 @@ function growNotes(el) {
 }
 
 
+// Edits in the open card that Save has not written yet. Moving to another card
+// from inside the dialog (a story's card list, a card's story) asks first.
+let DETAIL_DIRTY = false;
+
 function openDetail(id) {
   const t = TASKS.find(x => x.id === id);
   if (!t) return;
   OPEN_ID = id;
+  DETAIL_DIRTY = false;
   const dlg = document.getElementById("detail");
   dlg.innerHTML = detailHtml(t);
+  fillDetailStory(t);
+  fillDetailNotes(id);
   if (!dlg.open) dlg.showModal();
   dlg.querySelector("#d-title").focus();
   growNotes(dlg.querySelector("#d-notes"));
   fillCommits(id);
+}
+
+async function leaveDetailEdits() {
+  return !DETAIL_DIRTY || await CaddieConfirm.ask({title: "Discard your unsaved changes?",
+    message: "This card has changes that are not saved yet.",
+    confirmLabel: "Discard changes", cancelLabel: "Cancel", tone: "danger", focus: "cancel"});
+}
+
+/* The story half of the detail: the Story picker on a task or bug, and on a
+   story its acceptance criteria and the cards it holds. Which half shows
+   follows the Kind picker, so changing the kind shows what Save will keep. */
+function fillDetailStory(t) {
+  fillStorySelect(document.getElementById("d-story"), t.story || "");
+  fillStoryRefs(document.getElementById("detail"));
+  (t.kind === "story" ? (t.acceptance || []) : []).forEach(text => addAcceptRow(text, false));
+  syncAcceptRows();
+  if (t.kind === "story") fillStoryCards(t.id);
+  applyDetailKind();
+}
+
+function applyDetailKind() {
+  const kind = document.getElementById("d-kind");
+  if (!kind) return;
+  const story = kind.value === "story";
+  document.getElementById("d-story-field").hidden = story;
+  document.getElementById("d-accept-field").hidden = !story;
+  const cards = document.getElementById("d-story-cards-field");
+  if (cards) cards.hidden = !story;
+}
+
+function addAcceptRow(text, focus) {
+  const list = document.getElementById("d-accept");
+  if (!list || list.children.length >= MAX_ACCEPTANCE) return;
+  const row = document.createElement("li");
+  const field = document.createElement("input");
+  field.className = "accept-item";
+  field.maxLength = MAX_ACCEPTANCE_CHARS;
+  field.value = text || "";
+  field.placeholder = "Something a person can check";
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "accept-rm";
+  remove.textContent = "\u00d7";
+  row.append(field, remove);
+  list.append(row);
+  syncAcceptRows();
+  if (focus) field.focus();
+}
+
+// Numbers the rows for screen readers and keeps the Add button honest about the limit.
+function syncAcceptRows() {
+  const list = document.getElementById("d-accept");
+  if (!list) return;
+  Array.from(list.children).forEach((row, i) => {
+    row.querySelector(".accept-item").setAttribute("aria-label", "Criterion " + (i + 1));
+    row.querySelector(".accept-rm").setAttribute("aria-label", "Remove criterion " + (i + 1));
+  });
+  document.getElementById("d-accept-empty").hidden = list.children.length > 0;
+  const add = document.getElementById("d-accept-add");
+  add.disabled = list.children.length >= MAX_ACCEPTANCE;
+  add.title = add.disabled ? "A story takes at most " + MAX_ACCEPTANCE + " criteria" : "";
+}
+
+function acceptValues() {
+  return Array.from(document.querySelectorAll("#d-accept .accept-item"))
+    .map(field => field.value.trim()).filter(Boolean);
+}
+
+// The cards list and the link picker are redrawn on their own, so linking or
+// unlinking a card never throws away what is being typed in the story itself.
+function fillStoryCards(storyId) {
+  const list = document.getElementById("d-story-cards");
+  if (!list) return;
+  const cards = storyCards(storyId).sort(taskSort);
+  list.textContent = "";
+  cards.forEach(c => {
+    const row = document.createElement("li");
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "scard-open" + (c.status === "done" ? " done" : "");
+    open.dataset.openCard = c.id;
+    const id = document.createElement("code"); id.textContent = c.id;
+    const title = document.createElement("span"); title.className = "tt"; title.textContent = c.title;
+    const status = document.createElement("span"); status.className = "st";
+    status.textContent = COL_TITLE[c.status] || c.status || "";
+    open.append(id, kindPillEl(c.kind), title, status);
+    open.setAttribute("aria-label", "Open " + c.id + ": " + c.title + " (" + status.textContent + ")");
+    const unlink = document.createElement("button");
+    unlink.type = "button";
+    unlink.dataset.unlink = c.id;
+    unlink.textContent = "Unlink";
+    unlink.setAttribute("aria-label", "Take " + c.id + " out of this story");
+    row.append(open, unlink);
+    list.append(row);
+  });
+  if (!cards.length) {
+    const empty = document.createElement("li");
+    empty.className = "scards-empty";
+    empty.textContent = "No cards in this story yet. Link a task or bug below, or pick this story on the card.";
+    list.append(empty);
+  }
+  const p = storyProgress(storyId);
+  document.getElementById("d-story-progress").innerHTML = storyProgressInner(p);
+  const pick = document.getElementById("d-story-link");
+  pick.textContent = "";
+  const first = document.createElement("option");
+  first.value = ""; first.textContent = "Link a task or bug…";
+  pick.append(first);
+  TASKS.filter(c => c.kind !== "story" && !c.archived && c.story !== storyId).sort(taskSort).forEach(c => {
+    const opt = document.createElement("option");
+    opt.value = c.id;
+    opt.textContent = c.id + " · " + KIND_LABEL[kindOf(c.kind)] + " · " + c.title +
+      (c.story ? " (now in " + c.story + ")" : "");
+    pick.append(opt);
+  });
+  document.getElementById("d-story-link-go").disabled = pick.options.length < 2;
+}
+
+// One way to change a card's story from inside a story, for both directions.
+async function setCardStory(cardId, storyId) {
+  try {
+    await taskApi("/api/tasks/" + encodeURIComponent(cardId), {story: storyId, by: "board"});
+    await reloadTasks();
+    return true;
+  } catch (e) {
+    boardNotice("Could not " + (storyId ? "link " + cardId + " to " + storyId : "unlink " + cardId), e.message);
+    return false;
+  }
+}
+
+/* The notes linked to the open card. A note is its own record (the Notes page
+   owns it), so linking and unlinking write at once and never touch this card's
+   unsaved edits; opening one leaves for the Notes page. */
+async function fillDetailNotes(cardId) {
+  const state = () => document.getElementById("d-notes-state");
+  let linked, all;
+  try {
+    const [mine, every] = await Promise.all([
+      fetch("/api/notes?card=" + encodeURIComponent(cardId)),
+      fetch("/api/notes")
+    ]);
+    const a = await mine.json(), b = await every.json();
+    if (!mine.ok || !every.ok) throw new Error(a.error || b.error || "the server refused");
+    linked = a.notes || []; all = b.notes || [];
+  } catch (e) {
+    if (OPEN_ID !== cardId || !state()) return;
+    state().textContent = "Notes could not be read: " + e.message;
+    state().hidden = false;
+    document.getElementById("d-note-link").disabled = true;
+    document.getElementById("d-note-link-go").disabled = true;
+    return;
+  }
+  const list = document.getElementById("d-note-list");
+  if (OPEN_ID !== cardId || !list) return;      // another card opened meanwhile
+  list.textContent = "";
+  linked.forEach(n => {
+    const row = document.createElement("li");
+    const open = document.createElement("a");
+    open.className = "scard-open";
+    open.href = "/notes?note=" + encodeURIComponent(n.id);
+    open.dataset.openNote = n.id;
+    const id = document.createElement("code"); id.textContent = n.id;
+    const title = document.createElement("span"); title.className = "tt"; title.textContent = n.title;
+    const when = document.createElement("span"); when.className = "st"; when.textContent = ago(n.updated);
+    open.append(id, title, when);
+    open.setAttribute("aria-label", "Open note " + n.id + " on the Notes page: " + n.title);
+    const unlink = document.createElement("button");
+    unlink.type = "button";
+    unlink.dataset.unlinkNote = n.id;
+    unlink.textContent = "Unlink";
+    unlink.setAttribute("aria-label", "Unlink note " + n.id + " from " + cardId);
+    row.append(open, unlink);
+    list.append(row);
+  });
+  const empty = state();
+  empty.hidden = linked.length > 0;
+  empty.textContent = "No notes linked yet. Link one below, or write one on the Notes page.";
+  const pick = document.getElementById("d-note-link");
+  pick.textContent = "";
+  const first = document.createElement("option");
+  first.value = ""; first.textContent = "Link a note\u2026";
+  pick.append(first);
+  all.filter(n => !(n.cards || []).includes(cardId)).forEach(n => {
+    const opt = document.createElement("option");
+    opt.value = n.id;
+    opt.textContent = n.id + " \u00b7 " + n.title;
+    pick.append(opt);
+  });
+  pick.disabled = pick.options.length < 2;
+  document.getElementById("d-note-link-go").disabled = pick.disabled;
+}
+
+async function setNoteLink(noteId, cardId, link) {
+  try {
+    await taskApi("/api/notes/" + encodeURIComponent(noteId), link ? {link: cardId} : {unlink: cardId});
+    return true;
+  } catch (e) {
+    boardNotice("Could not " + (link ? "link " + noteId + " to " : "unlink " + noteId + " from ") + cardId, e.message);
+    return false;
+  }
 }
 
 /* The commits behind a card. Not a field on the card: a sha copied onto a card
@@ -1718,8 +2109,15 @@ function renderTasks() {
   renderColumnSwitches();
   renderSprintSwitch();
   kan.style.gridTemplateColumns = "repeat(" + shown.length + ", minmax(0, 1fr))";
+  // A story the board no longer has cannot be the one being looked at.
+  if (tstate.story !== "all" && !storyById(tstate.story)) tstate.story = "all";
+  fillStorySelect(document.getElementById("task-story"), tstate.story === "all" ? "" : tstate.story,
+                  "All stories");
+  const storyPick = document.getElementById("task-story");
+  storyPick.options[0].value = "all";
+  storyPick.value = tstate.story;
   const filtered = tstate.col !== "all" || tstate.kind !== "all" ||
-                   tstate.tprio !== "all" || tstate.has !== "all" ||
+                   tstate.tprio !== "all" || tstate.has !== "all" || tstate.story !== "all" ||
                    tstate.owner !== "all" || tstate.search || tstate.archive !== "active";
   // The sprint is a scope, not a filter: a column's own count is what that
   // column holds in the round you are looking at, and the badge's fraction is
@@ -1743,6 +2141,7 @@ function renderTasks() {
       (key === "backlog" ? '<p class="hint">Parked until you promote it. Agents do not take their next card from here.</p>' : '') +
       '<div class="drop">' + cards + "</div></section>";
   }).join("");
+  fillStoryRefs(kan);
   const owner = document.getElementById("task-owner");
   const owners = Array.from(new Set(TASKS.map(t => t.owner).filter(Boolean))).sort();
   owner.innerHTML = '<option value="all">All owners</option>' + owners.map(name =>
@@ -1760,10 +2159,13 @@ function renderTasks() {
     (sprint === "all" || (t.sprint || "") === sprint));
   const done = active.filter(t => t.status === "done").length;
   const bugs = active.filter(t => t.kind === "bug").length;
+  const stories = active.filter(t => t.kind === "story").length;
+  const plain = active.length - bugs - stories;
   document.getElementById("tasknote").textContent = active.length
     ? active.length + " active card" + (active.length === 1 ? "" : "s") + " — " + bugs + " bug" +
-      (bugs === 1 ? "" : "s") + ", " + (active.length - bugs) + " task" +
-      (active.length - bugs === 1 ? "" : "s") + "; " + (active.length - done) + " open, " + done +
+      (bugs === 1 ? "" : "s") + ", " + plain + " task" + (plain === 1 ? "" : "s") +
+      (stories ? ", " + stories + " stor" + (stories === 1 ? "y" : "ies") : "") +
+      "; " + (active.length - done) + " open, " + done +
       " done. Priority orders each column. Click a card to open it; drag or use arrows to move it."
     : "No cards yet. The first field below is the whole ceremony.";
 }
@@ -1951,6 +2353,10 @@ document.addEventListener("click", ev => {
     return;
   }
 
+  // A card's story, on the card or in its detail, opens that story.
+  const sref = ev.target.closest(".storyref[data-story]");
+  if (sref) { openStoryFrom(sref.dataset.story, !!sref.closest("#detail")); return; }
+
   const tid = ev.target.closest(".tid");
   if (tid) {
     // Not the title, not the URL — the id alone, which is what a commit
@@ -2034,6 +2440,129 @@ document.getElementById("detail").addEventListener("click", ev => {
   }
 });
 
+async function openStoryFrom(id, fromDetail) {
+  if (!storyById(id)) return;
+  if (fromDetail && !await leaveDetailEdits()) return;
+  openDetail(id);
+}
+
+/* The story controls inside the detail. Linking and unlinking write at once
+   (they change another card, not this one); the criteria are this card's and
+   wait for Save like every other field. */
+document.getElementById("detail").addEventListener("click", async ev => {
+  const add = ev.target.closest("#d-accept-add");
+  if (add) { addAcceptRow("", true); DETAIL_DIRTY = true; return; }
+
+  const rm = ev.target.closest(".accept-rm");
+  if (rm) {
+    const row = rm.closest("li");
+    const next = row.nextElementSibling || row.previousElementSibling;
+    row.remove();
+    syncAcceptRows();
+    DETAIL_DIRTY = true;
+    (next ? next.querySelector(".accept-item") : document.getElementById("d-accept-add")).focus();
+    return;
+  }
+
+  const openCard = ev.target.closest("[data-open-card]");
+  if (openCard) {
+    if (await leaveDetailEdits()) openDetail(openCard.dataset.openCard);
+    return;
+  }
+
+  const openNote = ev.target.closest("[data-open-note]");
+  if (openNote) {
+    ev.preventDefault();
+    if (await leaveDetailEdits()) location.assign(openNote.href);
+    return;
+  }
+
+  const unlinkNote = ev.target.closest("[data-unlink-note]");
+  if (unlinkNote && OPEN_ID) {
+    const cardId = OPEN_ID;
+    const row = unlinkNote.closest("li");
+    const after = row.nextElementSibling ? row.nextElementSibling.querySelector("[data-unlink-note]") : null;
+    const nextId = after ? after.dataset.unlinkNote : "";
+    unlinkNote.disabled = true;
+    const done = await setNoteLink(unlinkNote.dataset.unlinkNote, cardId, false);
+    if (OPEN_ID !== cardId) return;
+    await fillDetailNotes(cardId);
+    const target = (done && nextId && document.querySelector('#d-note-list [data-unlink-note="' + CSS.escape(nextId) + '"]'))
+      || (done ? document.getElementById("d-note-link")
+               : document.querySelector('#d-note-list [data-unlink-note="' + CSS.escape(unlinkNote.dataset.unlinkNote) + '"]'));
+    if (target) target.focus();
+    return;
+  }
+
+  const linkNote = ev.target.closest("#d-note-link-go");
+  if (linkNote && OPEN_ID) {
+    const pick = document.getElementById("d-note-link");
+    if (!pick.value) { pick.focus(); return; }
+    const cardId = OPEN_ID;
+    linkNote.disabled = true;
+    await setNoteLink(pick.value, cardId, true);
+    if (OPEN_ID !== cardId) return;
+    await fillDetailNotes(cardId);
+    document.getElementById("d-note-link").focus();
+    return;
+  }
+
+  const unlink = ev.target.closest("[data-unlink]");
+  if (unlink && OPEN_ID) {
+    const storyId = OPEN_ID;
+    const row = unlink.closest("li");
+    const after = row.nextElementSibling ? row.nextElementSibling.querySelector("[data-unlink]") : null;
+    const nextId = after ? after.dataset.unlink : "";
+    unlink.disabled = true;
+    const done = await setCardStory(unlink.dataset.unlink, "");
+    if (OPEN_ID !== storyId) return;
+    fillStoryCards(storyId);
+    const target = (done && nextId && document.querySelector('#d-story-cards [data-unlink="' + CSS.escape(nextId) + '"]'))
+      || (done ? document.getElementById("d-story-link") : document.querySelector('#d-story-cards [data-unlink="' + CSS.escape(unlink.dataset.unlink) + '"]'));
+    if (target) target.focus();
+    return;
+  }
+
+  const link = ev.target.closest("#d-story-link-go");
+  if (link && OPEN_ID) {
+    const pick = document.getElementById("d-story-link");
+    if (!pick.value) { pick.focus(); return; }
+    const storyId = OPEN_ID;
+    link.disabled = true;
+    await setCardStory(pick.value, storyId);
+    if (OPEN_ID !== storyId) return;
+    fillStoryCards(storyId);
+    document.getElementById("d-story-link").focus();
+    return;
+  }
+
+  const only = ev.target.closest("#d-story-filter");
+  if (only && OPEN_ID) {
+    const storyId = OPEN_ID;
+    if (!await leaveDetailEdits()) return;
+    tstate.story = storyId;
+    closeDetail();
+    renderTasks();
+    document.getElementById("task-story").focus();
+  }
+});
+
+document.getElementById("detail").addEventListener("keydown", ev => {
+  // Enter in a criterion starts the next one rather than saving the card.
+  if (ev.key !== "Enter" || !ev.target.classList.contains("accept-item")) return;
+  ev.preventDefault();
+  addAcceptRow("", true);
+  DETAIL_DIRTY = true;
+});
+
+["input", "change"].forEach(name => {
+  document.getElementById("detail").addEventListener(name, ev => {
+    if (ev.target.id === "d-story-link" || ev.target.id === "d-note-link" || ev.target.id === "d-file") return;
+    if (ev.target.closest("#dform")) DETAIL_DIRTY = true;
+    if (name === "change" && ev.target.id === "d-kind") applyDetailKind();
+  });
+});
+
 document.getElementById("lightbox").addEventListener("click", ev => {
   ev.currentTarget.close();
   ev.currentTarget.innerHTML = "";
@@ -2052,6 +2581,11 @@ document.addEventListener("change", ev => {
     tstate.owner = ev.target.value;
     renderTasks();
   }
+  if (ev.target.id === "task-story") {
+    tstate.story = ev.target.value || "all";
+    renderTasks();
+  }
+  if (ev.target.id === "t-kind") applyComposeKind();
 });
 
 document.addEventListener("input", ev => {
@@ -2112,10 +2646,15 @@ document.addEventListener("submit", async ev => {
     if (!title) return;
     const note = document.getElementById("t-notes").value.trim();
     const outcome = document.getElementById("t-outcome").value.trim();
+    const kind = document.getElementById("t-kind").value;
+    const storyFields = kind === "story"
+      ? {acceptance: document.getElementById("t-accept").value.split("\n").map(x => x.trim()).filter(Boolean)}
+      : {story: document.getElementById("t-story").value};
     try {
       await taskApi("/api/tasks", {
         title: title,
-        kind: document.getElementById("t-kind").value,
+        kind: kind,
+        ...storyFields,
         status: document.getElementById("t-status").value,
         priority: document.getElementById("t-prio").value,
         owner: document.getElementById("t-owner").value,
@@ -2124,7 +2663,7 @@ document.addEventListener("submit", async ev => {
         by: "board"
       });
     } catch (e) { boardNotice("Could not add that task", e.message); return; }
-    ["t-title", "t-notes", "t-outcome", "t-cases", "t-description"].forEach(id => { document.getElementById(id).value = ""; });
+    ["t-title", "t-notes", "t-outcome", "t-cases", "t-description", "t-accept", "t-story"].forEach(id => { document.getElementById(id).value = ""; });
     document.getElementById("task-assist-toggle").checked = false;
     document.getElementById("task-describe").hidden = true;
     document.getElementById("task-followups").hidden = true;
@@ -2140,11 +2679,15 @@ document.addEventListener("submit", async ev => {
   ev.preventDefault();
   const data = new FormData(form);
   const id = OPEN_ID;
+  const kind = data.get("kind");
+  // A story names no story and keeps its criteria; a task or bug keeps its story.
+  const storyFields = kind === "story"
+    ? {story: "", acceptance: acceptValues()} : {story: data.get("story") || ""};
   try {
     await taskApi("/api/tasks/" + encodeURIComponent(id), {
       title: data.get("title"), notes: data.get("notes"), owner: data.get("owner"),
       priority: data.get("priority"), cases: data.get("cases"),
-      kind: data.get("kind"), status: data.get("status"), by: "board"
+      kind: kind, status: data.get("status"), ...storyFields, by: "board"
     });
     await reloadTasks();
     // Re-render rather than close: the point of saving is usually to keep going.
@@ -2172,8 +2715,11 @@ document.addEventListener("click", async ev => {
   const del = ev.target.closest("#detail [data-del]");
   if (!del || !OPEN_ID) return;
   const task = TASKS.find(t => t.id === OPEN_ID);
+  const held = task.kind === "story" ? storyCards(task.id).length : 0;
   if (!await CaddieConfirm.ask({title: "Delete " + task.id + "?",
-      message: [task.title, "Its screenshots go with it."],
+      message: [task.title, "Its screenshots go with it."].concat(held
+        ? [held + " linked card" + (held === 1 ? " stays" : "s stay") +
+           " on the board without a story."] : []),
       confirmLabel: "Delete task", cancelLabel: "Cancel", tone: "danger", focus: "cancel"})) return;
   try {
     await taskApi("/api/tasks/" + encodeURIComponent(task.id) + "/delete", {});
@@ -2214,7 +2760,14 @@ async function boot() {
   if (!want) { try { want = localStorage.getItem("qa-board-tab"); } catch (e) {} }
   // A deep link to a case (#QA-WEB-015) always wins — it is a case, so show cases.
   if (location.hash && location.hash !== "#tasks") want = "qa";
+  if (linkedCard) want = "tasks";
   tabTo(["qa", "tasks", "backlog"].includes(want) ? want : "qa");
+  if (linkedCard) {
+    const wanted = linkedCard.trim().toUpperCase();
+    linkedCard = null;
+    if (TASKS.some(t => t.id === wanted)) openDetail(wanted);
+    else boardNotice(wanted + " is not on the board.");
+  }
   let open = "0";
   try { open = localStorage.getItem("qa-board-filters-open") || "0"; } catch (e) {}
   // The chips already say what is filtering, so the panel only reopens if the
@@ -2384,6 +2937,9 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
     <select id="task-owner" aria-label="Filter tasks by owner">
       <option value="all">All owners</option>
     </select>
+    <select id="task-story" aria-label="Show one story and its cards">
+      <option value="all">All stories</option>
+    </select>
     <div class="grp" aria-label="Task priority">
       <button data-f="tprio" data-v="P0">P0</button>
       <button data-f="tprio" data-v="P1">P1</button>
@@ -2433,9 +2989,13 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
     <div class="fields" id="task-fields">
       <input class="title" id="t-title" placeholder="What needs doing" required
              autocomplete="off" maxlength="200">
-      <select id="t-kind" title="Is this a bug or a task">
+      <select id="t-kind" title="Is this a bug, a task or a story" aria-label="Kind">
         <option value="task">Task</option>
         <option value="bug">Bug</option>
+        <option value="story">Story</option>
+      </select>
+      <select id="t-story" title="The story this belongs to" aria-label="Story">
+        <option value="">No story</option>
       </select>
       <select id="t-status" title="Which column it starts in">
         <option value="todo">To do</option>
@@ -2457,6 +3017,8 @@ def page(catalogue: dict, run: dict, runs: list, report: dict,
         placeholder="Notes &mdash; what the change is"></textarea>
       <textarea id="t-outcome" rows="3" maxlength="3000"
         placeholder="How will you know it works?" aria-label="How will you know it works?"></textarea>
+      <textarea id="t-accept" rows="3" hidden
+        placeholder="Acceptance criteria, one per line" aria-label="Acceptance criteria, one per line"></textarea>
     </div>
   </div>
   <div class="dfoot"><span class="hint">A card goes up before the work starts, not after it turns
@@ -2486,6 +3048,7 @@ const RUN_ID = {js_literal(run["id"])};
 const INITIAL_TAB = {js_literal(initial_tab)};
 const VERIFY = {{note: {js_literal(verify_note)}, bad: {js_bool(verify_bad)}}};
 const TASK_ASSISTANT = {js_literal({"ready": assistant_ready, "label": assistant.get("label", "assistant")})};
+const MAX_ACCEPTANCE = {tasks.MAX_ACCEPTANCE}, MAX_ACCEPTANCE_CHARS = {tasks.MAX_ACCEPTANCE_CHARS};
 let CATALOGUE, ENVIRONMENTS, RUN, HISTORY;
 </script>
 <script src="/question-asker.js"></script>

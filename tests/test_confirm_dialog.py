@@ -18,6 +18,7 @@ DIALOG_CSS = (WEB_DIR / 'confirm-dialog.css').read_text()
 HOME = (WEB_DIR / 'home.html').read_text()
 SCRIPTS = (WEB_DIR / 'scripts.html').read_text()
 SETTINGS = (WEB_DIR / 'settings.html').read_text()
+NOTES = (WEB_DIR / 'notes.html').read_text()
 SERVE = (PACKAGE_DIR / 'serve.py').read_text()
 NATIVE_POPUP = re.compile(r'(?<![\w$.])(?:window\.)?(?:confirm|alert|prompt)\s*\(|window\.(?:confirm|alert|prompt)\b')
 
@@ -48,7 +49,7 @@ class NoNativeConfirmTest(unittest.TestCase):
 
 class SharedAssetsTest(unittest.TestCase):
     def test_every_page_links_the_shared_dialog_once(self):
-        pages = {'home': HOME, 'run': SCRIPTS, 'settings': SETTINGS, 'tasks': tasks_page()}
+        pages = {'home': HOME, 'run': SCRIPTS, 'settings': SETTINGS, 'notes': NOTES, 'tasks': tasks_page()}
         for name, page in pages.items():
             self.assertEqual(1, page.count('<script src="/confirm-dialog.js"></script>'), name)
             self.assertEqual(1, page.count('<link rel="stylesheet" href="/confirm-dialog.css">'), name)
@@ -195,8 +196,9 @@ class CallSiteTest(unittest.TestCase):
 
     def test_tasks_errors_use_the_page_not_a_popup_and_the_run_name_uses_the_prompt_dialog(self):
         source = (PACKAGE_DIR / 'board.py').read_text()
-        # One definition and eleven former alert sites.
-        self.assertEqual(12, source.count('boardNotice('))
+        # One definition, eleven former alert sites, the story link/unlink helper,
+        # the note link/unlink helper and the ?card= link to a card that is gone.
+        self.assertEqual(15, source.count('boardNotice('))
         self.assertIn('CaddieConfirm.prompt({', source)
         self.assertIn('title: "Name this run"', source)
         self.assertIn('validate: value => value ? "" : "Give the run a name."', source)

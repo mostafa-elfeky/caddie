@@ -4,7 +4,7 @@
     python3 src/caddie serve            # http://localhost:7777
     python3 src/caddie serve --port 8888 --no-open
 
-Seven pages, one process:
+Eight pages, one process:
 
     /            home — what is up, what ran, the rules worth remembering
     /scripts     the script runner: click one, watch it stream
@@ -13,6 +13,7 @@ Seven pages, one process:
     /logs        what the servers said — production's fetched JSON and the
                  local containers, which is what the ELK stack used to be for
     /docs        the project's configured Markdown documentation, read-only
+    /notes       notes, each optionally linked to the cards it is about
 
 They used to be two servers on two ports, which meant two places to look and
 two answers to "where does this stand". Everything the tool knows about a
@@ -51,7 +52,8 @@ from . import health  # noqa: E402
 from . import docs  # noqa: E402
 from . import logs  # noqa: E402
 from . import nav  # noqa: E402
-from . import approvals  # noqa: E402
+from . import notes  # noqa: E402
+from . import schedule  # noqa: E402
 from . import project
 from . import project_registry
 from . import project_transport
@@ -67,6 +69,7 @@ from . import agent
 from . import advisor
 from . import integrations
 from . import task_draft
+from . import capture
 from . import policy
 from . import supervised
 from . import WEB_DIR
@@ -80,7 +83,7 @@ HOME_FILE = os.path.join(HERE, "home.html")
 SCRIPTS_FILE = os.path.join(HERE, "scripts.html")
 LOGS_FILE = os.path.join(HERE, "logs.html")
 DOCS_FILE = os.path.join(HERE, "docs.html")
-APPROVALS_FILE = os.path.join(HERE, "approvals.html")
+NOTES_FILE = os.path.join(HERE, "notes.html")
 DIAGRAM_VIEWER_CSS = os.path.join(HERE, "diagram-viewer.css")
 DIAGRAM_VIEWER_JS = os.path.join(HERE, "diagram-viewer.js")
 PAGES_DIR = runner.PAGES_DIR
@@ -237,6 +240,46 @@ class _TaskDraftAgentCall:
         self.adapter.cancel()
 
 
+class _CaptureRouteAgentCall:
+    """Voice or typed capture routed into reviewed items on the same transport.
+
+    Routing never fails outward: an unavailable assistant, an error or a reply
+    that does not fit the schema all end in the same event, carrying the
+    transcript as one note, so nothing the person said is lost."""
+    def __init__(self, text, context=None, unavailable=''):
+        self.id = secrets.token_urlsafe(18)
+        self.created = time.time()
+        self.session_id = None
+        self.events = []
+        self.done = False
+        self.condition = threading.Condition()
+        self.adapter = agent.CallControl()
+        self.text = text if isinstance(text, str) else ''
+        self.context = context if isinstance(context, dict) else {}
+        self.unavailable = unavailable
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        if self.unavailable:
+            event = {'type':'capture_route','route':capture.fallback(self.text,self.context,self.unavailable)}
+        else:
+            try:
+                event = {'type':'capture_route','route':capture.route(self.text,self.context,control=self.adapter)}
+            except Exception as exc:
+                if self.adapter.cancelled.is_set():
+                    event = {'type':'error','message':'Cancelled'}
+                else:
+                    reason = agent._error_message(str(exc),'The assistant could not sort this out')
+                    event = {'type':'capture_route','route':capture.fallback(self.text,self.context,reason)}
+        with self.condition:
+            self.events.append(event)
+            self.done = True
+            self.condition.notify_all()
+
+    def cancel(self):
+        self.adapter.cancel()
+
+
 AGENT_CALLS = {}
 AGENT_CALLS_LOCK = threading.Lock()
 
@@ -244,8 +287,20 @@ AGENT_CALLS_LOCK = threading.Lock()
 def _start_agent_call(body):
     architecture = body.get('purpose') == 'architecture_analysis'
     task_drafting = body.get('purpose') in {'task_draft','task_redraft'}
-    client = project.assistant_client() if architecture or task_drafting else body.get('client')
+    capturing = body.get('purpose') == 'capture_route'
+    client = project.assistant_client() if architecture or task_drafting or capturing else body.get('client')
     state = next((item for item in integrations.state()['clients'] if item['id'] == client), None)
+    if capturing:
+        text = console_app.w.clean(body.get('text') if isinstance(body.get('text'), str) else '', capture.TEXT_LIMIT)
+        if not text:
+            raise ValueError('Say or type something to capture first')
+        label = 'Codex' if client == 'codex' else 'Claude Code'
+        unavailable = ('' if state and state['available'] and state['authenticated'] else
+                       label + (' is not signed in' if state and state['available'] else ' is not installed'))
+        call = _CaptureRouteAgentCall(text, body.get('context'), unavailable)
+        with AGENT_CALLS_LOCK:
+            AGENT_CALLS[call.id] = call
+        return call
     if not state or not state['available']:
         raise ValueError(('Codex' if client == 'codex' else 'Claude Code') +
                          ' is not installed; install and authenticate the CLI first')
@@ -323,11 +378,12 @@ def _tasks_csv(data: dict) -> bytes:
     """One row per task — the shape a spreadsheet or a status mail wants."""
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(["id", "kind", "status", "archived", "priority", "title", "owner", "cases",
+    writer.writerow(["id", "kind", "story", "status", "archived", "priority", "title", "owner", "cases",
                      "screenshots", "created", "updated", "notes"])
     for task in data.get("tasks", []):
         writer.writerow([
-            task.get("id", ""), task.get("kind", "task"), task.get("status", ""),
+            task.get("id", ""), task.get("kind", "task"), task.get("story", ""),
+            task.get("status", ""),
             task.get("archived", False),
             task.get("priority", ""), task.get("title", ""), task.get("owner", ""),
             " ".join(task.get("cases", [])), len(tasks.shots_for(task.get("id", ""))),
@@ -407,6 +463,7 @@ def qa_next(requested: str | None = None) -> dict:
         "open_count": len(cards),
         "cards": [{
             "id": t["id"], "kind": t.get("kind", "task"),
+            "story": t.get("story", ""),
             "status": t["status"], "priority": t.get("priority", ""),
             "title": t["title"], "owner": t.get("owner", ""),
             "cases": t.get("cases") or [],
@@ -517,7 +574,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/api/folders':
                 return self._json(folder_browser.folders((query.get('path') or [''])[0]))
             if path in {'/folder-picker.js', '/folder-picker.css', '/team.js', '/team.css',
-                        '/confirm-dialog.js', '/confirm-dialog.css'}:
+                        '/confirm-dialog.js', '/confirm-dialog.css',
+                        '/voice-capture.js', '/voice-capture.css', '/voice-worker.js'}:
                 kind = 'text/javascript' if path.endswith('.js') else 'text/css'
                 return self._file(os.path.join(HERE, path[1:]), kind + '; charset=utf-8')
             if path == '/studio':
@@ -577,8 +635,8 @@ class Handler(BaseHTTPRequestHandler):
             if path in ("/docs", "/docs/"):
                 return self._page(DOCS_FILE, "docs", env)
 
-            if path in ("/approvals", "/approvals/"):
-                return self._page(APPROVALS_FILE, "approvals", env)
+            if path in ("/notes", "/notes/"):
+                return self._page(NOTES_FILE, "notes", env)
 
             if path in ("/qa", "/qa/", "/tasks", "/tasks/", "/backlog", "/backlog/"):
                 catalogue = build.read()
@@ -673,6 +731,14 @@ class Handler(BaseHTTPRequestHandler):
                 if not run:
                     return self._error(404, "no such run")
                 return self._stream(run)
+
+            # A run this process no longer holds (it finished before a
+            # restart, or the scheduler ran it unattended): its log file.
+            if path == "/api/scripts/log":
+                text = runner.saved_log((query.get("run") or [""])[0])
+                if text is None:
+                    return self._error(404, "no such run")
+                return self._send(200, text.encode("utf-8"), "text/plain; charset=utf-8")
             if path == "/api/agent/stream":
                 call_id = (query.get("call") or [""])[0]
                 with AGENT_CALLS_LOCK:
@@ -762,25 +828,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error(404, f"no task named {task_id}")
                 return self._json(task)
 
-            # -- approvals --------------------------------------------------
-            if path == "/api/approvals":
-                return self._json(approvals.state())
-            if path.startswith("/api/approvals/jobs/") and path.endswith("/log"):
+            # -- notes ------------------------------------------------------
+            if path == "/api/notes":
+                return self._json(notes.list_notes((query.get("card") or [""])[0]))
+
+            if path.startswith("/api/notes/"):
                 try:
-                    text = approvals.job_log(path[len("/api/approvals/jobs/"):-len("/log")])
-                except ValueError as exc:
-                    return self._error(404, str(exc))
-                return self._send(200, text.encode("utf-8"), "text/plain; charset=utf-8")
-            if path.startswith("/api/approvals/") and "/assets/" in path:
-                item_id, _, name = path[len("/api/approvals/"):].partition("/assets/")
-                try:
-                    image = approvals.asset_path(item_id, unquote(name))
-                except ValueError as exc:
-                    return self._error(404, str(exc))
-                return self._send(200, image.read_bytes(), approvals.IMAGE_TYPES[image.suffix.lower()])
-            if path.startswith("/api/approvals/"):
-                try:
-                    return self._json(approvals.get(path[len("/api/approvals/"):]))
+                    return self._json(notes.get(path[len("/api/notes/"):]))
                 except ValueError as exc:
                     return self._error(404, str(exc))
 
@@ -843,6 +897,20 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error(400, note)
                 return self._json({"run": run.meta(), "note": note})
 
+            # Pause, resume or (the person only) change an automatic script's clock.
+            if path == "/api/scripts/schedule":
+                script_id = body.get("script") or ""
+                action = body.get("action")
+                if action in ("pause", "resume"):
+                    schedule.set_enabled(script_id, action == "resume", actor)
+                elif action == "edit":
+                    schedule.edit(script_id, body.get("text"), actor)
+                else:
+                    return self._error(400, "action must be pause, resume or edit")
+                entry = next((item for item in runner.state(include_runs=False)["scripts"]
+                              if item["id"] == script_id), None)
+                return self._json({"ok": True, "script": entry})
+
             if path == "/api/scripts/stop":
                 with runner.RUNS_LOCK:
                     run = runner.RUNS.get(body.get("run"))
@@ -903,6 +971,7 @@ class Handler(BaseHTTPRequestHandler):
                         body.get("notes", ""), body.get("owner", ""),
                         body.get("priority", ""), body.get("cases"), body.get("by", "board"),
                         body.get("kind", "task"), body.get("sprint"),
+                        body.get("story"), body.get("acceptance"),
                     )
                 except ValueError as exc:
                     return self._error(400, str(exc))
@@ -941,7 +1010,7 @@ class Handler(BaseHTTPRequestHandler):
                 # Absent keys are left alone, so the board can send one field.
                 fields = {k: body[k] for k in
                           ("title", "status", "notes", "owner", "priority", "cases", "kind",
-                           "archived", "sprint")
+                           "archived", "sprint", "story", "acceptance")
                           if k in body}
                 try:
                     return self._json(tasks.update(rest, body.get("by", "board"), **fields))
@@ -949,32 +1018,54 @@ class Handler(BaseHTTPRequestHandler):
                     code = 404 if str(exc).startswith("no task") else 400
                     return self._error(code, str(exc))
 
-            # -- approvals --------------------------------------------------
-            # An assistant may create a draft; every other change, and above
-            # all approve, is the person's (approvals enforces actor == user).
-            if path == "/api/approvals":
-                return self._json(approvals.create(
-                    body.get("kind", ""), body.get("variants"), title=body.get("title", ""),
-                    assets=body.get("assets"), channels=body.get("channels"), notes=body.get("notes", ""),
-                    # An assistant's draft always records "agent": a self-chosen name is not an identity.
-                    meta=body.get("meta"), created_by="user" if actor == "user" else "agent"))
-            if path == "/api/approvals/prepare":
-                return self._json(approvals.prepare(body.get("kind", ""), actor, body.get("focus", "")))
-            if path.startswith("/api/approvals/"):
-                item_id, _, verb = path[len("/api/approvals/"):].partition("/")
-                if verb == "approve":
-                    return self._json(approvals.approve(item_id, actor, body.get("channels")))
-                if verb == "reject":
-                    return self._json(approvals.reject(item_id, actor, body.get("reason", "")))
-                if verb == "retry":
-                    return self._json(approvals.retry_channel(item_id, actor, body.get("channel", "")))
-                if verb == "revise":
-                    return self._json(approvals.revise(item_id, actor, body.get("comment", "")))
-                if verb == "":
-                    return self._json(approvals.edit(item_id, actor, title=body.get("title"),
-                                                     variants=body.get("variants"),
-                                                     channels=body.get("channels")))
-                return self._error(404, f"no route for {path}")
+            # -- capture ----------------------------------------------------
+            # Voice and typed capture write only after the person's preview,
+            # and only from the page: an assistant with a valid credential may
+            # neither create through it nor spend the speech endpoint's key.
+            if path in ("/api/capture/create", "/api/capture/transcribe"):
+                if actor != "user":
+                    return self._error(403, "Only the person in the console may capture")
+            if path == "/api/capture/create":
+                return self._json(capture.create(body.get("items"), body.get("source", "typed"), actor))
+            if path == "/api/capture/transcribe":
+                raw = str(body.get("audio") or "")
+                mime = str(body.get("type") or "")
+                if raw.startswith("data:") and "," in raw:
+                    header, raw = raw.split(",", 1)
+                    mime = mime or header[5:].split(";", 1)[0]
+                try:
+                    audio = base64.b64decode(raw, validate=True)
+                except (ValueError, TypeError):
+                    return self._error(400, "audio must be base64 or a data: URL")
+                return self._json(capture.transcribe(audio, mime, body.get("endpoint", "")))
+
+            # -- notes ------------------------------------------------------
+            # Written from the page only: an assistant reads notes (console_read)
+            # but never writes them, even with its own valid credential.
+            if path == "/api/notes" or path.startswith("/api/notes/"):
+                if actor != "user":
+                    return self._error(403, "Only the person in the console may change notes")
+            if path == "/api/notes":
+                return self._json(notes.create(body.get("title"), body.get("body", ""),
+                                               body.get("cards"), body.get("source", "typed")))
+
+            if path.startswith("/api/notes/"):
+                rest = path[len("/api/notes/"):]
+                try:
+                    if rest.endswith("/delete"):
+                        note_id = rest[: -len("/delete")]
+                        if not notes.delete(note_id):
+                            return self._error(404, f"no note named {note_id}")
+                        return self._json({"deleted": note_id})
+                    if rest.endswith("/task"):
+                        return self._json(notes.to_task(rest[: -len("/task")]))
+                    # Absent keys are left alone, as for a task.
+                    fields = {k: body[k] for k in ("title", "body", "cards", "link", "unlink")
+                              if k in body}
+                    return self._json(notes.update(rest, **fields))
+                except ValueError as exc:
+                    code = 404 if str(exc).startswith("no note") else 400
+                    return self._error(code, str(exc))
 
             return self._error(404, f"no route for {path}")
         except (ValueError, PermissionError) as exc:
@@ -1103,6 +1194,8 @@ def main():
     except OSError as exc:
         parser.error(f'Cannot open local port {args.port}: {exc}. Open the existing console or choose another --port.')
     server.daemon_threads = True
+    # Automatic scripts run on this process's clock, alongside the page.
+    schedule.start()
     registered = project_registry.register_running(project.ROOT, args.port, args.socket)
     url = project_registry.project_url(registered).rstrip('/') if args.socket else "http://localhost:%d" % args.port
     print("console   →  %s   (/scripts · /qa · /tasks · /docs · /logs)" % url)

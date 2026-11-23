@@ -101,6 +101,13 @@ CSS = """
 
 /* --- where you are --- */
 .cnav .tabs{display:flex;align-items:stretch;gap:2px;min-width:0}
+/* If the tabs ever get less room than they need — a long project name in a
+   band the steps below did not plan for — they scroll inside their own strip
+   rather than painting over the clock or the controls, and the page itself
+   never scrolls sideways. At the planned sizes they all fit and nothing scrolls. */
+.cnav .tabs{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+  -webkit-overflow-scrolling:touch;overscroll-behavior-inline:contain}
+.cnav .tabs::-webkit-scrollbar{display:none}
 .cnav .tabs a{position:relative;display:flex;align-items:center;padding:0 13px;
   font-size:14px;font-weight:500;color:var(--cnav-dim);text-decoration:none;
   white-space:nowrap;transition:color .13s ease}
@@ -124,9 +131,17 @@ CSS = """
 @keyframes cnav-pulse{0%,100%{opacity:1}50%{opacity:.22}}
 
 /* --- the seam between the two halves --- */
-.cnav .tick{align-self:center;margin-inline-start:auto;
+/* The clock gets only the space the tabs leave over (flex-basis 0), never the
+   tabs' own: a tab is a place, the clock is confirmation. When that space is
+   narrower than the text, the text wraps onto a second line the bar clips, so
+   it disappears whole instead of overlapping the last tab or showing "upd…".
+   The ::before is a full-height, zero-width first item that holds line one;
+   the row gap keeps a tall glyph of the wrapped line from peeking over the edge. */
+.cnav .tick{align-self:stretch;flex:1 1 0;min-width:0;height:100%;overflow:hidden;
+  display:flex;flex-wrap:wrap;row-gap:24px;justify-content:flex-end;align-items:center;
   font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--cnav-faint);
   white-space:nowrap;font-variant-numeric:tabular-nums}
+.cnav .tick::before{content:"";width:0;height:100%}
 .cnav .tick:empty{display:none}
 .cnav .refresh{box-sizing:border-box;align-self:center;width:30px;min-width:30px;
   height:30px;min-height:30px;
@@ -188,14 +203,22 @@ CSS = """
    printing itself across the tabs. It sheds one thing at a time now, least
    important first, and nothing overlaps or overflows at any width.
 
-   First to go: the clock. The refresh control beside it stays, and that is the
-   one you act on; the seconds are only ever confirmation. */
+   The steps are sized for eight tabs and a project name at its 200px cap
+   (measured: the bar needs 1307px + the name at full size, counting the
+   clock's gap, 1025px + the name after the second step, 833px + the name
+   after the third, about 742px + the name after the fourth), so each step
+   begins where the one above it would stop fitting. Below about 800px a long
+   name leaves the tabs scrolling in their strip, as they do on a phone.
+
+   First to go: the clock, on its own as soon as the tabs need its room (see
+   `.tick`), and always below 1340px. The refresh control beside it stays, and
+   that is the one you act on; the seconds are only ever confirmation. */
 @media (max-width:1340px){
   .cnav .tick{display:none}
   .cnav .tick+.refresh{margin-inline-start:auto}
 }
 /* Then the two words that are not the name, and the assistant's label. */
-@media (max-width:1150px){
+@media (max-width:1510px){
   .cnav .cnav-in{gap:16px;padding:0 20px}
   .cnav .brand span{display:none}
   .cnav .tabs a{padding:0 10px}
@@ -204,11 +227,20 @@ CSS = """
 }
 /* Then the environment names. The switch keeps its two lit dots and its colour,
    which is what carries "you are pointed at production". */
-@media (max-width:940px){
+@media (max-width:1224px){
   .cnav .cnav-in{gap:14px;padding:0 12px}
   .cnav .tabs a{padding:0 9px;font-size:13px}
   .cnav .envsw a{padding:6px 9px}
   .cnav .envsw a span{display:none}
+}
+/* Then the picker's words; its icon and accessible name stay. */
+@media (max-width:1032px){
+  .cnav .project-picker>summary>span{display:none}
+  .cnav .brand b{max-width:110px}
+}
+@media (max-width:860px){
+  .cnav .tabs a{padding:0 7px;font-size:12.5px}
+  .cnav .brand b{max-width:90px}
 }
 @media (max-width:620px){
   .cnav .cnav-in{gap:6px}
@@ -217,11 +249,8 @@ CSS = """
   .cnav .project-panel{position:fixed;inset-inline:12px;top:calc(var(--cnav-h) + 8px);width:auto}
   .cnav .tabs a{padding:0 7px;font-size:12.5px}
   .cnav .envsw a{padding:6px}
-  /* Below this the eight tabs do not fit at any padding. They scroll inside
-     their own strip; the page itself never scrolls sideways. */
-  .cnav .tabs{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
-    -webkit-overflow-scrolling:touch;overscroll-behavior-inline:contain}
-  .cnav .tabs::-webkit-scrollbar{display:none}
+  /* Below this the eight tabs do not fit at any padding and scroll in their
+     strip (the rule beside `.tabs` above). */
 }
 @media (max-width:520px){
   .cnav .brand b{display:none}
@@ -321,24 +350,14 @@ ITEMS = [
     ("/skills", "Skills", "skills"),
     ("/qa", "QA cases", "qa"),
     ("/tasks", "Tasks", "tasks"),
+    ("/notes", "Notes", "notes"),
     ("/docs", "Docs", "docs"),
     ("/logs", "Logs", "logs"),
 ]
 
-# Tabs a project has only when it uses the feature. Approvals appears once the
-# project declares what can be approved (.console/approvals/config.json); most
-# projects never do, and an empty tab would be a place with nothing in it.
-OPTIONAL_ITEMS = [
-    ("/approvals", "Approvals", "approvals"),
-]
-
-
 def items() -> list:
-    """The tabs this project shows: ITEMS, plus the optional ones it has switched on."""
-    from . import approvals
-    extra = [item for item in OPTIONAL_ITEMS if item[2] != "approvals" or approvals.configured()]
-    position = next(i for i, item in enumerate(ITEMS) if item[2] == "tasks") + 1
-    return ITEMS[:position] + extra + ITEMS[position:]
+    """The tabs this project shows."""
+    return list(ITEMS)
 
 
 # The pages the switch actually changes. Home shows one environment's services
@@ -419,7 +438,7 @@ def bar(active: str, repo: str = "", env: str = DEFAULT_ENV) -> str:
         '</div></details></div>' %
         (html.escape(project.NAME),html.escape(os.environ.get('CADDIE_HUB_URL','http://localhost:7777/').rstrip('/') + '/projects',quote=True)))
     dialog=''
-    page_label=next((label for _,label,key in ITEMS + OPTIONAL_ITEMS if key==active),'Settings' if active=='settings' else active.title())
+    page_label=next((label for _,label,key in ITEMS if key==active),'Settings' if active=='settings' else active.title())
     dock=(
         '<aside class="assistant-dock" id="assistant-dock" hidden aria-label="Assistant">'
         '<div class="assistant-dock-head"><div class="assistant-dock-identity"><strong id="assistant-name">Assistant</strong>'
@@ -427,6 +446,11 @@ def bar(active: str, repo: str = "", env: str = DEFAULT_ENV) -> str:
         '<span class="assistant-dock-page">%s</span><button class="assistant-dock-close" type="button">Close</button></div>'
         '<div class="assistant-dock-messages" id="assistant-messages" role="log" aria-live="polite"></div>'
         '<div class="assistant-dock-state" id="assistant-state"></div><div id="assistant-entry"></div></aside>' % html.escape(page_label))
+    # Voice capture: a button fixed bottom-right on every project page. The
+    # page key tells the router where the person was when they spoke.
+    capture = (
+        '<link rel="stylesheet" href="/voice-capture.css">'
+        '<script src="/voice-capture.js" defer data-page="%s"></script>' % html.escape(active, quote=True))
     return (
         '<header class="cnav%s"><div class="cnav-in">'
         '%s'
@@ -441,11 +465,11 @@ def bar(active: str, repo: str = "", env: str = DEFAULT_ENV) -> str:
         '<svg viewBox="0 0 24 24" aria-hidden="true">%s</svg><span>Assistant</span></button>'
         '<a class="settings%s" href="/settings%s" aria-label="Settings" title="Settings">'
         '<svg viewBox="0 0 24 24" aria-hidden="true">%s</svg></a>'
-        "</div></header>%s%s%s" % (
+        "</div></header>%s%s%s%s" % (
             " prod" if env == "Production" else "",
             picker, links, swclass, swtitle, switch, icons.GLYPHS["connect"],
             " on" if active == "settings" else "", suffix, icons.GLYPHS["settings"],
-            dialog, dock, icons.SCRIPT + SCRIPT)
+            dialog, dock, icons.SCRIPT + SCRIPT, capture)
     )
 
 
@@ -502,6 +526,14 @@ SCRIPT = """
     to.searchParams.set('env', a.dataset.env.toLowerCase());
     a.href = to.toString();
   });
+})();
+// When the tab strip has to scroll, start it with this page's tab in view.
+(function () {
+  var strip = document.querySelector('.cnav .tabs');
+  var on = strip && strip.querySelector('a.on');
+  if (!on || strip.scrollWidth <= strip.clientWidth) return;
+  var a = on.getBoundingClientRect(), box = strip.getBoundingClientRect();
+  strip.scrollLeft += (a.left + a.width / 2) - (box.left + box.width / 2);
 })();
 (function () {
   var button = document.getElementById('console-refresh');

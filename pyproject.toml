@@ -21,4 +21,4 @@ packages = ["caddie"]
 include-package-data = false
 
 [tool.setuptools.package-data]
-caddie = ["web/*.html", "web/*.css", "web/*.js", "bundled_skills/**/*"]
+caddie = ["web/*.html", "web/*.css", "web/*.js", "bundled_skills/**/*", "e2e_executor.mjs"]

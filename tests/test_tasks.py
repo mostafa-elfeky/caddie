@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import io
 import json
 import multiprocessing
+import sqlite3
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from caddie import board_store
+from caddie import task as task_cli
 from caddie import tasks
 from caddie import PACKAGE_DIR
 
@@ -40,6 +44,20 @@ def _create_from_process(backend: str, root: str, number: int) -> None:
     tasks.BOARD_DIR = board
     tasks.SHOTS = board / "shots"
     tasks.create(f"concurrent {number}")
+
+
+class McpCardLineTest(unittest.TestCase):
+    def test_board_lines_show_the_whole_kind_and_the_story_link(self) -> None:
+        from caddie import mcp_server
+        story = mcp_server._card_line({"id": "T-0001", "status": "todo", "kind": "story",
+                                       "title": "Sign-in"}, {"T-0001": (1, 2)})
+        self.assertIn(" story ", story)
+        self.assertNotIn(" stor ", story)
+        self.assertIn("1 of 2 done", story)
+        bug = mcp_server._card_line({"id": "T-0002", "status": "todo", "kind": "bug",
+                                     "title": "Login fails", "story": "T-0001"})
+        self.assertIn(" bug ", bug)
+        self.assertIn("story T-0001", bug)
 
 
 class BoardCase(unittest.TestCase):
@@ -242,6 +260,202 @@ class BoardCase(unittest.TestCase):
         cards = Path(self.temp.name) / "cards"
         self.assertEqual({"T-0001.json", "T-0002.json", "T-0003.json"},
                          {p.name for p in cards.glob("*.json")})
+
+    # -- stories ---------------------------------------------------------------
+
+    def test_a_story_is_a_kind_with_acceptance_criteria(self) -> None:
+        story = tasks.create("Checkout works offline", kind="story",
+                             notes="As a shopper I want ... so that ...",
+                             acceptance=["  Cart survives a reload ", "", "Pay later is offered"])
+        self.assertEqual("story", story["kind"])
+        self.assertEqual(["Cart survives a reload", "Pay later is offered"], story["acceptance"])
+        self.assertNotIn("story", story)
+        task = tasks.create("Cache the cart")
+        self.assertEqual("", task["story"])
+        self.assertNotIn("acceptance", task)
+
+        summary = tasks.payload()["summary"]
+        self.assertEqual({"bug": 0, "task": 1, "story": 1}, summary["kinds"])
+        self.assertEqual({"bug": 0, "task": 1, "story": 1},
+                         tasks.overview()["summary"]["kinds"])
+
+        edited = tasks.update(story["id"], acceptance=["Only this one"])
+        self.assertEqual(["Only this one"], edited["acceptance"])
+        with self.assertRaisesRegex(ValueError, "only a story has acceptance"):
+            tasks.update(task["id"], acceptance=["nope"])
+        with self.assertRaisesRegex(ValueError, "at most %d" % tasks.MAX_ACCEPTANCE):
+            tasks.update(story["id"], acceptance=["x"] * (tasks.MAX_ACCEPTANCE + 1))
+        with self.assertRaisesRegex(ValueError, "%d characters" % tasks.MAX_ACCEPTANCE_CHARS):
+            tasks.update(story["id"], acceptance=["y" * (tasks.MAX_ACCEPTANCE_CHARS + 1)])
+        with self.assertRaisesRegex(ValueError, "list"):
+            tasks.update(story["id"], acceptance="one line")
+        # Criteria are text: a null or a number is refused, not stored as "None" or "1".
+        with self.assertRaisesRegex(ValueError, "must be text"):
+            tasks.update(story["id"], acceptance=[1, None, "ok"])
+        with self.assertRaisesRegex(ValueError, "must be text"):
+            tasks.create("Numbers", kind="story", acceptance=["ok", None])
+        self.assertNotIn("Numbers", [t["title"] for t in tasks.read()["tasks"]])
+        # A refused edit changes nothing.
+        self.assertEqual(["Only this one"],
+                         {t["id"]: t for t in tasks.read()["tasks"]}[story["id"]]["acceptance"])
+
+    def test_tasks_and_bugs_link_to_an_existing_story_and_unlink_with_empty(self) -> None:
+        story = tasks.create("Sign-in", kind="story")
+        task = tasks.create("Login form", story=story["id"].lower())
+        self.assertEqual(story["id"], task["story"])
+        bug = tasks.create("Crash on submit", kind="bug")
+        self.assertEqual(story["id"], tasks.update(bug["id"], story=story["id"])["story"])
+        self.assertEqual("", tasks.update(bug["id"], story="")["story"])
+        # Leaving the field out leaves the link alone.
+        self.assertEqual(story["id"], tasks.update(task["id"], title="Login form v2")["story"])
+
+    def test_a_link_must_name_an_existing_story(self) -> None:
+        story = tasks.create("Sign-in", kind="story")
+        task = tasks.create("Plain task")
+        with self.assertRaisesRegex(ValueError, "no story named T-0099"):
+            tasks.create("orphan", story="T-0099")
+        with self.assertRaisesRegex(ValueError, "is not a story"):
+            tasks.create("linked to a task", story=task["id"])
+        with self.assertRaisesRegex(ValueError, "no story named T-0099"):
+            tasks.update(task["id"], story="T-0099")
+        with self.assertRaisesRegex(ValueError, "is not a story"):
+            tasks.update(story["id"], kind="task", story=task["id"])
+        self.assertEqual(2, len(tasks.read()["tasks"]), "a refused create still wrote a card")
+
+    def test_a_story_cannot_belong_to_a_story(self) -> None:
+        epic = tasks.create("Sign-in", kind="story")
+        with self.assertRaisesRegex(ValueError, "cannot belong to another story"):
+            tasks.create("Sub-story", kind="story", story=epic["id"])
+        other = tasks.create("Profile", kind="story")
+        with self.assertRaisesRegex(ValueError, "cannot belong to another story"):
+            tasks.update(other["id"], story=epic["id"])
+        # A linked task cannot become a story while it still names one.
+        task = tasks.create("Login form", story=epic["id"])
+        with self.assertRaisesRegex(ValueError, "cannot belong to another story"):
+            tasks.update(task["id"], kind="story")
+        promoted = tasks.update(task["id"], kind="story", story="")
+        self.assertEqual("story", promoted["kind"])
+        self.assertNotIn("story", promoted)
+
+    def test_a_story_with_cards_keeps_its_kind_until_they_are_unlinked(self) -> None:
+        story = tasks.create("Sign-in", kind="story")
+        child = tasks.create("Login form", story=story["id"])
+        with self.assertRaisesRegex(ValueError, "1 linked card"):
+            tasks.update(story["id"], kind="task")
+        tasks.update(child["id"], story="")
+        self.assertEqual("task", tasks.update(story["id"], kind="task")["kind"])
+
+    def test_a_story_made_a_task_or_bug_drops_its_acceptance(self) -> None:
+        story = tasks.create("Sign-in", kind="story", acceptance=["A person signs in"])
+        made = tasks.update(story["id"], kind="bug")
+        self.assertNotIn("acceptance", made)
+        stored = {t["id"]: t for t in tasks.read()["tasks"]}[story["id"]]
+        self.assertNotIn("acceptance", stored)
+        # Made a story again, it starts with no criteria rather than the old ones.
+        self.assertEqual([], tasks.update(story["id"], kind="story")["acceptance"])
+
+    def _forget_the_mark(self) -> None:
+        """Make the board look like one written before ids had a high-water mark."""
+        if isinstance(tasks.STORAGE, board_store.FileStore):
+            path = Path(self.temp.name) / "meta.json"
+            meta = json.loads(path.read_text())
+            meta.pop("last_id", None)
+            path.write_text(json.dumps(meta))
+        else:
+            conn = sqlite3.connect(str(tasks.STORAGE.path))
+            with conn:
+                conn.execute("DELETE FROM meta WHERE key='last_id'")
+            conn.close()
+        self.assertEqual(0, tasks.STORAGE.last_id())
+
+    def test_a_deleted_cards_id_is_never_handed_out_again(self) -> None:
+        first = tasks.create("one")
+        second = tasks.create("two")
+        self.assertEqual(2, tasks.STORAGE.last_id())
+        self.assertTrue(tasks.delete(second["id"]))
+        third = tasks.create("three")
+        self.assertEqual("T-0003", third["id"])
+        tasks.delete(third["id"])
+        tasks.delete(first["id"])
+        self.assertEqual([], tasks.read()["tasks"])
+        self.assertEqual("T-0004", tasks.create("four")["id"])
+        self.assertEqual(4, tasks.STORAGE.last_id())
+        # The mark is board data, not a field of the board's public shape.
+        self.assertNotIn("last_id", tasks.read())
+        if isinstance(tasks.STORAGE, board_store.FileStore):
+            meta = Path(self.temp.name) / "meta.json"
+            self.assertEqual(4, json.loads(meta.read_text())["last_id"])
+            # Only a new card moves it, so editing work does not touch meta.json.
+            before = meta.read_bytes(), meta.stat().st_mtime_ns
+            tasks.update("T-0004", status="doing")
+            self.assertEqual(before, (meta.read_bytes(), meta.stat().st_mtime_ns))
+
+    def test_a_board_without_the_mark_keeps_working_and_gains_it(self) -> None:
+        tasks.create("one")
+        tasks.create("two")
+        self._forget_the_mark()
+        # Falls back to the highest live id, as boards always did.
+        self.assertEqual("T-0003", tasks.create("three")["id"])
+        self.assertEqual(3, tasks.STORAGE.last_id())
+        # Deleting the highest card of a board with no mark still records it.
+        self._forget_the_mark()
+        tasks.delete("T-0003")
+        self.assertEqual(3, tasks.STORAGE.last_id())
+        self.assertEqual("T-0004", tasks.create("four")["id"])
+
+    def test_a_damaged_mark_is_ignored_rather_than_trusted(self) -> None:
+        tasks.create("one")
+        if isinstance(tasks.STORAGE, board_store.FileStore):
+            path = Path(self.temp.name) / "meta.json"
+            meta = json.loads(path.read_text())
+            meta["last_id"] = "not a number"
+            path.write_text(json.dumps(meta))
+        else:
+            conn = sqlite3.connect(str(tasks.STORAGE.path))
+            with conn:
+                conn.execute("UPDATE meta SET value='-7' WHERE key='last_id'")
+            conn.close()
+        self.assertEqual(0, tasks.STORAGE.last_id())
+        self.assertEqual("T-0002", tasks.create("two")["id"])
+
+    def test_deleting_a_story_unlinks_its_cards_and_keeps_them(self) -> None:
+        story = tasks.create("Sign-in", kind="story")
+        task = tasks.create("Login form", story=story["id"])
+        bug = tasks.create("Crash on submit", kind="bug", story=story["id"])
+        loose = tasks.create("Unrelated")
+        self.assertTrue(tasks.delete(story["id"]))
+        by_id = {t["id"]: t for t in tasks.read()["tasks"]}
+        self.assertEqual({task["id"], bug["id"], loose["id"]}, set(by_id))
+        self.assertEqual("", by_id[task["id"]]["story"])
+        self.assertEqual("", by_id[bug["id"]]["story"])
+        self.assertEqual("", by_id[loose["id"]]["story"])
+
+    def test_the_cli_adds_a_story_and_links_a_task_to_it(self) -> None:
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(0, task_cli.main(["add", "Sign-in", "--kind", "story",
+                                               "--accept", "A person signs in", "--by", "test"]))
+            story = tasks.read()["tasks"][0]
+            self.assertEqual(0, task_cli.main(["add", "Login form", "--story", story["id"]]))
+            child = tasks.read()["tasks"][1]
+            self.assertIn("(story %s)" % story["id"], out.getvalue())
+            self.assertEqual(0, task_cli.main(["edit", child["id"], "--story", ""]))
+        self.assertEqual(["A person signs in"], story["acceptance"])
+        self.assertEqual("", {t["id"]: t for t in tasks.read()["tasks"]}[child["id"]]["story"])
+        err = io.StringIO()
+        with redirect_stderr(err):
+            self.assertEqual(1, task_cli.main(["add", "Orphan", "--story", "T-0099"]))
+        self.assertIn("no story named T-0099", err.getvalue())
+
+    def test_story_fields_survive_the_storage_round_trip(self) -> None:
+        story = tasks.create("Sign-in", kind="story", acceptance=["One", "Two"])
+        task = tasks.create("Login form", kind="bug", story=story["id"])
+        # A fresh store over the same place, so nothing is answered from memory.
+        tasks.STORAGE = self.storage(Path(self.temp.name))
+        by_id = {t["id"]: t for t in tasks.read()["tasks"]}
+        self.assertEqual(["One", "Two"], by_id[story["id"]]["acceptance"])
+        self.assertEqual("story", by_id[story["id"]]["kind"])
+        self.assertEqual(story["id"], by_id[task["id"]]["story"])
 
 
 class FilesTest(BoardCase):

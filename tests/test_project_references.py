@@ -130,3 +130,42 @@ class StartupInstructionTest(unittest.TestCase):
         result=references.ensure(self.root)
         self.assertEqual(text,path.read_text())
         self.assertTrue(any('malformed' in item for item in result['skipped']))
+
+
+class E2EGuidanceTest(unittest.TestCase):
+    setUp=ProjectReferencesTest.setUp
+    POINTS=('npx e2e run','npx e2e init','.console/e2e/caddie-executor.mjs','CADDIE_E2E_CLIENT','CADDIE_E2E_MODEL','no API key',
+            '.e2e/report.json','unavailable prerequisite','signed-out CLI','scripted steps still run')
+
+    def test_new_project_testing_reference_and_team_carry_e2e_cli_executor_guidance(self):
+        references.ensure(self.root)
+        testing=(self.root/references.TOPICS['testing']).read_text()
+        for point in self.POINTS+('caddieExecutor()','npx e2e init --yes','e2e.executor','writes only e2e files','Caddie blocks verification','timeout: 300_000','npm install -D ai','MODEL_UNAVAILABLE',
+                                  'Caddie sets both when it launches Raqeeb','Optional instead','never write a key to a file','https://e2e.tester.army/docs/llms.txt'):
+            self.assertIn(point,testing)
+        self.assertLess(len(testing),2500)
+        raqeeb=[line for line in (self.root/references.TEAM).read_text().splitlines() if line.startswith('- Raqeeb:')]
+        self.assertEqual(1,len(raqeeb))
+        for point in self.POINTS+('Never claim human acceptance','e2e.executor','Write only e2e files'):
+            self.assertIn(point,raqeeb[0])
+        self.assertLess(len(raqeeb[0]),800)
+        # The default needs no key: no key variable is required, and none is ever spelled with a value.
+        for text in (testing,raqeeb[0]):
+            self.assertNotIn('ANTHROPIC_API_KEY',text)
+            self.assertNotRegex(text,r'API_KEY\s*=|sk-ant-')
+        # No e2e config here, so no executor copy; Raqeeb requests it while setting e2e up.
+        self.assertFalse((self.root/'.console/e2e/caddie-executor.mjs').exists())
+
+    def test_existing_testing_reference_is_kept_and_team_section_gains_the_guidance(self):
+        testing=self.root/references.TOPICS['testing'];testing.parent.mkdir(parents=True)
+        testing.write_text('Authored verification rules\n')
+        team=self.root/references.TEAM
+        old=references._team_block(references._saved_team(self.root)).replace(references.E2E_TEAM,'')
+        team.write_text('Authored team notes\n\n'+old+'\n')
+        self.assertEqual('stale',references.team_status(self.root)['state'])
+        references.ensure(self.root)
+        self.assertEqual('Authored verification rules\n',testing.read_text())
+        text=team.read_text()
+        self.assertTrue(text.startswith('Authored team notes\n\n'+references.TEAM_START))
+        self.assertIn('npx e2e run',text)
+        self.assertEqual('current',references.team_status(self.root)['state'])

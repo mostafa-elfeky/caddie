@@ -79,6 +79,18 @@
   .sidehead .fold:disabled { opacity: .35; cursor: default; }
   .sidehead .fold:disabled:hover { color: var(--muted); border-color: var(--line); }
   .sidehead .fold svg { width: 13px; height: 13px; }
+  /* All / Manual / Automatic: which kind of action the rail lists. */
+  .modes {
+    display: flex; flex: none; margin: 0 8px 8px; padding: 2px; gap: 2px;
+    border: 1px solid var(--line); border-radius: 7px; background: var(--panel-2);
+  }
+  .modes button {
+    flex: 1; min-width: 0; height: 26px; border: 0; border-radius: 5px; cursor: pointer;
+    background: transparent; color: var(--muted); font: 12px/1 inherit;
+  }
+  .modes button:hover { color: var(--text); }
+  .modes button[aria-pressed="true"] { background: var(--panel); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
+  .modes button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   /* Nothing matched: say so where the rows would have been. */
   .list .none { padding: 14px 10px; color: var(--faint); font-size: 12px; }
 
@@ -92,6 +104,20 @@
     font: 600 10.5px/1 inherit; text-transform: uppercase; letter-spacing: .1em;
   }
   .list .sec:first-child { margin-top: 0; }
+  /* A group head with its Remove control beside it: two buttons, never one inside the other. */
+  .list .sec-row { display: flex; align-items: center; gap: 2px; margin: 8px 0 2px; }
+  .list .sec-row:first-child { margin-top: 0; }
+  .list .sec-row .sec { margin: 0; flex: 1; min-width: 0; }
+  .list .sec-rm {
+    flex: none; display: grid; place-items: center; width: 24px; height: 22px; padding: 0;
+    border: 0; border-radius: 5px; background: transparent; color: var(--faint); cursor: pointer;
+    opacity: 0; transition: opacity .12s;
+  }
+  .list .sec-rm svg { width: 12px; height: 12px; }
+  .list .sec-row:hover .sec-rm, .list .sec-rm:focus-visible { opacity: 1; }
+  .list .sec-rm:hover { color: var(--fail); background: var(--panel-2); }
+  .list .sec-rm:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  @media (hover: none) { .list .sec-rm { opacity: .7; } }
   .list .sec:hover { background: var(--panel-2); color: var(--muted); }
   .list .sec .chev {
     width: 0; height: 0; flex: none; transition: transform .12s ease;
@@ -114,7 +140,15 @@
   .script.selected { background: var(--panel-2); box-shadow: inset 2px 0 0 var(--accent); }
   .script .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .script .go { opacity: 0; }
-  .script:hover .go, .script .go.stop { opacity: 1; }
+  .script:hover .go, .script:focus-within .go, .script .go.stop { opacity: 1; }
+  /* No hover on a phone: the run button would never appear. */
+  @media (hover: none) { .script .go { opacity: 1; } }
+  /* An automatic script carries a small clock: violet while its schedule is
+     on, faint while paused, red when its schedule cannot be read. */
+  .script .auto { flex: none; display: grid; place-items: center; color: var(--accent); }
+  .script .auto svg { width: 13px; height: 13px; }
+  .script .auto.paused { color: var(--faint); }
+  .script .auto.broken { color: var(--fail); }
 
   /* A page is somewhere to go, not something to run: no dot, no run button. */
   .page { display: block; padding: 7px 10px; border-radius: 7px; color: var(--muted); text-decoration: none; }
@@ -159,6 +193,36 @@
   .badge.failed { color: var(--fail); border-color: #4a2b2f; }
   .badge.running { color: var(--accent); border-color: #3a2f5e; }
   .badge.stopped { color: var(--warn); border-color: #4a3d1e; }
+  .badge.mode { font-family: inherit; }
+  .badge.mode.automatic { color: #c4b5fd; border-color: #3a2f5e; }
+
+  /* ---------- schedule ---------- */
+  /* One panel under the header for an automatic script: its clock in words,
+     whether it is on, the next slot and what the last one did. */
+  #sched {
+    padding: 9px 12px 9px 15px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--panel); flex: none; font-size: 12.5px;
+  }
+  #sched[hidden] { display: none; }
+  .sched-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
+  .sched-facts { flex: 1 1 320px; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+  .sched-words { color: var(--text); font-weight: 600; }
+  .sched-fact { color: var(--muted); }
+  .sched-fact b { font-weight: 500; color: var(--text); }
+  .sched-on { color: var(--ok); }
+  .sched-off { color: var(--warn); }
+  .sched-error { color: var(--fail); }
+  .sched-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .linkish {
+    border: 0; background: transparent; padding: 0; cursor: pointer; font: inherit;
+    color: #c4b5fd; text-decoration: underline; text-underline-offset: 2px;
+  }
+  .linkish:hover { color: var(--text); }
+  .linkish:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+  #sched-history { list-style: none; margin: 8px 0 0; padding: 8px 0 0; border-top: 1px solid var(--line); display: grid; gap: 3px; }
+  #sched-history[hidden] { display: none; }
+  #sched-history li { display: flex; gap: 10px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
+  #sched-history .when { font-family: var(--mono); font-size: 11.5px; color: var(--faint); min-width: 92px; }
 
   /* Per-script choices (e.g. which backend a phone build points at). */
   #h-options { display: flex; gap: 14px; flex: none; }
@@ -182,6 +246,8 @@
   button.action.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   button.action.primary:hover:not(:disabled) { filter: brightness(1.1); }
   button.action .console-icon { width:16px;height:16px; }
+  button.action.quiet { color: var(--muted); }
+  button.action.quiet:hover:not(:disabled) { color: var(--fail); }
 
   #note {
     padding: 9px 15px; border: 1px solid var(--line); border-radius: 10px;
@@ -230,7 +296,8 @@
   }
   .sugg-head h2 { flex: 1; margin: 0; font-size: 13.5px; font-weight: 600; }
   .sugg-head h2:focus { outline: none; }
-  .sugg-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px 12px; }
+  /* The bottom room lets the last suggestion scroll clear of the capture button. */
+  .sugg-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px 76px; }
   .sugg-status { margin: 12px 6px; font-size: 12px; color: var(--muted); }
   .sugg-status.error { color: var(--fail); }
   .sugg-items { list-style: none; margin: 0; padding: 0; }
@@ -289,7 +356,7 @@
   .btn.quiet:hover:not(:disabled) { color: var(--text); }
   .btn.icon { width: 32px; padding: 0; color: var(--muted); }
   .btn svg { width: 14px; height: 14px; }
-  .btn:focus-visible, button.action:focus-visible, .sidehead .fold:focus-visible, .list .sec:focus-visible, .go:focus-visible {
+  .btn:focus-visible, button.action:focus-visible, .opt .picks button:focus-visible, .sidehead .fold:focus-visible, .list .sec:focus-visible, .go:focus-visible {
     outline: 2px solid var(--accent); outline-offset: 2px;
   }
 
@@ -309,7 +376,7 @@
     .sugg-body { overflow: visible; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .btn, .go, .list .sec .chev, .toast { transition: none; }
+    .btn, .go, .list .sec .chev, .list .sec-rm, .toast { transition: none; }
     .btn .spin { animation: none; }
   }
 
@@ -357,6 +424,11 @@
     <input type="search" id="find" placeholder="find an action…" autocomplete="off" spellcheck="false">
     <button class="fold" id="fold" type="button" title="Collapse all"></button>
   </div>
+  <div class="modes" id="mode-filter" role="group" aria-label="Show actions">
+    <button type="button" data-mode="all" aria-pressed="true">All</button>
+    <button type="button" data-mode="manual" aria-pressed="false">Manual</button>
+    <button type="button" data-mode="automatic" aria-pressed="false">Automatic</button>
+  </div>
   <div class="list" id="list"></div>
 </aside>
 
@@ -367,13 +439,27 @@
       <div class="cmd" id="h-cmd">Choose an action on the left.</div>
     </div>
     <div id="h-options"></div>
+    <span class="badge mode" id="h-mode" hidden></span>
     <span class="badge" id="h-badge" hidden></span>
     <button class="action primary" id="btn-run" aria-label="Run" title="Run" disabled><span data-console-icon="play"></span><span>Run</span></button>
     <button class="action" id="btn-stop" aria-label="Stop" title="Stop" disabled><span data-console-icon="stop"></span><span>Stop</span></button>
+    <button class="action" id="btn-schedule" type="button" hidden><span data-console-icon="clock"></span><span>Schedule</span></button>
     <button class="action" id="btn-copy" disabled><span data-console-icon="copy"></span><span>Copy</span></button>
+    <button class="action quiet" id="btn-remove" type="button" hidden><span data-console-icon="trash"></span><span>Remove</span></button>
     <button class="action sugg-toggle" id="btn-sugg" type="button" aria-controls="sugg" aria-expanded="false"><span>Suggestions</span><span class="pill" id="sugg-count" hidden></span></button>
   </header>
 
+  <section id="sched" aria-label="Schedule" hidden>
+    <div class="sched-row">
+      <div class="sched-facts" id="sched-facts"></div>
+      <div class="sched-actions">
+        <button class="btn quiet" id="sched-toggle" type="button"></button>
+        <button class="btn quiet" id="sched-edit" type="button">Edit schedule</button>
+        <button class="btn quiet" id="sched-more" type="button" aria-expanded="false" aria-controls="sched-history">History</button>
+      </div>
+    </div>
+    <ol id="sched-history" hidden></ol>
+  </section>
   <div id="note" hidden></div>
   <pre id="log"><div class="empty">No output yet.</div></pre>
 
@@ -417,6 +503,7 @@ let env = window.CONSOLE_ENV || 'Local';   // the tab in the bar that is lit
 let selected = null;   // script id
 let pages = [];        // standalone pages under pages/
 let viewing = null;    // run id being streamed
+let viewingLog = null; // its log path, when it is not the selected script's latest run
 let source = null;     // EventSource
 
 // Which sidebar sections are open, keyed "<env>/<section>". Absent means closed:
@@ -431,7 +518,12 @@ function setOpen(key, on) {
 // what you asked for should be on screen, not one click behind a chevron. The
 // remembered state is untouched, so clearing the box restores the menu you had.
 let query = '';
-const isOpen = (key) => query ? true : !!opened[key];
+// All, manual or automatic: remembered per project in this browser.
+let modeFilter = 'all';
+try { modeFilter = localStorage.getItem((window.CADDIE_PROJECT_PREFIX||'')+'console.modeFilter') || 'all'; } catch (e) {}
+if (!['all', 'manual', 'automatic'].includes(modeFilter)) modeFilter = 'all';
+const modeOf = (t) => t.mode === 'automatic' ? 'automatic' : 'manual';
+const isOpen = (key) => (query || modeFilter !== 'all') ? true : !!opened[key];
 const hit = (text) => text.toLowerCase().includes(query);
 
 const scriptById = (id) => state.scripts.find(t => t.id === id);
@@ -456,6 +548,10 @@ async function refresh() {
   if (registryIds !== null && registry !== registryIds && sugg.loaded && !sugg.busy) loadSuggestions();
   registryIds = registry;
   adoptHash();
+  // A scheduled run that starts while its script is on screen takes over the
+  // output, unless a past run was picked from the schedule's history.
+  const current = scriptById(selected);
+  if (current && current.run && current.run.status === 'running' && current.run.id !== viewing && !viewingLog) watch(current.run.id);
   markLive(envs);
   renderList();
   renderHeader();
@@ -512,16 +608,25 @@ function markLive(envs) {
 let listSig = null;
 function renderList(force) {
   if (!scriptsLoaded) return;
-  const shown = state.scripts.filter(t => t.env === env)
+  const inEnv = state.scripts.filter(t => t.env === env);
+  const shown = inEnv
+    .filter(t => modeFilter === 'all' || modeOf(t) === modeFilter)
     .filter(t => !query || hit(t.name) || hit(t.group));
-  const sig = JSON.stringify([env, selected, opened, query, state.scripts.length, sugg.loaded, sugg.items.length, shown.map(t =>
-    [t.id, t.name, t.group, t.port_open, t.run && t.run.status])]);
+  const sig = JSON.stringify([env, selected, opened, query, modeFilter, state.scripts.length, sugg.loaded, sugg.items.length, shown.map(t =>
+    [t.id, t.name, t.group, t.port_open, t.run && t.run.status, t.mode, t.enabled, t.schedule_error])]);
   if (!force && sig === listSig) return;
   listSig = sig;
 
   const host = $('list');
   host.innerHTML = '';
-  if (!shown.length && !query) host.appendChild(emptyActions());
+  if (!shown.length && !query && (modeFilter === 'all' || !inEnv.length)) host.appendChild(emptyActions());
+  else if (!shown.length && !query) {
+    const none = host.appendChild(document.createElement('div'));
+    none.className = 'none';
+    none.textContent = modeFilter === 'automatic'
+      ? 'No automatic actions in ' + env + '. Choose an action and use Schedule to run it on a clock.'
+      : 'Every action in ' + env + ' is automatic.';
+  }
   // Sections in registry order, so the file is the thing you edit to reorder
   // the sidebar. Nothing is pinned above them: a script that is running says so
   // with its own dot, and the tab above says which environment it is in.
@@ -618,6 +723,18 @@ function section(title, scripts) {
   const frag = document.createDocumentFragment();
   const rows = head(frag, env + '/' + title, title,
                     scripts.length, scripts.some(isLive));
+  // The head and a quiet Remove beside it, for the whole group in this environment.
+  const line = document.createElement('div');
+  line.className = 'sec-row';
+  line.appendChild(rows.previousSibling);
+  const rm = line.appendChild(document.createElement('button'));
+  rm.type = 'button';
+  rm.className = 'sec-rm';
+  rm.innerHTML = ConsoleIcons.icon('trash');
+  rm.setAttribute('aria-label', 'Remove group ' + title);
+  rm.title = 'Remove group ' + title;
+  rm.onclick = () => removeScripts({ group: title, env }, rm);
+  frag.insertBefore(line, rows);
   for (const script of scripts) {
     const live = isLive(script);
     const row = document.createElement('div');
@@ -630,6 +747,17 @@ function section(title, scripts) {
     if (/^[a-z]+$/.test(tone)) dot.classList.add(tone);
     row.appendChild(document.createElement('span')).className = 'name';
     row.lastChild.textContent = script.name;
+    if (script.mode === 'automatic') {
+      const clock = row.appendChild(document.createElement('span'));
+      const broken = !!script.schedule_error;
+      clock.className = 'auto' + (broken ? ' broken' : script.enabled ? '' : ' paused');
+      clock.innerHTML = ConsoleIcons.icon('clock');
+      const label = broken ? 'Automatic, schedule needs fixing'
+        : script.enabled ? 'Automatic: ' + script.schedule_words : 'Automatic, paused';
+      clock.title = label;
+      clock.setAttribute('role', 'img');
+      clock.setAttribute('aria-label', label);
+    }
     row.onclick = () => select(script.id);
     row.tabIndex = 0;
     row.onkeydown = (e) => {
@@ -687,8 +815,11 @@ function renderOptions(script) {
     picks.className = 'picks';
     for (const choice of opt.choices) {
       const b = document.createElement('button');
+      b.type = 'button';
       b.textContent = choice.label;
-      if (choice.id === choiceFor(script, opt)) b.className = 'on';
+      const on = choice.id === choiceFor(script, opt);
+      if (on) b.className = 'on';
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
       b.onclick = () => {
         picked[script.id] = Object.assign({}, picked[script.id], { [opt.id]: choice.id });
         renderOptions(script);
@@ -704,10 +835,22 @@ function renderOptions(script) {
 function renderHeader() {
   const script = scriptById(selected);
   $('btn-run').disabled = !script;
+  renderSchedule(script);
+  $('btn-remove').hidden = !script || script.id.startsWith('assistant-');
   if (!script) {
+    // Also what is left after the selected script was removed: no stale name or status.
+    $('h-title').textContent = 'Run';
+    $('h-badge').hidden = true;
+    $('note').hidden = true;
+    $('h-options').textContent = '';
+    delete $('h-options').dataset.sig;
+    $('btn-stop').disabled = true;
+    $('btn-copy').disabled = true;
     if (scriptsLoaded) $('h-cmd').textContent = state.scripts.length ? 'Choose an action on the left.' : 'No actions yet. Add one from Suggestions.';
     return;
   }
+  $('btn-remove').setAttribute('aria-label', 'Remove ' + script.name);
+  $('btn-remove').title = 'Remove ' + script.name + ' from the Run page';
 
   const run = script.run, live = isLive(script);
   // The script name stays whole and readable here; what it points at goes on
@@ -716,7 +859,8 @@ function renderHeader() {
   $('h-cmd').textContent = (script.cwd !== '.' ? script.cwd + ' $ ' : '$ ') + script.cmd;
   $('h-cmd').title = resolvedCmd(script);
   renderOptions(script);
-  actionLabel('btn-run',live?'pause':'play',live?'Running…':'Run');
+  const automatic = script.mode === 'automatic';
+  actionLabel('btn-run',live?'pause':'play',live?'Running…':(automatic?'Run now':'Run'));
   // A script the console cannot run where it is running — the Mac ones, when
   // the console is the container. Run goes dead and the reason takes the place
   // of the note, rather than the button spawning something that fails as
@@ -748,9 +892,223 @@ function renderHeader() {
       ? `exit ${run.exit_code} · ${run.duration}s`
       : `${run.status} · ${run.duration}s`;
   }
-  $('f-log').textContent = run ? run.log : '—';
-  $('f-meta').textContent = run ? run.id : '';
+  $('f-log').textContent = viewingLog || (run ? run.log : '—');
+  $('f-meta').textContent = viewing || (run ? run.id : '');
 }
+
+// ---------- schedule ----------
+
+// A slot as the schedule's own clock reads it: "today 21:00", "tomorrow 13:00", "Fri 13:00".
+function fmtWhen(ts, tz) {
+  if (!ts) return '';
+  const zone = tz && tz !== 'local' ? { timeZone: tz } : {};
+  let day, time, today, tomorrow;
+  try {
+    const dayFmt = new Intl.DateTimeFormat('en-CA', { ...zone, year: 'numeric', month: '2-digit', day: '2-digit' });
+    time = new Intl.DateTimeFormat('en-GB', { ...zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ts * 1000);
+    day = dayFmt.format(ts * 1000);
+    today = dayFmt.format(Date.now());
+    tomorrow = dayFmt.format(Date.now() + 86400000);
+    if (day === today) return 'today ' + time;
+    if (day === tomorrow) return 'tomorrow ' + time;
+    const far = Math.abs(ts * 1000 - Date.now()) > 6 * 86400000;
+    return new Intl.DateTimeFormat('en-GB', { ...zone, weekday: 'short', ...(far ? { day: 'numeric', month: 'short' } : {}) }).format(ts * 1000) + ' ' + time;
+  } catch (e) {
+    return new Date(ts * 1000).toLocaleString();
+  }
+}
+
+// What one scheduled decision came to, in words.
+function outcomeText(item) {
+  if (!item) return '';
+  switch (item.outcome) {
+    case 'ran': {
+      const status = item.run_status;
+      if (status === 'running') return 'running now';
+      if (status === 'ok') return 'ran, exit 0';
+      if (status === 'failed') return 'failed, exit ' + (item.exit_code ?? '?');
+      if (status === 'stopped') return 'ran, stopped by hand';
+      return 'ran';
+    }
+    case 'skipped': return 'skipped: the previous run was still going';
+    case 'missed': return (item.count > 1 ? 'missed ' + item.count + ' slots' : 'missed') + (item.note ? ' (' + item.note + ')' : '');
+    case 'error': return 'could not start: ' + (item.note || 'unknown reason');
+    default: return item.outcome || '';
+  }
+}
+
+function fact(host, label, value, cls) {
+  const span = host.appendChild(document.createElement('span'));
+  span.className = 'sched-fact' + (cls ? ' ' + cls : '');
+  if (label) span.appendChild(document.createTextNode(label + ' '));
+  const b = span.appendChild(document.createElement('b'));
+  b.textContent = value;
+  return span;
+}
+
+function logButton(item, label) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'linkish';
+  button.textContent = label || 'log';
+  button.setAttribute('aria-label', 'Show the log of the ' + fmtWhen(item.slot, (scriptById(selected)?.schedule || {}).tz) + ' run');
+  button.onclick = () => watch(item.run_id, item.log || null);
+  return button;
+}
+
+let schedSig = null;
+function renderSchedule(script) {
+  const automatic = !!script && script.mode === 'automatic';
+  // The header says which kind of action this is; services cannot be automatic.
+  const badge = $('h-mode');
+  badge.hidden = !script;
+  if (script) {
+    badge.textContent = automatic ? 'Automatic' : 'Manual';
+    badge.className = 'badge mode ' + (automatic ? 'automatic' : 'manual');
+  }
+  $('btn-schedule').hidden = !script || automatic || script.service || script.id.startsWith('assistant-');
+  $('sched').hidden = !automatic;
+  if (!automatic) { schedSig = null; return; }
+  const sig = JSON.stringify([script.id, script.enabled, script.schedule_error, script.schedule_words, script.next_run,
+                              script.schedule_history, $('sched-more').getAttribute('aria-expanded')]);
+  if (sig === schedSig) return;
+  schedSig = sig;
+  const tz = (script.schedule || {}).tz;
+  const facts = $('sched-facts');
+  facts.textContent = '';
+  if (script.schedule_error) {
+    fact(facts, 'Schedule cannot be read:', script.schedule_error, 'sched-error');
+  } else {
+    const words = facts.appendChild(document.createElement('span'));
+    words.className = 'sched-words';
+    words.textContent = script.schedule_words;
+    const on = facts.appendChild(document.createElement('span'));
+    on.className = script.enabled ? 'sched-on' : 'sched-off';
+    on.textContent = script.enabled ? 'On' : 'Paused';
+    if (script.enabled && script.next_run) fact(facts, 'Next', fmtWhen(script.next_run, tz));
+  }
+  const last = script.last_scheduled;
+  if (last) {
+    const span = fact(facts, 'Last', fmtWhen(last.slot, tz) + ' ' + outcomeText(last),
+                      last.outcome === 'ran' && last.run_status === 'failed' || last.outcome === 'error' ? 'sched-error' : '');
+    if (last.run_id && (last.outcome === 'ran' || last.outcome === 'skipped')) {
+      span.appendChild(document.createTextNode(' · '));
+      span.appendChild(logButton(last));
+    }
+  } else if (!script.schedule_error) {
+    fact(facts, '', script.enabled ? 'No scheduled run yet' : 'Not run on its schedule yet');
+  }
+  const toggle = $('sched-toggle');
+  toggle.textContent = script.enabled ? 'Pause' : 'Resume';
+  toggle.disabled = !!script.schedule_error && !script.enabled;
+  toggle.setAttribute('aria-label', (script.enabled ? 'Pause' : 'Resume') + ' the schedule of ' + script.name);
+  $('sched-edit').setAttribute('aria-label', 'Edit the schedule of ' + script.name);
+  const history = script.schedule_history || [];
+  $('sched-more').hidden = !history.length;
+  const list = $('sched-history');
+  list.hidden = !history.length || $('sched-more').getAttribute('aria-expanded') !== 'true';
+  list.textContent = '';
+  for (const item of history) {
+    const li = list.appendChild(document.createElement('li'));
+    const when = li.appendChild(document.createElement('span'));
+    when.className = 'when';
+    when.textContent = fmtWhen(item.slot, tz);
+    li.appendChild(document.createElement('span')).textContent = outcomeText(item);
+    if (item.run_id && (item.outcome === 'ran' || item.outcome === 'skipped')) li.appendChild(logButton(item));
+  }
+}
+
+async function postSchedule(body) {
+  try {
+    const res = await fetch('/api/scripts/schedule', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    return res.ok ? { ok: true, script: data.script } : { ok: false, error: data.error || 'The schedule could not be changed.' };
+  } catch (e) {
+    return { ok: false, error: 'Connection lost. Reconnect and try again.' };
+  }
+}
+
+async function toggleSchedule() {
+  const script = scriptById(selected);
+  if (!script || script.mode !== 'automatic') return;
+  const resume = !script.enabled;
+  if (resume && (script.confirm || String(script.env).toLowerCase() !== 'local')) {
+    // A run by hand asks first; on a clock nobody is there to ask, so this is the asking.
+    const agreed = await CaddieConfirm.ask({
+      title: 'Run "' + script.name + '" on its schedule?',
+      tag: script.env, tagLabel: 'Environment',
+      message: ['It will run ' + script.schedule_words + ', without asking each time.',
+                'You can pause it here whenever you want.'],
+      detail: (script.cwd !== '.' ? script.cwd + ' $ ' : '$ ') + script.cmd,
+      confirmLabel: 'Resume', cancelLabel: 'Cancel', tone: 'caution', focus: 'cancel',
+      returnFocus: $('sched-toggle'),
+    });
+    if (!agreed) return;
+  }
+  $('sched-toggle').disabled = true;
+  const result = await postSchedule({ script: script.id, action: resume ? 'resume' : 'pause' });
+  $('sched-toggle').disabled = false;
+  if (!result.ok) return toast(result.error);
+  toast(resume ? 'Schedule on: ' + script.schedule_words : 'Schedule paused');
+  await refresh();
+}
+
+async function editSchedule(trigger) {
+  const script = scriptById(selected);
+  if (!script) return;
+  const automatic = script.mode === 'automatic';
+  let value = script.schedule_text || '13:00';
+  let problem = '';
+  for (;;) {
+    const text = await CaddieConfirm.prompt({
+      title: automatic ? 'When should "' + script.name + '" run?' : 'Run "' + script.name + '" automatically',
+      label: 'When',
+      value,
+      placeholder: '13:00, 21:00 Africa/Cairo',
+      message: [problem,
+                'Times of day ("13:00, 21:00") or an interval ("every 30m", "every 2h"). Add days ("weekdays", "mon-fri", "sat sun") or a time zone ("Africa/Cairo") when it matters; without one it uses this Mac\'s time.',
+                automatic ? 'Write "manual" to take it off the clock.' : 'It starts paused: press Resume when you want it on.'],
+      tone: problem ? 'caution' : 'default',
+      confirmLabel: 'Save', cancelLabel: 'Cancel',
+      validate: (v) => v ? '' : 'Write when it should run.',
+      returnFocus: () => trigger && trigger.isConnected && !trigger.hidden ? trigger : $('btn-run'),
+    });
+    if (text === null) return;
+    const result = await postSchedule({ script: script.id, action: 'edit', text });
+    if (result.ok) {
+      const now = result.script || {};
+      toast(now.mode === 'automatic' ? 'Saved: ' + now.schedule_words + (now.enabled ? '' : ' (paused)') : script.name + ' is manual again');
+      await refresh();
+      return;
+    }
+    value = text;
+    problem = result.error;
+  }
+}
+
+$('sched-toggle').onclick = toggleSchedule;
+$('sched-edit').onclick = () => editSchedule($('sched-edit'));
+$('btn-schedule').onclick = () => editSchedule($('btn-schedule'));
+$('sched-more').onclick = () => {
+  const open = $('sched-more').getAttribute('aria-expanded') !== 'true';
+  $('sched-more').setAttribute('aria-expanded', open ? 'true' : 'false');
+  $('sched-more').textContent = open ? 'Hide history' : 'History';
+  renderSchedule(scriptById(selected));
+};
+
+function renderModes() {
+  document.querySelectorAll('#mode-filter button').forEach(b =>
+    b.setAttribute('aria-pressed', b.dataset.mode === modeFilter ? 'true' : 'false'));
+}
+document.querySelectorAll('#mode-filter button').forEach(b => b.onclick = () => {
+  modeFilter = b.dataset.mode;
+  try { localStorage.setItem((window.CADDIE_PROJECT_PREFIX||'')+'console.modeFilter', modeFilter); } catch (e) {}
+  renderModes();
+  renderList(true);
+});
+renderModes();
 
 // ---------- log ----------
 
@@ -790,14 +1148,16 @@ function setLive(text) {
   if (atBottom) log.scrollTop = log.scrollHeight;
 }
 
-function watch(runId) {
+function watch(runId, logPath) {
   if (source) { source.close(); source = null; }
   viewing = runId;
+  viewingLog = logPath || null;
   clearLog(null);
+  let heard = false;
   source = new EventSource('/api/scripts/stream?run=' + encodeURIComponent(runId));
   // An SSE frame carrying several `data:` lines is delivered as one message
   // with newlines in it; split so each output line keeps its own colouring.
-  source.onmessage = (e) => e.data.split('\n').forEach(appendLine);
+  source.onmessage = (e) => { heard = true; e.data.split('\n').forEach(appendLine); };
   source.addEventListener('partial', (e) => setLive(JSON.parse(e.data)));
   source.addEventListener('end', (e) => {
     source.close(); source = null;
@@ -806,7 +1166,25 @@ function watch(runId) {
     try { primeReport(JSON.parse(e.data)); } catch {}
     refresh();
   });
-  source.onerror = () => { if (source) { source.close(); source = null; } };
+  // This process no longer holds the run (it finished before a restart, or
+  // the schedule ran it while nobody watched): read its log file instead.
+  source.onerror = () => {
+    if (source) { source.close(); source = null; }
+    if (!heard && viewing === runId) savedLog(runId);
+  };
+}
+
+async function savedLog(runId) {
+  try {
+    const res = await fetch('/api/scripts/log?run=' + encodeURIComponent(runId));
+    if (viewing !== runId) return;
+    if (!res.ok) return clearLog('The log of this run is no longer on disk.');
+    clearLog(null);
+    const text = await res.text();
+    text.split('\n').forEach(appendLine);
+  } catch (e) {
+    if (viewing === runId) clearLog('Could not read the log of this run.');
+  }
 }
 
 // ---------- actions ----------
@@ -819,9 +1197,11 @@ function select(scriptId) {
   if (script && script.run) {
     primeReport(script.run);
     if (script.run.id !== viewing) watch(script.run.id);
+    viewingLog = null;
   } else {
     if (source) { source.close(); source = null; }
     viewing = null;
+    viewingLog = null;
     clearLog('Not run yet in this session.');
   }
 }
@@ -872,8 +1252,73 @@ async function stopRun(script) {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!res.ok) toast(await res.text());
+  if (!res.ok) {
+    let message = 'Could not stop it.';
+    try { message = (await res.json()).error || message; } catch (e) {}
+    toast(message);
+  }
   await refresh();
+}
+
+// Takes scripts off the Run page: one ({ids}) or a whole group in this environment
+// ({group, env}). The server says exactly what would go; the person confirms that
+// list in Caddie's own dialog, and the digest proves it is the list they saw.
+async function removeScripts(which, trigger) {
+  const back = () => trigger && trigger.isConnected && !trigger.hidden ? trigger : $('find');
+  const query = which.ids ? 'ids=' + encodeURIComponent(which.ids.join(','))
+    : 'group=' + encodeURIComponent(which.group) + '&env=' + encodeURIComponent(which.env);
+  let preview;
+  try {
+    const res = await fetch('/api/v1/project/scripts.remove?' + query);
+    preview = await res.json();
+    if (!res.ok || preview.error) return toast(preview.error || 'Could not read what would be removed.');
+  } catch (e) { return toast('Connection lost. Reconnect and try again.'); }
+  const list = preview.scripts || [];
+  const one = list.length === 1;
+  const named = (items) => items.map(t => t.name + ' (' + t.id + ')').join(', ');
+  const where = which.group ? which.group + ' in ' + which.env : (list[0] || {}).env;
+  if (preview.running.length) {
+    const busy = list.filter(t => t.running);
+    await CaddieConfirm.notify({
+      title: 'Stop ' + (busy.length === 1 ? '"' + busy[0].name + '"' : busy.length + ' running scripts') + ' first',
+      message: [(busy.length === 1 ? named(busy) + ' is running.' : named(busy) + ' are running.')
+                + ' Stop ' + (busy.length === 1 ? 'it' : 'them') + ', then remove ' + (one ? 'it' : 'the group') + '.'],
+      buttonLabel: 'OK', returnFocus: back,
+    });
+    return;
+  }
+  const scheduled = list.filter(t => t.automatic_on);
+  const agreed = await CaddieConfirm.ask({
+    title: one ? 'Remove "' + list[0].name + '"?' : 'Remove ' + list.length + ' scripts from ' + which.group + '?',
+    tag: where, tagLabel: which.group ? 'Group' : 'Environment',
+    message: [
+      (one ? 'This takes it off the Run page: ' : 'These leave the Run page: ') + named(list) + '.',
+      scheduled.length ? (scheduled.length === 1 ? 'Its schedule stops too: ' : 'Their schedules stop too: ') + named(scheduled) + '.' : '',
+      one ? 'The files it runs stay where they are; only its entry in scripts.json goes.'
+          : 'The files they run stay where they are; only their entries in scripts.json go.',
+    ],
+    detail: one ? (list[0].cmd ? '$ ' + list[0].cmd : '') : '',
+    confirmLabel: 'Remove', cancelLabel: 'Cancel', tone: 'danger', focus: 'cancel',
+    returnFocus: back,
+  });
+  if (!agreed) return;
+  let result;
+  try {
+    const res = await fetch('/api/v1/project/scripts.remove', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...window.CONSOLE_IDENTITY, ids: list.map(t => t.id), digest: preview.digest }),
+    });
+    result = await res.json();
+    if (!res.ok || result.error) {
+      toast(result.error || 'Could not remove it.');
+      return refresh();
+    }
+  } catch (e) { return toast('Connection lost. Nothing was confirmed as removed; reload to check.'); }
+  const gone = result.removed || [];
+  if (gone.includes(selected)) { select(null); clearLog('No output yet.'); }
+  await refresh();
+  toast(gone.length === 1 ? 'Removed “' + list[0].name + '”' : 'Removed ' + gone.length + ' scripts from ' + which.group);
+  if (!trigger || !trigger.isConnected) $('find').focus();
 }
 
 // The clipboard is only writable inside a live user gesture, and awaiting the
@@ -955,6 +1400,7 @@ function toast(message) {
 $('btn-run').onclick = () => runScript(selected);
 $('btn-stop').onclick = () => { const t = scriptById(selected); if (t) stopRun(t); };
 $('btn-copy').onclick = copyReport;
+$('btn-remove').onclick = () => { const t = scriptById(selected); if (t) removeScripts({ ids: [t.id] }, $('btn-remove')); };
 // mousedown lands before click: a last chance to have the text ready.
 $('btn-copy').onmousedown = () => { const t = scriptById(selected); if (t) primeReport(t.run); };
 $('sheet-copy').onclick = () => { if (copyNow($('sheet-text').value)) { toast('Copied'); closeSheet(); } };
@@ -981,7 +1427,8 @@ function renderFold() {
   const anyOpen = sectionKeys().some(k => opened[k]);
   b.innerHTML = anyOpen ? FOLD_IN : FOLD_OUT;
   b.title = anyOpen ? 'Collapse all' : 'Expand all';
-  b.disabled = !!query;
+  // A search or a kind filter opens every section it shows, so there is nothing to fold.
+  b.disabled = !!query || modeFilter !== 'all';
 }
 
 $('fold').onclick = () => {

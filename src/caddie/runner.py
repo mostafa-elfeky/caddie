@@ -276,11 +276,16 @@ class Run:
 
     def __init__(self, script, env_extra=None, options=None):
         self.team_config = None
+        self.write_baseline = None  # a Raqeeb launch's files at start (team_workflow.bind_run)
         self.review_role = script.get("review_role")
         self.assistant_error = None
         self.reported_usage = None
         self.task_id = None
         self.snapshot = None
+        # "manual" for the Scripts tab, the tools and the API; "schedule" when
+        # an automatic script's clock started it (schedule.py).
+        self.trigger = "manual"
+        self.trigger_note = ""
         self.env_extra = env_extra or {}
         self.options = options or []
         with Run._seq_lock:
@@ -346,6 +351,8 @@ class Run:
 
     def start(self):
         self._persist_meta()
+        if self.trigger_note:
+            self._append("# " + self.trigger_note)
         self._append("$ cd %s && %s" % (self.rel_cwd, self.full_cmd))
         self._append("")
         threading.Thread(target=self._run, daemon=True).start()
@@ -373,6 +380,9 @@ class Run:
             env.setdefault("ANDROID_HOME", ANDROID_SDK)
             env.setdefault("ANDROID_SDK_ROOT", ANDROID_SDK)
         env.update(self.env_extra)
+        # How this run began, for a script that words its log differently
+        # when its schedule started it: "manual" or "schedule".
+        env["CADDIE_TRIGGER"] = self.trigger
         try:
             self.proc = subprocess.Popen(
                 ["/bin/bash", "-c", self.cmd],
@@ -495,6 +505,11 @@ class Run:
                     self.reported_usage={**(self.reported_usage or {}),'provenance':'client_reported','cost':cost,'currency':'USD'}
         if self.team_config and self.team_config['status']=='mismatch':
             self.assistant_error=self.team_config['note']
+        if self.write_baseline:
+            from . import team_workflow
+            try: team_workflow.finish_write_scope(self)
+            except Exception as error:
+                self.assistant_error = self.assistant_error or 'Write check failed: '+(str(error) or type(error).__name__)[:300]
         self.exit_code = code
         self.finished = time.time()
         self.done = True
@@ -553,6 +568,8 @@ class Run:
         return {
             "id": self.id,
             "task_id": self.task_id,
+            "trigger": self.trigger,
+            "trigger_note": self.trigger_note,
             "review_role": self.review_role,
             "team_config": self.team_config,
             "assistant_error": self.assistant_error,
@@ -596,6 +613,8 @@ class Run:
             "- Command: `%s`" % m["full_cmd"],
             "- Working directory: `%s`" % m["cwd"],
         ]
+        if m["trigger_note"]:
+            head.append("- Started: %s" % m["trigger_note"])
         for opt in m["options"]:
             head.append("- %s: %s" % (opt["label"], opt["value"]))
         head += [
@@ -829,12 +848,18 @@ def live_run_for(script_id):
 START_LOCK = threading.RLock()
 
 
-def start_script(script_id, chosen=None, approval=None, task_id=None, idempotency_key=None):
+def start_script(script_id, chosen=None, approval=None, task_id=None, idempotency_key=None,
+                 trigger=None, schedule_slot=None):
+    """Start a registered script. `trigger="schedule"` is the scheduler's own,
+    in-process call and never reachable from a request: switching a schedule on
+    is the consent its runs carry instead of a per-run approval."""
     with START_LOCK:
-        return _start_script(script_id, chosen, approval, task_id, idempotency_key)
+        return _start_script(script_id, chosen, approval, task_id, idempotency_key,
+                             trigger, schedule_slot)
 
 
-def _start_script(script_id, chosen=None, approval=None, task_id=None, idempotency_key=None):
+def _start_script(script_id, chosen=None, approval=None, task_id=None, idempotency_key=None,
+                  trigger=None, schedule_slot=None):
     script = find_script(script_id)
     if not script:
         return None, "unknown script: %s" % script_id
@@ -864,8 +889,18 @@ def _start_script(script_id, chosen=None, approval=None, task_id=None, idempoten
     if existing:
         return existing, "already running"
     env_extra, options = resolve_options(script, chosen)
-    policy.authorize(script, chosen, approval)
+    scheduled = trigger == "schedule"
+    if scheduled:
+        review = policy.describe(script, chosen)
+    else:
+        policy.authorize(script, chosen, approval)
     run = Run(script, env_extra, options)
+    if scheduled:
+        run.trigger = "schedule"
+        run.trigger_note = "started by its schedule" + (" for the %s slot" % schedule_slot if schedule_slot else "")
+        if review["requires_approval"]:
+            run.trigger_note += ("; it asks for confirmation when run by hand, and switching its "
+                                 "schedule on is that consent")
     if task_id:
         workspace.task(task_id)
         run.task_id = task_id
@@ -920,6 +955,8 @@ def state(include_runs=True):
             continue
     out = []
     declared_scripts = load_scripts()
+    from . import schedule
+    schedule_records = schedule.records()
     for script in declared_scripts:
         run = latest.get(script["id"])
         entry = {
@@ -965,6 +1002,7 @@ def state(include_runs=True):
             entry["presentation"] = present_service(
                 script, run if run and not run.done else None,
                 entry.get("port_open"))
+        schedule.annotate(entry, script, schedule_records)
         out.append(entry)
     declared_ids={script['id'] for script in declared_scripts}
     for run in all_runs:
@@ -980,6 +1018,19 @@ def state(include_runs=True):
     return {"scripts": out, "runs": recent if include_runs else [], "repo": REPO_ROOT,
             "topology": topology_state(out),
             "host": "container" if IN_CONTAINER else "mac"}
+
+
+def saved_log(run_id, max_lines=MAX_MEM_LINES):
+    """The tail of a finished run's output.log, or None when there is no such run."""
+    if not isinstance(run_id, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,200}", run_id) or ".." in run_id:
+        return None
+    root = os.path.realpath(RUNS_DIR)
+    path = os.path.realpath(os.path.join(RUNS_DIR, run_id, "output.log"))
+    if not path.startswith(root + os.sep) or not os.path.isfile(path):
+        return None
+    with open(path, "r", encoding="utf-8", errors="replace") as fh:
+        lines = fh.read().splitlines()
+    return "\n".join(lines[-max_lines:])
 
 
 def pages():

@@ -8,6 +8,23 @@
       "cmd": "./update-local --detach",
       "note": "Fetch this branch from GitHub and restart Caddie",
       "confirm": false
+    },
+    {
+      "id": "python-unittest",
+      "role": "check",
+      "name": "Python unittest checks",
+      "cmd": "PYTHONPATH=src python3 -m unittest discover -s tests -v",
+      "cwd": ".",
+      "service": false,
+      "env": "Local",
+      "group": "Python",
+      "source": "pyproject.toml",
+      "declared_command": "Discovered unittest imports in tests/",
+      "confirm": true,
+      "purpose": "Execute the existing standard-library unittest suite",
+      "side_effects": "Runs the test suite with python3; installs nothing. In this Caddie checkout it also adds test runs to .console/var/runs and checks Codex and Claude sign-in; testing.md describes a clean run from an isolated copy.",
+      "recipe_version": "1",
+      "compatibility": "Requires a compatible Python interpreter and already-installed project dependencies."
     }
   ]
 }

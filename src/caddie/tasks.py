@@ -67,7 +67,15 @@ PRIORITIES = ["P0", "P1", "P2", "P3", ""]
 # reproduced; a task is work that was decided. They are read differently — a bug
 # with no reproduction is incomplete, a task with none is normal — so the board
 # says which it is rather than leaving the reader to guess from the title.
-KINDS = ["task", "bug"]
+#
+# A story is the outcome a person wants ("As a ... I want ... so that ..."),
+# and tasks and bugs belong to one through their `story` field. The statement
+# stays in the story's notes; what proves it is met is a short `acceptance`
+# list. One level only: a story never belongs to another story, so "how far
+# along is this" is always the done cards over the linked cards, nothing nested.
+KINDS = ["task", "bug", "story"]
+MAX_ACCEPTANCE = 20
+MAX_ACCEPTANCE_CHARS = 300
 
 # Screenshots are evidence, and evidence a board cannot show is evidence nobody
 # looks at. Kept as files beside the task, not base64 inside the JSON, so the
@@ -191,9 +199,12 @@ def _sort_key(task: dict):
     return (0, int(match.group(1))) if match else (1, task.get("id", ""))
 
 
-def _next_id(tasks: list[dict]) -> str:
+def _next_id(tasks: list[dict], last: int = 0) -> str:
+    """One past the highest card number this board has used — live, or kept as
+    the store's `last_id` after its card was deleted — so a link to a deleted
+    card can never come to mean a new one."""
     used = [int(m.group(1)) for m in (_ID.match(t.get("id", "")) for t in tasks) if m]
-    return "T-%04d" % ((max(used) + 1) if used else 1)
+    return "T-%04d" % (max(used + [last]) + 1)
 
 
 def _clean_cases(value) -> list[str]:
@@ -206,6 +217,36 @@ def _clean_cases(value) -> list[str]:
         if item and item not in out:
             out.append(item)
     return out
+
+
+def _clean_acceptance(value) -> list[str]:
+    """A story's acceptance criteria: short lines, blanks dropped, order kept."""
+    if not isinstance(value, (list, tuple)):
+        raise ValueError("acceptance must be a list of short criteria")
+    # Only text: str() would quietly turn a null or a number into "None" or "1".
+    if any(not isinstance(item, str) for item in value):
+        raise ValueError("each acceptance criterion must be text")
+    out = [item.strip() for item in value if item.strip()]
+    if len(out) > MAX_ACCEPTANCE:
+        raise ValueError(f"a story takes at most {MAX_ACCEPTANCE} acceptance criteria")
+    if any(len(item) > MAX_ACCEPTANCE_CHARS for item in out):
+        raise ValueError(f"an acceptance criterion must be under {MAX_ACCEPTANCE_CHARS} characters")
+    return out
+
+
+def _story_for(data: dict, kind: str, value) -> str:
+    """The story a card of this kind may name: an existing story's id, or ""."""
+    story = str(value or "").strip().upper()
+    if not story:
+        return ""
+    if kind == "story":
+        raise ValueError("a story cannot belong to another story")
+    target = next((t for t in data["tasks"] if t.get("id") == story), None)
+    if target is None:
+        raise ValueError(f"no story named {story}")
+    if target.get("kind") != "story":
+        raise ValueError(f"{story} is not a story")
+    return story
 
 
 def _sprints_of(data: dict) -> list[dict]:
@@ -315,7 +356,7 @@ def create_sprint(name: str, by: str = "", adopt: bool = False) -> dict:
 
 def create(title: str, status: str = "todo", notes: str = "", owner: str = "",
            priority: str = "", cases=None, by: str = "", kind: str = "task",
-           sprint=None) -> dict:
+           sprint=None, story=None, acceptance=None) -> dict:
     title = (title or "").strip()
     if not title:
         raise ValueError("a task needs a title")
@@ -328,12 +369,15 @@ def create(title: str, status: str = "todo", notes: str = "", owner: str = "",
     kind = (kind or "task").strip().lower()
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {', '.join(KINDS)}")
+    criteria = _clean_acceptance(acceptance if acceptance is not None else [])
+    if criteria and kind != "story":
+        raise ValueError("only a story has acceptance criteria")
 
     with _locked(exclusive=True):
         data = _read_unlocked()
         now = _now()
         task = {
-            "id": _next_id(data["tasks"]),
+            "id": _next_id(data["tasks"], STORAGE.last_id()),
             "kind": kind,
             # Which round this belongs to. Empty for the backlog, and for a
             # board that has never opened a sprint.
@@ -351,6 +395,13 @@ def create(title: str, status: str = "todo", notes: str = "", owner: str = "",
             # cannot tell you a week later.
             "moves": [{"to": status, "at": now, "by": by or ""}],
         }
+        # A task or bug names the story it belongs to (or none); a story carries
+        # what proves it is met instead.
+        linked = _story_for(data, kind, story)
+        if kind == "story":
+            task["acceptance"] = criteria
+        else:
+            task["story"] = linked
         data["tasks"].append(task)
         _write_unlocked(data)
         return task
@@ -389,7 +440,33 @@ def update(task_id: str, by: str = "", **fields) -> dict:
             kind = str(fields["kind"]).strip().lower()
             if kind not in KINDS:
                 raise ValueError(f"kind must be one of {', '.join(KINDS)}")
+            if task.get("kind") == "story" and kind != "story":
+                # Its cards would be left naming something that is not a story.
+                children = [t for t in data["tasks"] if t.get("story") == task_id]
+                if children:
+                    raise ValueError(
+                        f"{task_id} has {len(children)} linked card"
+                        f"{'' if len(children) == 1 else 's'}; unlink "
+                        f"{'it' if len(children) == 1 else 'them'} before changing its kind")
             task["kind"] = kind
+        kind = task.get("kind") or "task"
+        if "story" in fields and fields["story"] is not None:
+            task["story"] = _story_for(data, kind, fields["story"])
+        if kind == "story":
+            if task.get("story"):
+                raise ValueError("a story cannot belong to another story")
+            task.pop("story", None)
+            task.setdefault("acceptance", [])
+        else:
+            # A card that stops being a story stops carrying what proved one met;
+            # kept, it would come back if the card were ever made a story again.
+            task.pop("acceptance", None)
+        if "acceptance" in fields and fields["acceptance"] is not None:
+            criteria = _clean_acceptance(fields["acceptance"])
+            if kind == "story":
+                task["acceptance"] = criteria
+            elif criteria:
+                raise ValueError("only a story has acceptance criteria")
         if "priority" in fields and fields["priority"] is not None:
             priority = str(fields["priority"]).strip().upper()
             if priority not in PRIORITIES:
@@ -425,6 +502,13 @@ def delete(task_id: str) -> bool:
         data["tasks"] = [t for t in data["tasks"] if t.get("id") != task_id]
         if len(data["tasks"]) == before:
             return False
+        # A story's cards outlive it: they lose the link, in this same write,
+        # and are never deleted with it.
+        now = _now()
+        for task in data["tasks"]:
+            if task.get("story") == task_id:
+                task["story"] = ""
+                task["updated"] = now
         _write_unlocked(data)
     folder = SHOTS / task_id
     if folder.is_dir():
@@ -549,6 +633,7 @@ def summarize(all_tasks: list[dict]) -> dict:
         tally[status] = tally.get(status, 0) + 1
     stamps = [t.get("updated", "") for t in tasks if t.get("updated")]
     bugs = sum(1 for t in tasks if t.get("kind") == "bug")
+    stories = sum(1 for t in tasks if t.get("kind") == "story")
     return {
         "total": len(tasks),
         "archived": len(all_tasks) - len(tasks),
@@ -560,7 +645,7 @@ def summarize(all_tasks: list[dict]) -> dict:
              "count": tally[column]}
             for column in COLUMNS if column not in NOT_OPEN
         ],
-        "kinds": {"bug": bugs, "task": len(tasks) - bugs},
+        "kinds": {"bug": bugs, "task": len(tasks) - bugs - stories, "story": stories},
         "open": len(tasks) - sum(tally.get(column, 0) for column in NOT_OPEN),
         "parked": tally.get("backlog", 0),
         "last_update_at": max(stamps) if stamps else "",

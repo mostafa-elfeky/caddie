@@ -89,6 +89,21 @@ def resolve(args):
             'client':client,'model':model,'effort':effort,'role':ROLE_KIND[role_id]}
 
 
+def e2e_env(contract):
+    """What a team launch passes to Caddie's e2e executor (CADDIE_E2E_CLIENT/MODEL): the launched
+    Raqeeb's own client and model, or for another role the saved Raqeeb's (senior, then junior)
+    when it names Claude or Codex. Empty means the executor's default (claude, its default model)."""
+    from . import e2e_executor
+    if contract['team_role'].startswith('raqeeb'):
+        return e2e_executor.environment(contract['client'], contract.get('model', ''))
+    roles = {role['id']: role for role in team.state()['roles']}
+    for role_id in ('raqeeb_senior', 'raqeeb_junior'):
+        role = roles.get(role_id)
+        if role and role.get('enabled', True) and role.get('agent') in ('claude', 'codex'):
+            return e2e_executor.environment(role['agent'], role.get('model', ''))
+    return {}
+
+
 def gate_launch(task_id, contract):
     state = read(task_id)
     role = contract['team_role']
@@ -115,6 +130,11 @@ def bind_run(conn, run, contract):
     run.env_extra['CADDIE_LAUNCH_TOKEN'] = token
     run.team_config = {'requested':contract, 'observed':{}, 'status':'unverified',
                        'note':'Flags set at launch; runtime model and effort have not been reported.'}
+    if contract['team_role'].startswith('raqeeb'):
+        # Raqeeb may change only e2e files; the files at launch are the reference (e2e_scope).
+        from . import e2e_scope
+        run.write_baseline = e2e_scope.baseline(w.project.ROOT)
+        run.team_config['write_scope'] = {'status':'pending', 'allowed':'e2e files only'}
     w.put(conn,'team_launch',run.id,{'task_id':run.task_id,'requested':contract,
           'token_hash':hashlib.sha256(token.encode()).hexdigest(),'expires_at':time.time()+600})
     if not w.get(conn,'team_workflow',run.task_id):
@@ -187,6 +207,43 @@ def read(task_id):
     return state
 
 
+def check_write_scope(run):
+    """Compare a Raqeeb run's files with its launch baseline and record the result on the run.
+    Returns None for a run without a baseline (not a Raqeeb launch)."""
+    baseline = getattr(run, 'write_baseline', None)
+    if not baseline or not getattr(run, 'team_config', None): return None
+    from . import e2e_scope
+    try: result = e2e_scope.check(w.project.ROOT, baseline)
+    except Exception as error:  # an unreadable tree cannot be certified
+        result = {'status':'incomplete', 'outside':[], 'outside_count':0, 'changed_count':0, 'note':'Write check failed: '+(str(error) or type(error).__name__)[:300]}
+    run.team_config['write_scope'] = {**result, 'allowed':'e2e files only', 'checked_at':time.time()}
+    return run.team_config['write_scope']
+
+
+def write_scope_problem(scope):
+    """A sentence for a write check that did not pass, or None."""
+    if not scope or scope.get('status') in ('clean', 'pending'): return None
+    if scope.get('status') == 'outside':
+        return ('Raqeeb changed files outside the allowed e2e paths: '+', '.join(scope.get('outside') or [])
+                +(' and %d more' % (scope['outside_count']-len(scope['outside'])) if scope.get('outside_count',0) > len(scope.get('outside') or []) else ''))
+    return scope.get('note') or 'Raqeeb\'s write check could not complete'
+
+
+def finish_write_scope(run):
+    """Called when a Raqeeb run ends: a change outside the e2e paths fails the run."""
+    problem = write_scope_problem(check_write_scope(run))
+    if problem and not run.assistant_error: run.assistant_error = problem[:2000]
+
+
+def verification_snapshot():
+    """The source snapshot a verification certifies: every project file except the e2e
+    files Raqeeb may write, so its own e2e runs and tests do not make it stale."""
+    from . import e2e_scope
+    current = w.snapshot(skip=e2e_scope.is_e2e_file(w.project.ROOT))
+    current['excludes'] = 'e2e'
+    return current
+
+
 def run_meta(run_id):
     from . import runner
     run = runner.RUNS.get(run_id)
@@ -219,7 +276,11 @@ def blockers(state):
     verification = state.get('verification')
     if verification:
         if verification.get('outcome') != 'pass': missing.append('verification has not passed')
-        if not w.same_snapshot(verification.get('snapshot'),w.snapshot()): missing.append('verification is stale; check the current files again')
+        recorded = verification.get('snapshot') or {}
+        current = verification_snapshot() if recorded.get('excludes') == 'e2e' else w.snapshot()
+        if not w.same_snapshot(recorded,current): missing.append('verification is stale; check the current files again')
+        problem = write_scope_problem((run_meta(verification['run_id']).get('team_config') or {}).get('write_scope') or verification.get('write_scope'))
+        if problem: missing.append(problem)
     return missing
 
 
@@ -269,8 +330,13 @@ def record(conn, args):
                 if implementation['contracts_changed'] and not state.get('documentation') and katib_enabled(conn): raise ValueError('Katib must record documentation first')
                 if session['id']==implementation['session_id'] or run.id==implementation['run_id']: raise ValueError('Verification must use a separate session')
                 if args.get('outcome') not in ('pass','fail'): raise ValueError('Verification needs pass or fail')
-                entry.update(outcome=args['outcome'], evidence=w._required(args,'evidence',4000),snapshot=w.snapshot())
+                entry.update(outcome=args['outcome'], evidence=w._required(args,'evidence',4000),snapshot=verification_snapshot())
                 if not entry['snapshot']['complete']: raise ValueError('Source snapshot is incomplete; verification cannot certify this scope')
+                scope = check_write_scope(run)
+                if scope is not None:
+                    entry['write_scope'] = {key:scope.get(key) for key in ('status','outside','outside_count','changed_count')}
+                    problem = write_scope_problem(scope)
+                    if problem and args['outcome'] == 'pass': raise ValueError(problem+'; restore them, then record the verification')
     state[step] = entry
     run.team_config.setdefault('checkpoints',{})[step]={key:value for key,value in entry.items() if key not in ('snapshot','configuration')}
     run._persist_meta()
