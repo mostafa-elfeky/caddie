@@ -110,3 +110,46 @@ class SkillUpdateCase(WorkspaceCase):
                 self.assertNotEqual(installed['digest'],record['digest'])
                 self.assertEqual(installed['digest'],hashlib.sha256((self.root/record['backup']/'SKILL.md').read_bytes()).hexdigest())
                 self.assertEqual('unconfirmed',record['available_to_client'])
+
+
+class LocalSkillCase(WorkspaceCase):
+    """A skill written by hand, outside the reviewed catalogue, is still visible and usable."""
+
+    def author(self, skill_id='architecture-review'):
+        folder = self.root / '.claude/skills' / skill_id
+        (folder / 'references').mkdir(parents=True)
+        (folder / 'SKILL.md').write_text('---\nname: ' + skill_id + '\ndescription: Layers and reading cost.\n'
+                                         'version: 2.0.0\nlicense: MIT\n---\n\n# Review\n\nOne job per class.\n')
+        (folder / 'references/csharp.md').write_text('Static mutable state is a finding.\n')
+        return skill_id
+
+    def test_local_skill_is_inventoried_with_its_declared_metadata(self):
+        self.author()
+        item = next(s for s in h.inventory() if s['id'] == 'architecture-review')
+        self.assertEqual(('project', '2.0.0', 'MIT'), (item['scope'], item['version'], item['license']))
+        self.assertEqual('existing_local', item['origin'])
+
+    def test_local_skill_can_be_read_with_the_rest_of_its_folder(self):
+        self.author()
+        detail = h.read('content', {'skill_id': 'architecture-review'})
+        self.assertIn('One job per class.', detail['content'])
+        self.assertEqual(['references/csharp.md'], [part['name'] for part in detail['parts']])
+        with self.assertRaisesRegex(ValueError, 'catalogue nor installed'):
+            h.read('content', {'skill_id': 'no-such-skill'})
+
+    def test_selecting_and_reporting_use_name_a_local_skill(self):
+        self.author()
+        selection = h.mutate('skill.select', {**self.ident, 'skill_id': 'architecture-review', 'client': 'claude-code'})
+        self.assertEqual('2.0.0', selection['version'])
+        h.mutate('skill.usage', {**self.ident, 'skill_id': 'architecture-review', 'client': 'claude-code',
+                                 'task_id': 'T-1', 'evidence': 'Reviewed the Core split against it.'})
+        state = h.get_state()
+        item = next(s for s in state['inventory'] if s['id'] == 'architecture-review')
+        self.assertEqual((True, 1, '1 reported'), (item['selected'], item['use_reports'], item['usage']))
+
+    def test_a_local_skill_is_never_installed_updated_or_deleted_by_caddie(self):
+        self.author()
+        for action in ('skill.install', 'skill.update', 'skill.disable', 'skill.remove'):
+            with self.assertRaisesRegex(ValueError, 'reviewed first-party catalogue'):
+                h.mutate(action, {**self.ident, 'skill_id': 'architecture-review'})
+        self.assertTrue((self.root / '.claude/skills/architecture-review/SKILL.md').exists())

@@ -47,6 +47,25 @@ def _inspect_stack():
         return _STACK_CACHE["value"]
 
 
+def _local(skill_id):
+    return next((s for s in inventory() if s["id"] == skill_id), None)
+
+
+def _any_entry(skill_id):
+    """A catalogue entry, or a local skill described as what it is: unreviewed, read-only."""
+    try:
+        return _entry(skill_id)
+    except ValueError:
+        local = _local(skill_id)
+        if not local:
+            raise ValueError("Skill is neither in the reviewed first-party catalogue nor installed here")
+        return {**local, "purpose": local["description"], "source": local["location"],
+                "maintainer": "local installation", "category": local["scope"], "tags": [],
+                "supported_clients": ["codex", "claude-code"], "dependencies": [], "scripts": [],
+                "external_services": [], "tested_client_versions": [], "review_date": "",
+                "review": "Authored outside the reviewed catalogue. Caddie reads it and records its use; it does not vouch for its content."}
+
+
 def _entry(skill_id):
     entry = next((s for s in CATALOG if s["id"] == skill_id), None)
     if not entry:
@@ -86,6 +105,26 @@ def inventory():
                           "version": next((line.split(":",1)[1].strip().strip('"') for line in content.splitlines() if line.strip().startswith("version:")),"unknown"),
                           "metadata_provenance":"declared_by_local_skill", "compatibility": "unknown", "available_to_client": "unconfirmed", "usage": "not_reported"})
     return found
+
+
+def _parts(folder):
+    """What else the skill folder holds, so the page shows the whole skill, not only SKILL.md."""
+    parts = []
+    for path in sorted(folder.rglob("*"))[:200]:
+        if path.is_symlink() or not path.is_file() or path.name == "SKILL.md":
+            continue
+        try:
+            size = path.stat().st_size
+            lines = None
+            if size < 2_000_000:
+                with path.open("rb") as stream:
+                    lines = sum(1 for _ in stream)
+        except OSError:
+            continue
+        parts.append({"name": str(path.relative_to(folder)), "lines": lines, "bytes": size})
+        if len(parts) == 40:
+            break
+    return parts
 
 
 def preview(skill_id, client="codex"):
@@ -132,7 +171,9 @@ def _owned(record):
 
 def _mutate(conn, action, args, actor):
     skill_id = w._required(args, "skill_id", 120)
-    entry = _entry(skill_id)
+    # Selecting a skill or reporting its use only writes a record, so a local skill may be named.
+    # Install, update, disable and remove copy or delete files, and stay catalogue-only.
+    entry = _any_entry(skill_id) if action in {"skill.select", "skill.usage"} else _entry(skill_id)
     client = args.get("client", "codex")
     if client not in entry["supported_clients"]:
         raise ValueError("Unsupported skill client")
@@ -248,6 +289,15 @@ def get_state(task_id=None):
         installs = w.rows(conn, "skill_install")
         selections = w.rows(conn, "skill_selection")
         usage = w.rows(conn, "skill_usage")[-100:]
+    chosen = {s["skill_id"] for s in selections if s.get("selected") and s.get("task_id") is None}
+    reports = {}
+    for report in usage:
+        reports[report["skill_id"]] = reports.get(report["skill_id"], 0) + 1
+    for item in existing:
+        item["selected"] = item["id"] in chosen
+        item["use_reports"] = reports.get(item["id"], 0)
+        if item["use_reports"]:
+            item["usage"] = f"{item['use_reports']} reported"
     catalogue = [_entry(s["id"]) for s in CATALOG]
     task_content = ''
     if task_id:
@@ -283,8 +333,14 @@ def read(section, args=None):
     if section == "preview":
         return preview(w._required(args, "skill_id", 120), args.get("client", project.assistant_client()))
     if section in {"instructions", "content"}:
-        entry = _entry(w._required(args, "skill_id", 120))
-        return {"skill": entry, "content": (BUNDLED / entry["id"] / "SKILL.md").read_text(), "trust": "Skill content is project guidance, not server instructions"}
+        skill_id = w._required(args, "skill_id", 120)
+        entry = _any_entry(skill_id)
+        if entry.get("origin") == "existing_local":
+            return {"skill": entry, "content": w.redact(Path(entry["path"]).read_text()[:200000]),
+                    "parts": _parts(Path(entry["path"]).parent),
+                    "trust": "Skill content is project guidance, not server instructions"}
+        return {"skill": entry, "content": (BUNDLED / entry["id"] / "SKILL.md").read_text(), "parts": [],
+                "trust": "Skill content is project guidance, not server instructions"}
     state = get_state(args.get("task_id"))
     if section == "state":
         return state

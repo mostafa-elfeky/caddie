@@ -1,0 +1,31 @@
+{
+  "id": "T-0023",
+  "kind": "task",
+  "sprint": "",
+  "title": "Skills page: show and record use of a local skill, not only catalogue ones",
+  "status": "testing",
+  "notes": "Done and verified on the Tennis project's Skills page.\n\nServer (src/caddie/skill_hub.py): _any_entry() resolves a skill id to the reviewed catalogue entry or, failing that, to an inventoried local skill described as what it is (unreviewed, read-only). skill.select and skill.usage accept either, since they only write a record; install/update/disable/remove still resolve through _entry and refuse a local id, because those copy or delete files. The content read now returns a local SKILL.md plus _parts() — the rest of the skill's folder, so the page shows references/ too. get_state marks each inventory row selected and counts its use reports.\n\nPage (src/caddie/web/skills.html): the 'Already installed locally' section gained its own search box (83 rows here), a Selected badge, a use-report badge, version and licence in the meta line, and two buttons — Read the skill (opens the text read-only; Approve is hidden, the button says Close) and Select / Deselect.\n\nProved on localhost:7777 Tennis: architecture-review v2.0.0 MIT selected (actor agent, not user) and one use report recorded against Rally's T-0089, with the skill text and its 10 reference files readable in the dialog.\n\nTests: tests/test_skill_hub.py LocalSkillCase (4 cases: inventory metadata, content + parts, select/usage, and that Caddie never installs or deletes a local skill) and one case in tests/test_skills_page.py. Suite: 49/49 in those two modules. The full discover run has 10 failures unrelated to this change (test_script_removal x7, test_advisor engine source, test_nav Arabic in .console/board/cards/T-0018.json) — all present before it.\n\nShots: before is the page template at HEAD against the same server, so only the page's own differences show.",
+  "owner": "",
+  "priority": "P2",
+  "cases": [],
+  "created": "2026-11-27T19:28:09Z",
+  "updated": "2026-11-27T19:38:32Z",
+  "moves": [
+    {
+      "to": "todo",
+      "at": "2026-11-27T19:28:09Z",
+      "by": "cli"
+    },
+    {
+      "to": "doing",
+      "at": "2026-11-27T19:28:11Z",
+      "by": "cli"
+    },
+    {
+      "to": "testing",
+      "at": "2026-11-27T19:38:32Z",
+      "by": "cli"
+    }
+  ],
+  "story": ""
+}

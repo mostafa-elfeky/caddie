@@ -56,6 +56,14 @@ class SkillsPageTest(unittest.TestCase):
             SKILLS,
         )
 
+    def test_installed_skills_can_be_read_and_marked_for_this_project(self):
+        self.assertIn('id="local-search" type="search"', SKILLS)
+        self.assertIn("read-skill", SKILLS)
+        self.assertIn("item.selected?COPY.deselect:COPY.select", SKILLS)
+        self.assertIn("use ${item.use_reports===1?'report':'reports'}", SKILLS)
+        self.assertIn("el('review-approve').hidden=readOnly", SKILLS)
+        self.assertLess(SKILLS.index("Already installed locally"), SKILLS.index('id="local-search"'))
+
     def test_only_duplicate_inventory_rows_show_their_install_location(self):
         self.assertIn('entry.name===item.name&&entry.description===item.description&&entry.scope===item.scope',SKILLS)
         self.assertIn('item.location',SKILLS)
