@@ -4,8 +4,9 @@
     python3 -m caddie <program> [args]                # with src/ on PYTHONPATH, or installed
     caddie <program> [args]                           # the installed entry point
 
-<program> is one of PROGRAMS: the module of that name runs as ``__main__``, exactly
-as ``python3 -m caddie.<program>`` would.
+<program> is one of PROGRAMS: the module PROGRAMS maps it to runs as ``__main__``,
+exactly as ``python3 -m caddie.<subpackage>.<program>`` would. The program names are
+the bare module names; PROGRAMS holds the dotted path each one lives at.
 
 ./console, the project registry (hub and project workers) and the MCP adapter
 registration all use the first form. The absolute package path is then part of
@@ -19,8 +20,19 @@ import os
 import runpy
 import sys
 
-PROGRAMS = ('hub', 'serve', 'mcp_server', 'project_registry', 'project_setup', 'bootstrap',
-            'cli_client', 'record', 'task', 'public_package', 'export_review', 'migrate', 'health')
+PROGRAMS = {'hub': 'caddie.serving.hub',
+            'serve': 'caddie.serving.serve',
+            'mcp_server': 'caddie.clients.mcp_server',
+            'project_registry': 'caddie.projects.project_registry',
+            'project_setup': 'caddie.projects.project_setup',
+            'bootstrap': 'caddie.projects.bootstrap',
+            'cli_client': 'caddie.clients.cli_client',
+            'record': 'caddie.qa.record',
+            'task': 'caddie.work.task',
+            'public_package': 'caddie.reference.public_package',
+            'export_review': 'caddie.qa.export_review',
+            'migrate': 'caddie.core.migrate',
+            'health': 'caddie.projects.health'}
 
 
 def main(argv=None):
@@ -29,7 +41,7 @@ def main(argv=None):
         print('usage: caddie <program> [args]\nprograms: ' + ', '.join(PROGRAMS), file=sys.stderr)
         return 2
     sys.argv = argv
-    runpy.run_module('caddie.' + argv[0], run_name='__main__', alter_sys=True)
+    runpy.run_module(PROGRAMS[argv[0]], run_name='__main__', alter_sys=True)
     return 0
 
 

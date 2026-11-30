@@ -46,11 +46,20 @@ The standard Python `src` layout:
 
 | Path | What is in it |
 |---|---|
-| `console`, `update-local` | the two launchers you run; their usage is unchanged |
-| `src/caddie/` | the `caddie` package: every application module (`hub.py`, `serve.py`, `project_registry.py`, `mcp_server.py`, …) |
+| `console`, `update-local` | the two launchers you run |
+| `src/caddie/` | the `caddie` package: `__init__.py` (location constants) and `__main__.py` (the launcher shim) |
+| `src/caddie/core/` | project data, policy, logs, icons, the inspection cache and the data migration |
+| `src/caddie/serving/` | the HTTP hub, the per-project worker and the pages they serve (`hub.py`, `serve.py`, `nav.py`, …) |
+| `src/caddie/projects/` | registering, creating, starting and checking projects (`project_registry.py`, `bootstrap.py`, …) |
+| `src/caddie/work/` | tasks, the board, notes, schedules and the workspace store |
+| `src/caddie/ai/` | the AI team: agents, advice, skills and the project references they read |
+| `src/caddie/clients/` | the console API, the MCP adapter and the CLI (`console_app.py`, `mcp_server.py`, `cli_client.py`) |
+| `src/caddie/qa/` | QA cases, builds, verification runs and their records |
+| `src/caddie/run/` | running and removing the project scripts |
+| `src/caddie/reference/` | the documentation reader, the source map and the public package archive |
 | `src/caddie/web/` | the pages, styles and scripts served to the browser (`home.html`, `scripts.html`, `team.js`, …) |
 | `src/caddie/bundled_skills/` | the skills Caddie offers to install |
-| `tests/` | the test suite, `test_*.py` |
+| `tests/` | the test suite, `test_*.py`, in folders mirroring the package subpackages |
 | `docs/` | [`PRODUCT.md`](docs/PRODUCT.md) and the [user guide](docs/USER_GUIDE.md) |
 | `pyproject.toml` | package metadata (setuptools, no dependencies) and the `caddie` entry point |
 | `.console/` | this repository's own Caddie project data (Caddie manages itself as a project) |
@@ -58,9 +67,10 @@ The standard Python `src` layout:
 
 **How it starts.** `./console` runs the package folder by its absolute path,
 `python3 <checkout>/src/caddie <program> [args]`; `src/caddie/__main__.py` puts
-`src/` on the import path and runs `caddie.<program>` (`hub`, `serve`,
-`project_registry`, `bootstrap`, `cli_client`, `record`, `task`, `public_package`,
-`mcp_server`, …). The hub starts each project worker and the assistant
+`src/` on the import path and runs the module its `PROGRAMS` table maps the
+program name to (`hub` → `caddie.serving.hub`, `bootstrap` →
+`caddie.projects.bootstrap`, `mcp_server` → `caddie.clients.mcp_server`, …).
+The hub starts each project worker and the assistant
 registrations start the MCP adapter the same way, so the checkout path is always
 on the process command line: that is how `./update-local` stops only this
 checkout's processes. Nothing needs installing; `PYTHONPATH=src python3 -m caddie
@@ -104,7 +114,7 @@ nearest `.console/` above the working directory.
 | In `<project>/.console/` | What is in it |
 |---|---|
 | `config.json` | what the tool cannot guess: the project's name, its production URL and the read-only checks worth making against it, where the log inbox is, which extra checks it supplies |
-| `scripts/` | `scripts.json` — the registry the Scripts tab runs — and `bin/`, the scripts it points at |
+| `scripts/` | `scripts.json` — the registry the Run page runs — and `bin/`, the scripts it points at |
 | `board/` | `cards/` — one JSON file per card — plus `meta.json` (the rounds) and screenshots under `shots/<id>/` |
 | `notes/` | `N-0001.json`, … — one JSON file per note, written from the Notes page |
 | `qa/` | `lanes/` (the case markdown), `runs/` (one JSON file per run of verdicts), `docs/` (the notes around them) |
@@ -117,7 +127,7 @@ registry are that project's record and have to travel with the repository.
 `var/runs/latest/output.log` is always the newest script output.
 
 **Adding a project** is one directory: create `.console/config.json` with a
-name, and the five pages work. `python3 src/caddie migrate --apply` is
+name, and the pages work. `python3 src/caddie migrate --apply` is
 what moved this project's data out of the tool, and is idempotent.
 
 ### What a project describes about itself
@@ -148,16 +158,19 @@ configuration flattens — a React switch, a Dart router and a Spring controller
 tree are three different parsing problems — so the tool does not guess. A
 managed project can supply its own `.console/checks/routes.py`.
 
-## The five pages
+## The pages
 
 | Address | What it answers |
 |---|---|
 | `/` | Home — the dashboard for whichever environment the switch is on: that environment's services or smoke checks, this working copy, its recent runs, and what QA and the board say. The repo's traps and the agent roster fold out underneath |
-| `/qa` | The 168 QA cases, what each has ever been judged, and what this run says |
+| `/qa` | The QA cases, what each has ever been judged, and what this run says |
 | `/tasks` | Backlog · To do · In progress · In testing · Needs your review · Done |
 | `/notes` | Things worth keeping that are not work: a decision, a finding, what was said in a call. A note can link to the tasks, bugs and stories it is about and then shows inside them; "Turn into task" makes a card from it |
 | `/logs` | The log estate of the environment the switch is on |
-| `/scripts` | The script runner in that environment: services, Docker, the database, the phones, the checks locally; deploys, the smoke test, prod logs and store builds in production |
+| `/scripts` | Run — the script runner in that environment: services, Docker, the database, the phones, the checks locally; deploys, the smoke test, prod logs and store builds in production |
+| `/skills` | The skills Caddie can install into this project, where each came from, and which of them the team credited |
+| `/docs` | The project's own documents, indexed, and the AI topic references under `.console/references/` |
+| `/settings` | The project's assistant and its connection, the team roles with their models and effort, and the voice settings |
 
 QA and Tasks are one page with one board showing, and the address follows the
 tab, so both are linkable. `/scripts/local`, `/scripts/production` and the
@@ -167,14 +180,14 @@ board's first column — it still resolves, and opens the board with every other
 column folded away.
 
 **The environment switch is global, and it is not a filter everywhere.** It
-scopes Home, Logs and Scripts, which read one environment's ports, logs and
+scopes Home, Logs and Run, which read one environment's ports, logs and
 scripts. It does not scope QA and Tasks: a case and a card belong to the
 repository, not to a server. On those two pages the switch is drawn dimmed and
 says so in its tooltip, rather than sitting bright over content it is not
 touching. `nav.ENV_SCOPED` is the list.
 
-All five carry the same bar across the top — brand mark, the destinations,
-the repo path — written once in [`nav.py`](src/caddie/nav.py) and injected into the static
+They all carry the same bar across the top — brand mark, the destinations,
+the repo path — written once in [`nav.py`](src/caddie/serving/nav.py) and injected into the static
 pages and the generated board alike. It names its colours literally rather than
 through each page's tokens, because the pages call the same palette by
 different names (`--panel` in one, `--surface` in another) and the bar is the
@@ -190,8 +203,8 @@ working copy. It showed both environments at once until the switch was made a
 filter — which meant reading the local ports while the bar said Production.
 
 - **Local** — the TCP check per declared port, the same one the sidebar dots use.
-  It tries both loopbacks: vite binds `::1` only, and a v4-only check called the
-  backoffice down while it was serving pages.
+  It tries both loopbacks: vite binds `::1` only, and a v4-only check calls a
+  service down while it is serving pages.
 - **Production** — the read-only GETs declared in `prod.checks`. They must be
   safe to repeat; the answer is cached for two minutes and **re-check** forces
   one. JSON rows are gated on the content type, because a reverse proxy may serve
@@ -208,7 +221,7 @@ run belongs to the environment its script was declared in.
 
 `PROD_BASE_URL` points the production column somewhere else (staging, say).
 
-## Scripts
+## Run
 
 - Pick the environment in the bar, open a section, click a script, watch its
   output stream in live. Sections start collapsed and remember what you opened;
@@ -280,7 +293,7 @@ be automatic.
 - Agents can pause any script (`ops_schedule` MCP tool, `POST
   /api/scripts/schedule`) and resume one that needs no confirmation; resuming a
   confirm or Production script, and editing a schedule, is the person's, on the
-  Scripts page.
+  Run page.
 
 ### When something fails
 
@@ -309,7 +322,7 @@ existing sign-in (no API key). **Add** puts the entry in `scripts.json` for you;
 hides it for this project, and *Show dismissed* brings it back. Nothing runs
 until you add it and press Run.
 
-Or append to [`.console/scripts/scripts.json`](.console/scripts/scripts.json) yourself. It is
+Or append to your project's own `.console/scripts/scripts.json` yourself. It is
 re-read on every request, so a new entry shows up on the next refresh — no restart.
 
 ```json
@@ -369,59 +382,6 @@ From a terminal: `./console scripts rm <id> [<id>...]`, or
 list and asks `[y/N]`; `--yes` skips the question (needed when there is no
 terminal to ask in).
 
-### OTP/SMS safety
-
-The local Twilio account is live and **can send real SMS messages**. Never probe
-an OTP or phone-invite endpoint with a routable number you do not own and control.
-The provider's daily cap resets and is not a safety barrier: a request can still
-be delivered and charged. A `555`-looking fixture is only test data; by itself it
-does not isolate the transport or prove that delivery and charges are impossible.
-
-Automated phone/OTP checks must replace `SmsSender` with a mocked, intercepted,
-or otherwise controlled test transport before making the request. Use this
-existing regression command; both selected Spring integration tests declare
-`@MockitoBean SmsSender`, so outbound delivery is impossible:
-
-```bash
-./project-test --tests 'invite delivery with mocked SMS' \
-  --tests 'OTP exposure with mocked SMS'
-```
-
-`OTP_EXPOSE_IN_RESPONSE=true` only controls whether the generated code is echoed
-in the HTTP response. It does **not** disable, mock, or intercept SMS delivery.
-
-The Java API's Sign-in OTP option is deliberately resolved into the Spring
-command-line property passed through `bootRun --args`. Spring command-line
-properties outrank both `secrets.local.properties` and environment inherited
-by a long-lived Gradle daemon, so **Delivered only** reliably passes `false`
-and **Also in the response** reliably passes `true`. Keep both choices
-explicit; an environment variable by itself does not override an imported,
-already-resolved Spring property on this local stack.
-
-Scripts shell out to the real scripts. Don't reimplement a script's logic in
-the registry — [`DEPLOYMENT.md`](../../DEPLOYMENT.md) stays the canonical prose,
-the `.sh` files stay the canonical behaviour, and the registry is only a pointer.
-
-### AI model rows and the backend cache
-
-Do not normally update `app.config_admin.ai_model_*` with SQL. Use the authenticated admin settings
-API documented in [`DEPLOYMENT.md`](../../DEPLOYMENT.md#changing-ai-model-settings-locally): first
-`GET /api/admin/ai-settings`, then send the area's uppercase entry from the response `versions` map
-as the required `If-Match` header on `PUT /api/admin/ai-settings/{area}`. This validates the model,
-guards against lost updates, and evicts the cache. The GET value is an effective resolved model;
-fallbacks and the `CHAT`/`BEST_DEAL` per-plan overrides mean it need not equal one database row.
-
-The `aiModelSettings` cache is local to each Java process and has no expiry. Its first proxied read
-(often at startup) populates it; direct SQL neither signals nor evicts it. Supported `set`,
-`setVersioned`, reset, and explicit-refresh calls evict when invoked through Spring's proxy. Internal
-`resolvePlanModel` self-invocation bypasses that proxy, so do not describe all model reads as stale or
-all rows as read exactly once at boot.
-
-For an emergency **local** SQL edit, commit it and restart the `Java API (bootRun)` script on the
-Local page, keeping the current Relevance and Sign-in OTP selections. Never use
-`use-default-for-all` merely to refresh: it destructively removes every area override. This is not a
-production restart instruction; production remains a separately approved release operation.
-
 ## QA cases
 
 | Thing | Where | Written by |
@@ -464,10 +424,10 @@ rather than letting an old PASS vouch for wording nobody has executed.
    Step/Action/Expected-result table and Pass criteria. A broad checklist row is
    not a case.
 2. No duplicate case ids.
-3. Every shipped Storefront route, mobile route (both router files — Store Hub's
-   screens are declared in `store_routes.dart` and mounted from `app_router.dart`),
-   Backoffice `ActivePage` and Spring controller has a `CASE` row in
-   `qa/coverage-traceability.md`.
+3. Every token the project's own `verify.checks` modules declare appears in a
+   `CASE` row of that project's traceability table. Which files declare an entry
+   point is project shaped, so `.console/checks/` supplies the inventory rather
+   than the tool guessing it — see above.
 
 Adding an entry point without a case row fails verification. That is the point.
 
@@ -551,7 +511,7 @@ priority, owner, column, the case ids it closes against with their last
 verdicts, every column change it has been through, and **its screenshots**.
 Drop an image on the dialog, paste one straight from a capture, or pick a file
 — evidence a board cannot show is evidence nobody looks at. Screenshots are
-files under `tasks/shots/<id>/`, not base64 inside the JSON, so the store stays
+files under `board/shots/<id>/`, not base64 inside the JSON, so the store stays
 readable in a diff; the directory is the truth, so a file deleted by hand
 disappears from the board rather than lingering as a broken thumbnail.
 
@@ -724,7 +684,7 @@ conversions declare no license of their own.
 ./console run <script>                   # start one through the running console
 ./console build                          # recompile qa/cases.json + cases.csv
 ./console verify                         # completeness + traceability; exits 1
-./console cases store-hub                # list cases, optionally one surface
+./console cases [surface]                # list cases, optionally one surface
 ./console record <case> <environment> <status> "evidence"
 ./console report [run]                   # a run as a table
 ./console history [case]                 # every verdict ever, per case
@@ -749,7 +709,7 @@ its verdicts to a stopped server.
 While the console is running on :7777, Claude can drive it directly instead of
 waiting to be told what happened — no copying, no screenshots.
 
-**As tools.** [`mcp_server.py`](src/caddie/mcp_server.py) exposes thirteen. Settings →
+**As tools.** [`mcp_server.py`](src/caddie/clients/mcp_server.py) exposes eighteen. Settings →
 **Review connection** registers it in the project's `.mcp.json` (Claude Code) or
 `.codex/config.toml` (Codex) as `python3 <checkout>/src/caddie mcp_server`, so a
 new session finds them in its tool list without being told the console exists:
@@ -770,12 +730,16 @@ new session finds them in its tool list without being told the console exists:
 | `qa_record` | A verdict against a case, in an environment, after executing it |
 | `qa_verify` | Every shipped entry point against the cases covering it |
 | `logs_search` | A filtered window on a log source, never the log itself |
+| `console_read` | The read side of the team workflow: identity, a bounded card briefing, architecture, skills, notes, evidence, run output |
+| `console_mutate` | The write side of the same workflow: session claims, progress, evidence, architecture proposals and skill selection. User approvals stay separate |
+| `console_session` | Register an assistant session in this project; it writes local session metadata and nothing else |
+| `console_workflow` | Record workflow metadata for that session: claim a card, add events, release the claim |
 
-Thirteen is close to where it stops, and the line is drawn by frequency times
-the cost of getting it wrong, not by coverage. Every tool costs context in
-every session that loads the server — all ~30 console actions would be roughly
-4,850 tokens charged to sessions that never touch the board, against ~2,150 for
-these — so a wider surface would make agents worse rather than better. The
+Eighteen is close to where it stops, and the line is drawn by frequency times
+the cost of getting it wrong, not by coverage. Every tool costs context in every
+session that loads the server, so exposing all ~30 console actions would charge
+sessions that never touch the board for a surface they never use: a wider
+surface would make agents worse rather than better. The
 descriptions carry the workflow, not just the arguments, because a tool an
 agent can reach but does not know when to use is a tool it uses wrongly.
 
@@ -870,21 +834,3 @@ trade going the other way is worth stating plainly: a database is not in the
 repository, so the board stops arriving in the same diff as the change that
 closes a card, and stops branching with the work. That is the whole reason the
 `Task: T-0286` trailer works, so a project that wants its board in git stays on `files`.
-
-Once something is up, verify it in the real thing rather than by reading code:
-the browser tools against `localhost:5173`, the simulator tools for iOS,
-`adb exec-out screencap -p` for Android.
-
-## What the merge changed
-
-- One port. `localhost:7788` answers nothing; every QA and task endpoint moved
-  to `:7777` under `/api/qa/…` and `/api/tasks…`.
-- The ops "task" is now a **script** — `/api/scripts/…`, and `state.scripts`
-  where it used to be `state.tasks`. "Task" in this tool means a card on the
-  board and nothing else.
-- No container. The QA board used to have one; the merged server runs scripts on
-  ptys it owns, which a container cannot do, so it runs on the host like the
-  rest of this tool. `docker-compose.yml` no longer has a `qa-board` service.
-- Legacy QA and task data moved into the engine temporarily; both moved again
-  in 2026-09 to `.console/qa/` and `.console/board/` when Caddie became a tool
-  you point at a project.

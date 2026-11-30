@@ -1,8 +1,9 @@
 """Caddie: one local console for a project's scripts, QA cases, tasks and AI team.
 
-The application modules sit beside this file; the pages, styles and scripts served
-to the browser are in ``web/``; the skills Caddie offers to install are in
-``bundled_skills/``.
+The application modules are grouped into the subpackages beside this file (``core``,
+``serving``, ``projects``, ``work``, ``ai``, ``clients``, ``qa``, ``run`` and
+``reference``); the pages, styles and scripts served to the browser are in ``web/``;
+the skills Caddie offers to install are in ``bundled_skills/``.
 """
 from __future__ import annotations
 

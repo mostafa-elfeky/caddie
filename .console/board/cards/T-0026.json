@@ -1,0 +1,26 @@
+{
+  "id": "T-0026",
+  "kind": "task",
+  "sprint": "",
+  "title": "README: correct stale facts and cut foreign project content",
+  "status": "done",
+  "notes": "DONE (Qaid, 2026-11-30). README 900 -> 835 lines.\n\nCorrected: \"five pages\" -> \"The pages\" + added the missing /skills, /docs and\n/settings rows (nav.py has 8 destinations); the page is called Run, not Scripts\n(nav.py line 349), fixed in the table, the .console/ table, the ENV_SCOPED\nsentence, the section heading and the schedule bullet; MCP \"thirteen\" ->\nseventeen with console_read / console_session / console_workflow added to the\ntable (they were missing entirely) and the stale token arithmetic replaced by\nthe argument without invented figures; screenshots path tasks/shots/<id>/ ->\nboard/shots/<id>/ (project.py SHOTS_DIR; tasks/ is only the pre-migration\nfallback and it contradicted the table 450 lines above); dropped the \"168 QA\ncases\" count (this repo has no scenario files); dropped the meaningless\n\"their usage is unchanged\".\n\nDeleted as foreign to this repository (leaked from the managed project):\nOTP/SMS safety, AI model rows and the backend cache (both linked\n../../DEPLOYMENT.md, outside the repository root), the Storefront/Spring/\nstore_routes.dart verify check #3 (replaced with what verify actually does,\nwhich the paragraph 20 lines above already described correctly, and whose\nqa/coverage-traceability.md does not exist here), the localhost:5173 /\nadb screencap verification paragraph, and the whole \"What the merge changed\"\nchangelog. Verified: no leftover references, every relative link resolves.\n\nLeft deliberately, not in scope of this card:\n- \"Updating from the flat layout\" (README L86-95) is transitional T-0015\n  guidance that round one makes stale; it needs Sanad's final state first.\n- The old board's illustrative numbers (T-0286, 264 cards, \"two hundred\" done)\n  while this repo has 25 cards.\n- Moving the long reference material into docs/USER_GUIDE.md.\n",
+  "owner": "qaid",
+  "priority": "P2",
+  "cases": [],
+  "created": "2026-11-30T07:39:06Z",
+  "updated": "2026-11-30T07:42:17Z",
+  "moves": [
+    {
+      "to": "todo",
+      "at": "2026-11-30T07:39:06Z",
+      "by": "cli"
+    },
+    {
+      "to": "done",
+      "at": "2026-11-30T07:42:17Z",
+      "by": "qaid"
+    }
+  ],
+  "story": ""
+}

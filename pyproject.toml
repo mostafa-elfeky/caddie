@@ -17,8 +17,13 @@ caddie = "caddie.__main__:main"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
-packages = ["caddie"]
 include-package-data = false
 
+# Finds caddie and its subpackages (core, serving, projects, work, ai, clients, qa, run,
+# reference), so a new subpackage needs no entry here. web/ and bundled_skills/ hold no
+# Python and are shipped as package data below.
+[tool.setuptools.packages.find]
+where = ["src"]
+
 [tool.setuptools.package-data]
-caddie = ["web/*.html", "web/*.css", "web/*.js", "bundled_skills/**/*", "e2e_executor.mjs"]
+caddie = ["web/**/*.html", "web/**/*.css", "web/**/*.js", "bundled_skills/**/*", "qa/e2e_executor.mjs"]

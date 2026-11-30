@@ -84,7 +84,7 @@ case "${1:-serve}" in
     fi
     "$PY" -c "
 import sys; sys.path.insert(0, '$HERE/src')
-from caddie import runner
+from caddie.run import runner
 want = '${2:-}'.lower()
 for s in runner.load_scripts():
     where = f\"{s.get('env','Local')}/{s.get('group','')}\"
@@ -105,13 +105,14 @@ for s in runner.load_scripts():
   build)
     "$PY" -c "
 import sys; sys.path.insert(0, '$HERE/src')
-from caddie import build, project
+from caddie.qa import build
+from caddie.core import project
 print(build.build()['count'], 'cases compiled to', project.relative(project.CASES_JSON), 'and cases.csv')" ;;
 
   verify)
     "$PY" -c "
 import sys; sys.path.insert(0, '$HERE/src')
-from caddie import verify
+from caddie.qa import verify
 r = verify.run()
 for label, n in r['counts'].items():
     print(f'  {label}: {n}')
@@ -123,7 +124,7 @@ sys.exit(0 if r['ok'] else 1)" ;;
   cases)
     "$PY" -c "
 import sys; sys.path.insert(0, '$HERE/src')
-from caddie import build
+from caddie.qa import build
 want = '${2:-}'
 for c in build.read()['cases']:
     if want and want.lower() not in (c['surface'] + c['surface_name']).lower():
@@ -137,7 +138,7 @@ for c in build.read()['cases']:
     run="${2:-${QA_RUN:-current}}"
     "$PY" -c "
 import sys; sys.path.insert(0, '$HERE/src')
-from caddie import store
+from caddie.qa import store
 run = store.read('$run')
 if not run:
     print('no run named $run'); sys.exit(1)
@@ -154,7 +155,7 @@ print('  ' + '  '.join(f'{k}={v}' for k, v in sorted(tally.items())) or '  nothi
     # and what did it say then.
     "$PY" -c "
 import sys; sys.path.insert(0, '$HERE/src')
-from caddie import build, store
+from caddie.qa import build, store
 want = '${2:-}'
 hist = store.history()
 cases = [c for c in build.read()['cases'] if not want or want.upper() in c['id']]
@@ -174,7 +175,7 @@ print(f'  {ever} of {len(cases)} have ever been executed')" ;;
   tasks)
     "$PY" -c "
 import sys; sys.path.insert(0, '$HERE/src')
-from caddie import tasks
+from caddie.work import tasks
 want = '${2:-}'.lower()
 rows = [t for t in tasks.read()['tasks'] if not want or t['status'] == want]
 for col, title in [(c, tasks.COLUMN_TITLES[c]) for c in tasks.COLUMNS]:
@@ -196,7 +197,8 @@ print(f\"  {s['total']} task(s) — {s['open']} open, {s['columns']['done']} don
     # Same answer the board's Continue button gives, from the same code path.
     "$PY" -c "
 import sys; sys.path.insert(0, '$HERE/src')
-from caddie import build, store, tasks
+from caddie.qa import build, store
+from caddie.work import tasks
 run_id = '${2:-${QA_RUN:-}}'
 if not run_id:
     runs = store.list_runs()

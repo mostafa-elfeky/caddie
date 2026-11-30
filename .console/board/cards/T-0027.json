@@ -1,0 +1,21 @@
+{
+  "id": "T-0027",
+  "kind": "bug",
+  "sprint": "",
+  "title": "QA surfaces and environments are hardcoded to one managed project",
+  "status": "todo",
+  "notes": "Found by Qaid, 2026-11-30, while building a clean public tree.\n\nsrc/caddie/qa/cases.py carries one managed project's domain inside Caddie's\nown code:\n\n- SURFACES (line ~27) hardcodes Chat, Search, \"Platform and Storefront\",\n  Mobile, Backoffice, \"Store Hub\". Only \"general\" is Caddie's own.\n- load() (line ~124) does `if surface not in SURFACES: continue`, so a managed\n  project whose QA folders are named for ITS areas has its cases SILENTLY\n  DROPPED unless a folder happens to match one of those six names. That is a\n  functional bug for every project that is not the one these names came from,\n  not only a naming leak.\n- ENVIRONMENTS (line ~41) hardcodes eight entries including \"Web AR - Desktop\"\n  and \"Mobile AR - iOS\": a specific bilingual web+mobile product's matrix.\n- _group_title's comment (line ~115) cites \"Store Hub - Merchant Portal and\n  Design Editor\".\n\nIt contradicts the comment ten lines above it: \"The project under inspection\n... nothing here may be derived from where this file happens to live.\" The file\nis careful about paths and then bakes in one project's taxonomy.\n\nAlso cosmetic, same theme: provenance comments naming another installation in\nsrc/caddie/qa/export_review.py:267 and src/caddie/qa/verify.py:4 (\"the Kiwi\ninstall\", \"Ported from the Kiwi installation's\").\n\nWhy it matters now: the user wants Caddie published with nothing related to the\nprojects it has managed. The docs were cleaned under T-0026; this is the\nremaining coupling, and it is in code.\n\nDirection, not a brief yet: surfaces and environments should come from the\nproject's own .console/ (config.json or the lane folders themselves), with\n\"general\" as the fallback, and an unknown surface should be shown rather than\ndropped. Needs a real brief - it touches the QA catalogue contract, cases.json,\nthe board and verify, so Katib territory too. Sequence it after T-0024 is\nverified and committed.\n",
+  "owner": "sanad",
+  "priority": "P1",
+  "cases": [],
+  "created": "2026-11-30T08:02:28Z",
+  "updated": "2026-11-30T08:02:41Z",
+  "moves": [
+    {
+      "to": "todo",
+      "at": "2026-11-30T08:02:28Z",
+      "by": "cli"
+    }
+  ],
+  "story": ""
+}

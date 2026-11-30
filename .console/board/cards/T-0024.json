@@ -1,0 +1,21 @@
+{
+  "id": "T-0024",
+  "kind": "task",
+  "sprint": "",
+  "title": "Group src/caddie into subpackages and mirror tests",
+  "status": "doing",
+  "notes": "BRIEF (Qaid, 2026-11-30)\n\nScope: move the 52 flat modules of src/caddie into 9 subpackages and mirror the\ngrouping in tests/. Move only - no module renames, no behaviour change, no\nrefactoring of module contents.\n\nGroups:\n  core/      project, policy, logs, icons, inspection_cache, migrate\n  serving/   hub, serve, project_routes, nav, folder_browser\n  projects/  project_registry, project_transport, project_setup,\n             project_creation, bootstrap, health\n  work/      tasks, task, task_draft, board, board_store, notes, schedule,\n             workspace\n  ai/        agent, advisor, capture, suggestions, integrations, supervised,\n             skill_hub, project_references, team, team_models, team_workflow\n  clients/   console_app, mcp_server, cli_client\n  qa/        cases, build, verify, store, record, e2e_scope, e2e_executor,\n             e2e_executor.mjs, export_review\n  run/       runner, script_removal\n  reference/ docs, architecture_graph, public_package\n__init__.py and __main__.py stay at the package root. web/ and bundled_skills/\nare untouched.\n\nAcceptance criteria:\n1. PYTHONPATH=src python3 -m unittest discover -s tests passes with the same\n   test count as HEAD (expected 831, 2 skipped; see the testing reference for\n   the isolated-copy form and the known environment-dependent failures).\n2. Every ./console subcommand still works, including the inline -c blocks.\n3. ./console package builds an archive that contains every module and test.\n4. Process identity is unchanged: caddie.command()/launched() and the spawned\n   command lines still read \"<pkg> <program>\".\n5. python3 -m compileall -q src tests is clean.\n\nConstraints: no sys.path changes inside modules; keep relative imports; do not\ntouch project data under .console/ other than this card; the layout is a\ndocumented contract, so references must be updated by Katib.\n",
+  "owner": "sanad",
+  "priority": "P1",
+  "cases": [],
+  "created": "2026-11-30T07:27:21Z",
+  "updated": "2026-11-30T07:27:38Z",
+  "moves": [
+    {
+      "to": "doing",
+      "at": "2026-11-30T07:27:21Z",
+      "by": "cli"
+    }
+  ],
+  "story": ""
+}
